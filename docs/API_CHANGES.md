@@ -487,6 +487,7 @@ Cada solicitud ahora incluye:
 
 - `unclassified=true`: solo solicitudes en `AUTORIZA_SUFICIENCIA` con `purchase_type IS NULL` (para el Panel principal de Recursos Materiales).
 - `purchaseTypes=COMPRA_LICITACION,COMPRA_INVITACION`: filtra por una o más modalidades de compra.
+- `excludeRejected=true`: excluye las solicitudes en cualquier estado rechazado (`RECHAZA_*`), usado en las bandejas por modalidad de compra para conservar el seguimiento tras enviarse a segunda suficiencia.
 - `search` ahora busca tanto por `folio` (`565-1`) como por `request_number`.
 
 ### Nuevos endpoints exclusivos de `recursos_materiales`
