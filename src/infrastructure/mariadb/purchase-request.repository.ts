@@ -260,6 +260,12 @@ export class PurchaseRequestRepository
       params.push(...query.purchaseTypes);
     }
 
+    if (query.excludeRejected) {
+      const rejected = this.buildStatusGroupSql(query.stages.rechazadas);
+      conditions.push(`NOT (${rejected.sql})`);
+      params.push(...rejected.params);
+    }
+
     if (query.statusGroup) {
       const group = this.buildStatusGroupSql(query.statusGroup);
       conditions.push(group.sql);

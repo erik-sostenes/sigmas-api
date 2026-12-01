@@ -223,6 +223,15 @@ export class ResourcesInboxQueryDto extends InboxQueryDto {
     message: 'purchaseTypes contiene un tipo de compra inválido.',
   })
   purchaseTypes?: PurchaseType[];
+
+  @IsOptional()
+  @Transform(({ value }) => {
+    if (value === 'true' || value === true) return true;
+    if (value === 'false' || value === false) return false;
+    return value;
+  })
+  @IsBoolean({ message: 'excludeRejected debe ser true o false.' })
+  excludeRejected?: boolean;
 }
 
 export class AssignPurchaseTypeDto {

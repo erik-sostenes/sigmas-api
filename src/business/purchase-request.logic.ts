@@ -87,6 +87,7 @@ export class PurchaseRequestLogic implements PurchaseRequestLogicI {
       // filtros de modalidad solo aplican a la bandeja de Recursos Materiales
       unclassified: inbox === 'resources' ? filters.unclassified : undefined,
       purchaseTypes: inbox === 'resources' ? filters.purchaseTypes : undefined,
+      excludeRejected: inbox === 'resources' ? filters.excludeRejected : undefined,
       statusGroup: filters.statusGroup
         ? INBOX_STAGES[inbox][filters.statusGroup]
         : undefined,

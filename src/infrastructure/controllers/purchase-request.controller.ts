@@ -52,6 +52,7 @@ const toInboxFilters = (
     leaderStatus: query.leaderStatus,
     unclassified: query.unclassified,
     purchaseTypes: query.purchaseTypes,
+    excludeRejected: query.excludeRejected,
     page: query.page ?? 1,
     limit: query.limit ?? 10,
   };

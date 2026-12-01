@@ -159,9 +159,10 @@ export interface InboxFilters {
   search?: string;
   // Solo bandeja del líder: estado de sus filas
   leaderStatus?: ComponentLeaderStatus;
-  // Solo bandeja de Recursos Materiales: sin clasificar o filtrado por modalidades
+  // Solo bandeja de Recursos Materiales: sin clasificar, modalidades o excluir rechazadas
   unclassified?: boolean;
   purchaseTypes?: PurchaseType[];
+  excludeRejected?: boolean;
   page: number;
   limit: number;
 }
