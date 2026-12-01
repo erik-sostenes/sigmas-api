@@ -18,6 +18,7 @@ import {
   UserNotCreatedError,
   UserNotRegisteredError,
   UserRolesNotFoundError,
+  UserRoleAlreadyOccupiedError
 } from '../../business/user.errors';
 
 @Catch(
@@ -32,6 +33,7 @@ import {
   UserNotCreatedError,
   UserNotRegisteredError,
   ClerkUserError,
+  UserRoleAlreadyOccupiedError
 )
 export class UserExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(UserExceptionFilter.name);
@@ -51,7 +53,8 @@ export class UserExceptionFilter implements ExceptionFilter {
 
     if (
       error instanceof ActivityAlreadyHasLeaderError ||
-      error instanceof UserEmailConflictError
+      error instanceof UserEmailConflictError ||
+      error instanceof UserRoleAlreadyOccupiedError
     ) {
       status = HttpStatus.CONFLICT;
     } else if (

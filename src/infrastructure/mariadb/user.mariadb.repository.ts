@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { MariaDBRepository } from './mariadb.repository';
 import { UserRepositoryI } from '../../business/user.ports';
 import { User, UserId } from '../../business/user.model';
+import { ROLE } from '../../business/role-codes';
 import {
   isDuplicateEntry,
   isForeignKeyViolation,
@@ -20,6 +21,7 @@ import {
   LeaderUserRequiresActivitiesError,
   ActivityAlreadyHasLeaderError,
   UserNotCreatedError,
+  UserRoleAlreadyOccupiedError
 } from '../../business/user.errors';
 
 @Injectable()
@@ -27,16 +29,59 @@ export class UserMariaDBRepository
   extends MariaDBRepository<User>
   implements UserRepositoryI {
   async save(user: User): Promise<UserId> {
+    const singleHolderRoles =
+      user.isActive && user.roleIds.length > 0
+        ? await this.execute(
+          `SELECT id, name
+             FROM roles
+             WHERE code IN (?, ?)
+               AND id IN (${this.placeholders(user.roleIds)})
+             ORDER BY id`,
+          [
+            ROLE.SUFICIENCIA_PRESUPUESTAL,
+            ROLE.SERVICIOS_ADMINISTRATIVOS,
+            ...user.roleIds,
+          ],
+        )
+        : [];
+
     return this.withTransaction(async (tx) => {
+      // Bloquear los roles en el mismo orden antes de consultar sus titulares.
+      for (const role of singleHolderRoles) {
+        await this.executeOn(
+          tx,
+          `SELECT id FROM roles WHERE id = ? FOR UPDATE`,
+          [role.id],
+        );
+      }
+
+      for (const role of singleHolderRoles) {
+        const holders = await this.executeOn(
+          tx,
+          `SELECT 1
+           FROM user_roles ur
+           INNER JOIN users u ON u.id = ur.user_id
+           WHERE ur.role_id = ?
+             AND u.is_active = TRUE
+             AND u.clerk_id <> ?
+           LIMIT 1`,
+          [role.id, user.clerkId],
+        );
+
+        if (holders.length > 0) {
+          throw new UserRoleAlreadyOccupiedError(role.name);
+        }
+      }
+
       // 1. Validar Departamento
       const depts = await this.executeOn(
         tx,
         `SELECT id FROM departments WHERE id = ? LIMIT 1`,
         [user.departmentId],
       );
-      if (depts.length === 0)
+      if (depts.length === 0) {
         throw new UserDepartmentNotFoundError(user.departmentId);
-
+      }
       // 2. Validar Componente (si aplica) y buscar si ya tiene líder
       let currentComponentLeaderId: string | null = null;
       if (user.componentId !== null) {
