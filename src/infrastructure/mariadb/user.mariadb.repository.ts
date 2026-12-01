@@ -25,8 +25,7 @@ import {
 @Injectable()
 export class UserMariaDBRepository
   extends MariaDBRepository<User>
-  implements UserRepositoryI
-{
+  implements UserRepositoryI {
   async save(user: User): Promise<UserId> {
     return this.withTransaction(async (tx) => {
       // 1. Validar Departamento
@@ -232,6 +231,19 @@ export class UserMariaDBRepository
        INNER JOIN roles r ON r.id = ur.role_id 
        WHERE u.clerk_id = ? AND u.is_active = TRUE AND r.code = ? LIMIT 1`,
       [clerkId, roleCode],
+    );
+    return rows.length > 0;
+  }
+
+  async hasActiveHolderForRole(roleCode: string): Promise<boolean> {
+    const rows = await this.execute(
+      `SELECT 1
+     FROM user_roles ur
+     INNER JOIN users u ON u.id = ur.user_id
+     INNER JOIN roles r ON r.id = ur.role_id
+     WHERE r.code = ? AND u.is_active = TRUE
+     LIMIT 1`,
+      [roleCode],
     );
     return rows.length > 0;
   }
