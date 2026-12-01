@@ -328,7 +328,7 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 | ID | Patrón EARS | Regla | Verif. | Origen |
 |---|---|---|---|---|
 | `CC-08` | Ubicuo | El sistema debe tomar automáticamente de la solicitud el folio (`folio`), el área solicitante (`requester.department.name`), los componentes, las actividades y las fuentes de financiamiento sin permitir su modificación en el Cuadro Comparativo; cuando la solicitud tenga más de una fila de distribución, al generar el Excel del Cuadro Comparativo (y al imprimir la Solicitud) la cabecera debe escribir automáticamente `VARIOS` en componente, actividad, fuente de financiamiento y sus respectivas claves, sin guardar registros ni estados adicionales. | `T` | Campos formato 1, 3, 4, 5, 6 / Decisión 25-nov |
-| `CC-09` | Ubicuo | El sistema debe listar los artículos del Cuadro Comparativo desde `product_items` respetando su `position` original e incluyendo número secuencial, partida COG (`budget_item.code`), cantidad (`quantity`), unidad de medida (`measurement_unit.name`) y descripción (`description`). | `T` | Campos formato 7–10 |
+| `CC-09` | Ubicuo | El sistema debe listar los artículos del Cuadro Comparativo desde `product_items` respetando su `position` original e incluyendo en `No. artículo` la cantidad por partida (`quantity`), en `Partida COG` el código (`budget_item.code`), en `Unidades` únicamente el nombre de la unidad de medida (`measurement_unit.name`) y en `Descripción` (`description`), siguiendo el formato del ejemplo real `00267`. | `T` | Campos formato 7–10 / Ejemplo `00267` |
 | `CC-10` | Cuando | Cuando se guarda o actualiza el Cuadro Comparativo, el sistema debe registrar automáticamente la fecha de elaboración/actualización y el identificador del usuario autenticado que lo capturó. | `T` | Campo formato 2 / Auditoría |
 
 #### Proveedores y cotizaciones
@@ -398,9 +398,9 @@ Como referencia descriptiva del *Instructivo de Adjudicaciones Directas* (pág. 
 | `4` | Componente | Clave/nombre desde `request_components` (`VARIOS` en nombre y clave si hay más de 1 fila) | `CC-08` |
 | `5` | Actividad | Clave/nombre desde `request_components` (`VARIOS` en nombre y clave si hay más de 1 fila) | `CC-08` |
 | `6` | Fuente de financiamiento | Clave/nombre desde `request_components` (`25`, `11`, `14`; `VARIOS` en nombre y clave si hay más de 1 fila) | `CC-08` |
-| `7` | No. artículo | Posición secuencial derivada de `product_items.position` | `CC-09` |
+| `7` | No. artículo | Cantidad de artículos por partida (`product_items.quantity`, respetando orden `product_items.position`, conforme al ejemplo real `00267`) | `CC-09` |
 | `8` | Partida COG | `product_items` → `budget_items.code` | `CC-09` |
-| `9` | Unidades | `product_items.quantity` y `measurement_units.name` | `CC-09` |
+| `9` | Unidades | Únicamente el nombre de la unidad de medida (`measurement_units.name`, conforme al ejemplo real `00267`) | `CC-09` |
 | `10` | Descripción del artículo | `product_items.description` | `CC-09` |
 | `11` | Nombre de los 3 proveedores | Catálogo de proveedores activos del sistema | `CC-11`, `CC-12` |
 | `12` | Costo unitario y costo total | Costo unitario sin IVA capturado (o `NULL` si no cotizó) y `cantidad × costo_unitario` | `CC-13`, `CC-14` |
