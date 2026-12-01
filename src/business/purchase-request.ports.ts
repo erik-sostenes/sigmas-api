@@ -234,17 +234,10 @@ export interface AssignPurchaseTypeInput {
   purchaseType: PurchaseType;
 }
 
-export interface SegmentAllocationInput {
-  requestComponentId: string;
-  originalEstimatedAmount: number;
-  derivedEstimatedAmount: number;
-}
-
 export interface SegmentRequestInput {
   purchaseRequestId: PurchaseRequestID;
   userId: string;
   productItemIds: string[];
-  componentAllocations?: SegmentAllocationInput[];
 }
 
 export interface SegmentRequestResult {

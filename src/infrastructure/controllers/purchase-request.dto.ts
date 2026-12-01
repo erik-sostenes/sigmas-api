@@ -232,27 +232,6 @@ export class AssignPurchaseTypeDto {
   purchaseType: PurchaseType;
 }
 
-export class SegmentAllocationDto {
-  @IsUUID('all', {
-    message: 'requestComponentId debe ser un UUID válido.',
-  })
-  requestComponentId: string;
-
-  @IsNumber(
-    { maxDecimalPlaces: 2 },
-    { message: 'originalEstimatedAmount debe tener máximo 2 decimales.' },
-  )
-  @Min(0, { message: 'originalEstimatedAmount debe ser mayor o igual a 0.' })
-  originalEstimatedAmount: number;
-
-  @IsNumber(
-    { maxDecimalPlaces: 2 },
-    { message: 'derivedEstimatedAmount debe tener máximo 2 decimales.' },
-  )
-  @Min(0, { message: 'derivedEstimatedAmount debe ser mayor o igual a 0.' })
-  derivedEstimatedAmount: number;
-}
-
 export class SegmentPurchaseRequestDto {
   @IsArray({ message: 'productItemIds debe ser un arreglo.' })
   @ArrayMinSize(1, { message: 'Debes seleccionar al menos un renglón.' })
@@ -262,12 +241,6 @@ export class SegmentPurchaseRequestDto {
     message: 'Cada productItemId debe ser un UUID válido.',
   })
   productItemIds: string[];
-
-  @IsOptional()
-  @IsArray({ message: 'componentAllocations debe ser un arreglo.' })
-  @ValidateNested({ each: true })
-  @Type(() => SegmentAllocationDto)
-  componentAllocations?: SegmentAllocationDto[];
 }
 
 export class SaveCounterPurchaseDto {

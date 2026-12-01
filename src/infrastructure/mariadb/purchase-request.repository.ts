@@ -586,70 +586,6 @@ export class PurchaseRequestRepository
         [input.purchaseRequestId],
       )) as DatabaseRequestComponentRow[];
 
-      let resolvedAllocations: {
-        row: DatabaseRequestComponentRow;
-        originalAmount: number;
-        derivedAmount: number;
-      }[];
-
-      if (componentRows.length === 1) {
-        resolvedAllocations = [
-          {
-            row: componentRows[0],
-            originalAmount: originalEstimated,
-            derivedAmount: derivedEstimated,
-          },
-        ];
-      } else {
-        const allocations = input.componentAllocations ?? [];
-        if (allocations.length !== componentRows.length) {
-          throw new InvalidSegmentationError(
-            'debes distribuir manualmente los montos estimados entre todas las actividades de la solicitud.',
-          );
-        }
-        const byId = new Map(allocations.map((a) => [a.requestComponentId, a]));
-        if (byId.size !== componentRows.length) {
-          throw new InvalidSegmentationError(
-            'hay actividades duplicadas o faltantes en la distribución.',
-          );
-        }
-
-        let sumOriginal = 0;
-        let sumDerived = 0;
-        resolvedAllocations = componentRows.map((comp) => {
-          const alloc = byId.get(comp.id);
-          if (!alloc) {
-            throw new InvalidSegmentationError(
-              `falta la distribución para la actividad '${comp.id}'.`,
-            );
-          }
-          if (
-            alloc.originalEstimatedAmount < 0 ||
-            alloc.derivedEstimatedAmount < 0
-          ) {
-            throw new InvalidSegmentationError(
-              'los montos distribuidos deben ser mayores o iguales a $0.00.',
-            );
-          }
-          const originalAmount = roundMoney(alloc.originalEstimatedAmount);
-          const derivedAmount = roundMoney(alloc.derivedEstimatedAmount);
-          sumOriginal = roundMoney(sumOriginal + originalAmount);
-          sumDerived = roundMoney(sumDerived + derivedAmount);
-          return { row: comp, originalAmount, derivedAmount };
-        });
-
-        if (Math.abs(sumOriginal - originalEstimated) > 0.01) {
-          throw new InvalidSegmentationError(
-            `la suma para la solicitud original ($${sumOriginal.toFixed(2)}) debe coincidir con sus productos ($${originalEstimated.toFixed(2)}).`,
-          );
-        }
-        if (Math.abs(sumDerived - derivedEstimated) > 0.01) {
-          throw new InvalidSegmentationError(
-            `la suma para el subfolio ($${sumDerived.toFixed(2)}) debe coincidir con los productos movidos ($${derivedEstimated.toFixed(2)}).`,
-          );
-        }
-      }
-
       const maxRows = await this.executeOn(
         tx,
         `SELECT COALESCE(MAX(segment_number), 0) AS max_segment
@@ -694,37 +630,35 @@ export class PurchaseRequestRepository
       );
 
       const componentIdMap = new Map<string, string>();
-      for (const alloc of resolvedAllocations) {
+      for (const comp of componentRows) {
         await this.executeOn(
           tx,
           `UPDATE request_components
-           SET estimated_amount = ?, final_amount = 0.00
+           SET final_amount = 0.00
            WHERE id = ?`,
-          [alloc.originalAmount, alloc.row.id],
+          [comp.id],
         );
 
-        if (alloc.derivedAmount > 0 || resolvedAllocations.length === 1) {
-          const insertedComp = await this.executeOn(
-            tx,
-            `INSERT INTO request_components
-               (purchase_request_id, component_id, activity_id, funding_source_id,
-                estimated_amount, final_amount, leader_id, leader_status, leader_decided_at)
-             VALUES (?, ?, ?, ?, ?, 0.00, ?, ?, ?)
-             RETURNING id`,
-            [
-              derivedId,
-              alloc.row.component_id,
-              alloc.row.activity_id,
-              alloc.row.funding_source_id,
-              alloc.derivedAmount,
-              alloc.row.leader_id,
-              alloc.row.leader_status,
-              alloc.row.leader_decided_at,
-            ],
-          );
-          if (insertedComp[0]?.id) {
-            componentIdMap.set(alloc.row.id, String(insertedComp[0].id));
-          }
+        const insertedComp = await this.executeOn(
+          tx,
+          `INSERT INTO request_components
+             (purchase_request_id, component_id, activity_id, funding_source_id,
+              estimated_amount, final_amount, leader_id, leader_status, leader_decided_at)
+           VALUES (?, ?, ?, ?, ?, 0.00, ?, ?, ?)
+           RETURNING id`,
+          [
+            derivedId,
+            comp.component_id,
+            comp.activity_id,
+            comp.funding_source_id,
+            roundMoney(Number(comp.estimated_amount)),
+            comp.leader_id,
+            comp.leader_status,
+            comp.leader_decided_at,
+          ],
+        );
+        if (insertedComp[0]?.id) {
+          componentIdMap.set(comp.id, String(insertedComp[0].id));
         }
       }
 

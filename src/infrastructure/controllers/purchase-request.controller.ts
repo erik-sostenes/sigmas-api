@@ -305,7 +305,6 @@ export class PurchaseRequestController {
       purchaseRequestId: id,
       userId: viewer.userId,
       productItemIds: dto.productItemIds,
-      componentAllocations: dto.componentAllocations,
     });
   }
 
