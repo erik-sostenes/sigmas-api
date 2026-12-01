@@ -495,7 +495,7 @@ Cada solicitud ahora incluye:
 |---|---|---|
 | `GET /api/v1/providers?active=true&search=...` | Catálogo de proveedores activos | Ordenados alfabéticamente por nombre; busca por nombre o RFC |
 | `PATCH /api/v1/purchase-requests/resources/:id/purchase-type` | Asignar o cambiar modalidad | Body `{ purchaseType }`. Pasa `AUTORIZA_SUFICIENCIA` → `EN_REVISION_RECURSOS`. Bloqueado (`409 ComparativeChartLocksRequestError`) si ya tiene cuadro comparativo |
-| `POST /api/v1/purchase-requests/resources/:id/segment` | Segmentar renglones en subfolio | Body `{ productItemIds, componentAllocations? }`. Crea subfolio en `AUTORIZA_SUFICIENCIA` con `purchase_type = NULL`. Bloqueado si tiene cuadro comparativo (`409`) |
+| `POST /api/v1/purchase-requests/resources/:id/segment` | Segmentar renglones en subfolio | Body `{ productItemIds }`. Crea subfolio en `AUTORIZA_SUFICIENCIA` con `purchase_type = NULL` y copia todas las actividades conservando su `estimatedAmount` original. Bloqueado si tiene cuadro comparativo (`409`) |
 | `PATCH /api/v1/purchase-requests/resources/:id/counter-purchase` | Capturar proveedor e importe en mostrador | Body `{ awardedProviderId, totalAmountFinal }`. Solo en `EN_REVISION_RECURSOS` con `COMPRA_MOSTRADOR` |
 | `POST /api/v1/purchase-requests/resources/:id/send-to-sufficiency` | Enviar a 2ª validación de Suficiencia | Body `{ componentFinalAmounts? }`. Pasa a `PENDIENTE_APROBACION_SUFICIENCIA`, fija `product_items.final_amount`, `awarded_provider_id`, desglose fiscal y `total_amount_final` |
 | `GET /api/v1/comparative-charts` | Bandeja de cuadros comparativos | Filtros `status`, `statusGroup`, `search`, `page`, `limit`. Regresa `data`, `meta` y `summary` |

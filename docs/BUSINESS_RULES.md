@@ -209,7 +209,7 @@ Cuando Recursos Materiales detecta durante el estudio de mercado que algunos pro
 - **Creación del subfolio:** Al confirmar, se crea una nueva solicitud derivada vinculada a la original (`parent_request_id`), conservando el `request_number` de la original con un `segment_number` incremental (`565-1`, `565-2`, etc.).
 - **Estado y clasificación del derivado:** La solicitud derivada hereda la aprobación de líderes y la primera autorización de Suficiencia de la original, y nace directamente en `AUTORIZA_SUFICIENCIA` con `purchase_type = NULL` para que Recursos Materiales le asigne su nuevo tipo de compra.
 - **Bloqueo por Cuadro Comparativo (`CC-32`):** No se permite segmentar una solicitud mientras tenga un Cuadro Comparativo guardado; primero debe eliminar el cuadro (lo cual solo es posible mientras siga en `EN_REVISION_RECURSOS`).
-- 🔜 **Por definir:** mecánica exacta del reparto presupuestal de `request_components` (`estimated_amount` y `final_amount`) y actualización de `total_amount_estimated` entre la solicitud original y el subfolio derivado.
+- **Reparto por actividad:** Al segmentar no se reparte `request_components.estimated_amount`; tanto la solicitud original como el subfolio derivado conservan todas sus actividades con su `estimated_amount` original y actualizan únicamente su `total_amount_estimated` según los productos que quedan en cada folio. La distribución real por actividad se captura manualmente en `final_amount` al enviar a segunda revisión de Suficiencia (iniciando en `$0.00` cuando hay más de una actividad).
 
 ## 6. Visibilidad
 
