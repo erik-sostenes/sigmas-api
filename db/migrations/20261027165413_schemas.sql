@@ -114,6 +114,7 @@ CREATE TABLE if not exists purchase_requests (
     id CHAR(36) PRIMARY KEY DEFAULT (UUID()),
     request_number INT AUTO_INCREMENT UNIQUE, 
     requested_by CHAR(36) NOT NULL,
+        department_id INT UNSIGNED NOT NULL,
     -- Estados y transiciones: docs/BUSINESS_RULES.md (sección 5)
     status ENUM(
       'SOLICITADO',
@@ -138,7 +139,8 @@ CREATE TABLE if not exists purchase_requests (
     total_amount_final DECIMAL(12,2) NOT NULL DEFAULT 0,     
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    FOREIGN KEY (requested_by) REFERENCES users(id)
+    FOREIGN KEY (requested_by) REFERENCES users(id),
+    FOREIGN KEY (department_id) REFERENCES departments(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS purchase_request_isos (
