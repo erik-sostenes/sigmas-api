@@ -25,7 +25,8 @@ Reglas acordadas para ampliar la pantalla **Usuarios y roles**. La implementaci�
 10. **MariaDB guarda la ficha y controla el acceso.** Al editar, SIGMAS guarda primero en MariaDB y después actualiza la metadata pública del mismo usuario en Clerk. Si Clerk falla, la edición queda guardada y el panel indica que la sincronización está pendiente de reintento.
 11. **La invitación sigue el flujo actual.** SIGMAS guarda primero la invitación pendiente en MariaDB, luego la envía a Clerk con su metadata pública y, cuando la persona completa el registro, crea el usuario a partir de la invitación guardada.
 
-## Pendiente por ahora
+## Relevo de titulares
 
-- Definir cómo se tratarán las revisiones compartidas sin asignar en Suficiencia Presupuestal y Servicios Administrativos.
+Toda solicitud que ya espera la decisión de Suficiencia Presupuestal o Servicios Administrativos («Revisa») bloquea el relevo del titular activo hasta que la atienda, aunque la solicitud no guarde su ID. En Suficiencia cuentan ambas validaciones. Las solicitudes que aún estén en una etapa anterior llegarán a quien sea titular cuando les toque esa revisión.
 
+El reemplazo debe tener una cuenta activa. SIGMAS retira el rol a la persona saliente y lo asigna a la entrante en una sola operación. El historial conserva quién tomó cada decisión.
