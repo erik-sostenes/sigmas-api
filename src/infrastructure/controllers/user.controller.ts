@@ -7,24 +7,39 @@ import {
   Req,
   UseFilters,
   UseGuards,
+  Patch,
+  Param,
+  ParseUUIDPipe,
+  Body,
 } from '@nestjs/common';
 import { UserLogicI } from '../../business/user.ports';
 import { User } from '../../business/user.model';
 import { ClerkAuthGuard } from './guards/clerk-auth.guard';
 import { SuperAdminGuard } from './guards/super-admin.guard';
 import { UserExceptionFilter } from './user-exception.filter';
+import { UpdateUserProfileDto } from './user.dto';
 
 @Controller('api/v1/users')
 @UseGuards(ClerkAuthGuard)
 @UseFilters(UserExceptionFilter)
 export class UserController {
-  constructor(private readonly userLogic: UserLogicI) {}
+  constructor(private readonly userLogic: UserLogicI) { }
 
   @Get()
   @UseGuards(SuperAdminGuard)
   @HttpCode(HttpStatus.OK)
   async findAll(): Promise<User[]> {
     return await this.userLogic.getUsers();
+  }
+
+  @Patch(':id/profile')
+  @UseGuards(SuperAdminGuard)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async updateProfile(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() profile: UpdateUserProfileDto,
+  ): Promise<void> {
+    await this.userLogic.updateProfile(id, profile);
   }
 
   @Post('me/sync')

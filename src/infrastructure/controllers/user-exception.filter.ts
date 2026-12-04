@@ -18,7 +18,8 @@ import {
   UserNotCreatedError,
   UserNotRegisteredError,
   UserRolesNotFoundError,
-  UserRoleAlreadyOccupiedError
+  UserRoleAlreadyOccupiedError,
+  UserNotFoundError
 } from '../../business/user.errors';
 
 @Catch(
@@ -33,7 +34,8 @@ import {
   UserNotCreatedError,
   UserNotRegisteredError,
   ClerkUserError,
-  UserRoleAlreadyOccupiedError
+  UserRoleAlreadyOccupiedError,
+  UserNotFoundError
 )
 export class UserExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(UserExceptionFilter.name);
@@ -65,6 +67,8 @@ export class UserExceptionFilter implements ExceptionFilter {
       error instanceof LeaderUserRequiresActivitiesError
     ) {
       status = HttpStatus.UNPROCESSABLE_ENTITY;
+    } else if (error instanceof UserNotFoundError) {
+      status = HttpStatus.NOT_FOUND;
     } else if (error instanceof UserNotRegisteredError) {
       status = HttpStatus.FORBIDDEN;
     } else if (error instanceof ClerkUserError) {

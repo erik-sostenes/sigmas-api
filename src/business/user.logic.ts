@@ -4,6 +4,7 @@ import {
   ClerkUserRepositoryI,
   UserLogicI,
   UserRepositoryI,
+  UserProfileUpdate,
 } from './user.ports';
 import { InvitationRepositoryI } from './invitation.ports';
 import {
@@ -11,6 +12,7 @@ import {
   UserAlreadyExistsError,
   UserNotCreatedError,
   UserNotRegisteredError,
+  UserNotFoundError
 } from './user.errors';
 
 @Injectable()
@@ -19,7 +21,7 @@ export class UserLogic implements UserLogicI {
     private readonly userRepository: UserRepositoryI,
     private readonly invitationRepository: InvitationRepositoryI,
     private readonly clerkUserRepository: ClerkUserRepositoryI,
-  ) {}
+  ) { }
 
   async createFromInvitation(
     clerkId: string,
@@ -59,6 +61,19 @@ export class UserLogic implements UserLogicI {
 
   async getUsers(): Promise<User[]> {
     return await this.userRepository.findAll();
+  }
+
+  async updateProfile(id: UserId, profile: UserProfileUpdate): Promise<void> {
+    const updated = await this.userRepository.updateProfile(id, {
+      firstName: profile.firstName.trim(),
+      lastName: profile.lastName.trim(),
+      title: profile.title.trim(),
+      departmentId: profile.departmentId,
+    });
+
+    if (!updated) {
+      throw new UserNotFoundError();
+    }
   }
 
   // Se llama al iniciar sesión: si Clerk registró al usuario pero el webhook

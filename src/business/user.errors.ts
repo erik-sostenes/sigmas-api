@@ -42,7 +42,11 @@ export class ComponentAlreadyHasLeaderError extends UserDomainError {
     );
   }
 }
-
+export class UserNotFoundError extends UserDomainError {
+  constructor() {
+    super('No se encontró el usuario que deseas editar.');
+  }
+}
 export class UserDepartmentNotFoundError extends UserDomainError {
   constructor(departmentId: number) {
     super(`El departamento con ID ${departmentId} no existe.`);
