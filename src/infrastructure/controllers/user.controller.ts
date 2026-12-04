@@ -42,6 +42,15 @@ export class UserController {
     await this.userLogic.updateProfile(id, profile);
   }
 
+  @Post(':id/profile/sync')
+  @UseGuards(SuperAdminGuard)
+  @HttpCode(HttpStatus.OK)
+  async retryProfileSync(
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<{ profileSyncPending: boolean }> {
+    const profileSyncPending = await this.userLogic.retryProfileSync(id);
+    return { profileSyncPending };
+  }
   @Post('me/sync')
   @HttpCode(HttpStatus.OK)
   async sync(@Req() req: { auth: { userId: string } }): Promise<User> {

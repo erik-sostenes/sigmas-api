@@ -75,15 +75,28 @@ export class UserLogic implements UserLogicI {
     if (!updated) {
       throw new UserNotFoundError();
     }
-    await this.userRepository.syncPendingProfile(id, async (clerkId, savedProfile) => {
-      try {
-        await this.clerkUserRepository.updateProfileMetadata(clerkId, savedProfile);
-        return true;
-      } catch {
-        this.logger.warn(`Sincronización de ficha pendiente para el usuario ${id}`);
-        return false;
-      }
-    });
+    await this.retryProfileSync(id);
+  }
+
+  async retryProfileSync(id: UserId): Promise<boolean> {
+    const pending = await this.userRepository.syncPendingProfile(
+      id,
+      async (clerkId, savedProfile) => {
+        try {
+          await this.clerkUserRepository.updateProfileMetadata(clerkId, savedProfile);
+          return true;
+        } catch {
+          this.logger.warn(`Sincronización de ficha pendiente para el usuario ${id}`);
+          return false;
+        }
+      },
+    );
+
+    if (pending === null) {
+      throw new UserNotFoundError();
+    }
+
+    return pending;
   }
 
   // Se llama al iniciar sesión: si Clerk registró al usuario pero el webhook

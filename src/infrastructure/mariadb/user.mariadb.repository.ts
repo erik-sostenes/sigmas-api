@@ -334,18 +334,20 @@ export class UserMariaDBRepository
   async syncPendingProfile(
     id: UserId,
     sync: (clerkId: string, profile: UserProfileUpdate) => Promise<boolean>,
-  ): Promise<void> {
-    await this.withTransaction(async (tx) => {
+  ): Promise<boolean | null> {
+    return this.withTransaction(async (tx) => {
       const [user] = await this.executeOn(
         tx,
-        `SELECT clerk_id, first_name, last_name, title, department_id
+        `SELECT clerk_id, first_name, last_name, title, department_id,
+                profile_sync_pending
          FROM users
-         WHERE id = ? AND profile_sync_pending = TRUE
+         WHERE id = ?
          FOR UPDATE`,
         [id],
       );
 
-      if (!user) return;
+      if (!user) return null;
+      if (!user.profile_sync_pending) return false;
 
       const synced = await sync(user.clerk_id, {
         firstName: user.first_name,
@@ -354,13 +356,15 @@ export class UserMariaDBRepository
         departmentId: user.department_id,
       });
 
-      if (!synced) return;
+      if (!synced) return true;
 
       await this.executeOn(
         tx,
         `UPDATE users SET profile_sync_pending = FALSE WHERE id = ?`,
         [id],
       );
+
+      return false;
     });
   }
   async findAll(): Promise<User[]> {
@@ -402,6 +406,7 @@ export class UserMariaDBRepository
       lastName: row.last_name,
       email: row.email,
       isActive: Boolean(row.is_active),
+      profileSyncPending: Boolean(row.profile_sync_pending),
       roleIds: this.parseIds(row.role_ids),
       activityIds: this.parseIds(row.activity_ids),
       createdAt: row.created_at,
