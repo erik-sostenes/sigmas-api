@@ -15,6 +15,7 @@ export abstract class UserLogicI {
   ): Promise<UserId | null>;
   abstract getUsers(): Promise<User[]>;
   abstract updateProfile(id: UserId, profile: UserProfileUpdate): Promise<void>;
+  abstract retryProfileSync(id: UserId): Promise<boolean>;
   abstract syncFromClerk(clerkId: string): Promise<User>;
 }
 
@@ -28,7 +29,7 @@ export abstract class UserRepositoryI {
   abstract syncPendingProfile(
     id: UserId,
     sync: (clerkId: string, profile: UserProfileUpdate) => Promise<boolean>,
-  ): Promise<void>;
+  ): Promise<boolean | null>;
   abstract hasActiveRole(clerkId: string, roleCode: string): Promise<boolean>;
   abstract existsByEmail(email: string): Promise<boolean>;
   abstract findAll(): Promise<User[]>;
