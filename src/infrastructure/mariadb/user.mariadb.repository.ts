@@ -274,7 +274,38 @@ export class UserMariaDBRepository
       return true;
     });
   }
+  async syncPendingProfile(
+    id: UserId,
+    sync: (clerkId: string, profile: UserProfileUpdate) => Promise<boolean>,
+  ): Promise<void> {
+    await this.withTransaction(async (tx) => {
+      const [user] = await this.executeOn(
+        tx,
+        `SELECT clerk_id, first_name, last_name, title, department_id
+         FROM users
+         WHERE id = ? AND profile_sync_pending = TRUE
+         FOR UPDATE`,
+        [id],
+      );
 
+      if (!user) return;
+
+      const synced = await sync(user.clerk_id, {
+        firstName: user.first_name,
+        lastName: user.last_name,
+        title: user.title,
+        departmentId: user.department_id,
+      });
+
+      if (!synced) return;
+
+      await this.executeOn(
+        tx,
+        `UPDATE users SET profile_sync_pending = FALSE WHERE id = ?`,
+        [id],
+      );
+    });
+  }
   async findAll(): Promise<User[]> {
     return this.searchMany(
       `SELECT u.*,

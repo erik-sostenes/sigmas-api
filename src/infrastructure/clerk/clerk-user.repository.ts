@@ -1,7 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { createClerkClient } from '@clerk/backend';
 import { ClerkUserError } from '../../business/user.errors';
-import { ClerkUserRepositoryI } from '../../business/user.ports';
+import {
+  ClerkUserRepositoryI,
+  type UserProfileUpdate,
+} from '../../business/user.ports';
 
 @Injectable()
 export class ClerkUserRepository implements ClerkUserRepositoryI {
@@ -17,5 +20,18 @@ export class ClerkUserRepository implements ClerkUserRepositoryI {
       const clerkMessage = error.errors?.[0]?.message || error.message;
       throw new ClerkUserError(clerkMessage);
     }
+  }
+  async updateProfileMetadata(
+    clerkId: string,
+    profile: UserProfileUpdate,
+  ): Promise<void> {
+    await this.clerkClient.users.updateUserMetadata(clerkId, {
+      publicMetadata: {
+        firstName: profile.firstName,
+        lastName: profile.lastName,
+        title: profile.title,
+        departmentId: profile.departmentId,
+      },
+    });
   }
 }
