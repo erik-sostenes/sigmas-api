@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { MariaDBRepository } from './mariadb.repository';
-import { UserRepositoryI } from '../../business/user.ports';
+import { UserRepositoryI, type UserProfileUpdate } from '../../business/user.ports';
 import { User, UserId } from '../../business/user.model';
 import {
   isDuplicateEntry,
@@ -242,6 +242,36 @@ export class UserMariaDBRepository
       [email],
     );
     return rows.length > 0;
+  }
+
+  async updateProfile(id: UserId, profile: UserProfileUpdate): Promise<boolean> {
+    return this.withTransaction(async (tx) => {
+      const users = await this.executeOn(
+        tx,
+        `SELECT id FROM users WHERE id = ? FOR UPDATE`,
+        [id],
+      );
+
+      if (users.length === 0) return false;
+
+      try {
+        await this.executeOn(
+          tx,
+          `UPDATE users
+           SET first_name = ?, last_name = ?, title = ?, department_id = ?,
+               updated_at = CURRENT_TIMESTAMP
+           WHERE id = ?`,
+          [profile.firstName, profile.lastName, profile.title, profile.departmentId, id],
+        );
+      } catch (error) {
+        if (isForeignKeyViolation(error) && foreignKeyColumn(error) === 'department_id') {
+          throw new UserDepartmentNotFoundError(profile.departmentId);
+        }
+        throw error;
+      }
+
+      return true;
+    });
   }
 
   async findAll(): Promise<User[]> {
