@@ -106,7 +106,8 @@ type VisibilitySql = {
 @Injectable()
 export class PurchaseRequestRepository
   extends MariaDBRepository<PurchaseRequest>
-  implements PurchaseRequestRepositoryI {
+  implements PurchaseRequestRepositoryI
+{
   async save(request: PurchaseRequest): Promise<PurchaseRequestID> {
     if (request.id) {
       throw new PurchaseRequestAlreadyPersistedError();
@@ -478,7 +479,7 @@ export class PurchaseRequestRepository
                    'estimatedAmount', pi.estimated_amount,
                    'finalAmount', pi.final_amount)
                  ORDER BY pi.position)
-           FROM product_items pi
+          FROM product_items pi
           INNER JOIN budget_items bi ON bi.id = pi.budget_item_id
           INNER JOIN measurement_units mu ON mu.id = pi.measurement_unit_id
           WHERE pi.purchase_request_id = pr.id) AS product_items,
@@ -502,7 +503,7 @@ export class PurchaseRequestRepository
           WHERE h.purchase_request_id = pr.id) AS history
        FROM purchase_requests pr
        INNER JOIN users u ON u.id = pr.requested_by
-       INNER JOIN departments d ON d.id = pr.department_id
+       INNER JOIN departments d ON d.id = u.department_id
        CROSS JOIN (SELECT ? AS uid) me`,
     };
   }
@@ -554,19 +555,17 @@ export class PurchaseRequestRepository
       rows = await this.executeOn(
         tx,
         `INSERT INTO purchase_requests
-   (requested_by, department_id, status, purchase_type, justification,
-    total_amount_estimated, total_amount_final)
-      SELECT u.id, u.department_id, ?, ?, ?, ?, ?
-       FROM users u
-         WHERE u.id = ?
-           RETURNING id`,
+           (requested_by, status, purchase_type, justification,
+            total_amount_estimated, total_amount_final)
+         VALUES (?, ?, ?, ?, ?, ?)
+         RETURNING id`,
         [
+          request.requestedBy,
           request.status,
           request.purchaseType,
           request.justification,
           request.totalAmountEstimated,
           request.totalAmountFinal,
-          request.requestedBy
         ],
       );
     } catch (error) {
@@ -580,9 +579,7 @@ export class PurchaseRequestRepository
     }
 
     const id = rows[0]?.id as PurchaseRequestID | undefined;
-    if (!id) {
-      throw new PurchaseRequesterNotFoundError(request.requestedBy);
-    }
+    if (!id) throw new PurchaseRequestNotCreatedError();
     return id;
   }
 
@@ -809,10 +806,10 @@ export class PurchaseRequestRepository
           h.activityId === null || h.activityId === undefined
             ? null
             : {
-              id: Number(h.activityId),
-              code: String(h.activityCode),
-              name: String(h.activityName),
-            },
+                id: Number(h.activityId),
+                code: String(h.activityCode),
+                name: String(h.activityName),
+              },
         createdAt: this.parseJsonDate(h.createdAt) as Date,
       };
     });

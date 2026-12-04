@@ -1,12 +1,5 @@
 import { User, UserId } from './user.model';
 
-export type UserProfileUpdate = {
-  firstName: string;
-  lastName: string;
-  title: string;
-  departmentId: number;
-};
-
 // Left port
 export abstract class UserLogicI {
   abstract createFromInvitation(
@@ -14,24 +7,13 @@ export abstract class UserLogicI {
     email: string,
   ): Promise<UserId | null>;
   abstract getUsers(): Promise<User[]>;
-  abstract updateProfile(id: UserId, profile: UserProfileUpdate): Promise<void>;
-  abstract retryProfileSync(id: UserId): Promise<boolean>;
   abstract syncFromClerk(clerkId: string): Promise<User>;
 }
 
 // Right port
 export abstract class UserRepositoryI {
   abstract save(user: User): Promise<UserId>;
-  abstract updateProfile(
-    id: UserId,
-    profile: UserProfileUpdate,
-  ): Promise<boolean>;
-  abstract syncPendingProfile(
-    id: UserId,
-    sync: (clerkId: string, profile: UserProfileUpdate) => Promise<boolean>,
-  ): Promise<boolean | null>;
   abstract hasActiveRole(clerkId: string, roleCode: string): Promise<boolean>;
-  abstract hasActiveHolderForRole(roleCode: string): Promise<boolean>;
   abstract existsByEmail(email: string): Promise<boolean>;
   abstract findAll(): Promise<User[]>;
   abstract findByClerkId(clerkId: string): Promise<User | null>;
@@ -40,8 +22,4 @@ export abstract class UserRepositoryI {
 // Clerk
 export abstract class ClerkUserRepositoryI {
   abstract getPrimaryEmail(clerkId: string): Promise<string | null>;
-  abstract updateProfileMetadata(
-    clerkId: string,
-    profile: UserProfileUpdate,
-  ): Promise<void>;
 }
