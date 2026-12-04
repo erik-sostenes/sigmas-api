@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { User, UserId } from './user.model';
 import {
   ClerkUserRepositoryI,
@@ -17,6 +17,7 @@ import {
 
 @Injectable()
 export class UserLogic implements UserLogicI {
+  private readonly logger = new Logger(UserLogic.name);
   constructor(
     private readonly userRepository: UserRepositoryI,
     private readonly invitationRepository: InvitationRepositoryI,
@@ -74,6 +75,15 @@ export class UserLogic implements UserLogicI {
     if (!updated) {
       throw new UserNotFoundError();
     }
+    await this.userRepository.syncPendingProfile(id, async (clerkId, savedProfile) => {
+      try {
+        await this.clerkUserRepository.updateProfileMetadata(clerkId, savedProfile);
+        return true;
+      } catch {
+        this.logger.warn(`Sincronización de ficha pendiente para el usuario ${id}`);
+        return false;
+      }
+    });
   }
 
   // Se llama al iniciar sesión: si Clerk registró al usuario pero el webhook

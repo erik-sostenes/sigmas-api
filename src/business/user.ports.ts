@@ -25,6 +25,10 @@ export abstract class UserRepositoryI {
     id: UserId,
     profile: UserProfileUpdate,
   ): Promise<boolean>;
+  abstract syncPendingProfile(
+    id: UserId,
+    sync: (clerkId: string, profile: UserProfileUpdate) => Promise<boolean>,
+  ): Promise<void>;
   abstract hasActiveRole(clerkId: string, roleCode: string): Promise<boolean>;
   abstract hasActiveHolderForRole(roleCode: string): Promise<boolean>;
   abstract existsByEmail(email: string): Promise<boolean>;
@@ -35,4 +39,8 @@ export abstract class UserRepositoryI {
 // Clerk
 export abstract class ClerkUserRepositoryI {
   abstract getPrimaryEmail(clerkId: string): Promise<string | null>;
+  abstract updateProfileMetadata(
+    clerkId: string,
+    profile: UserProfileUpdate,
+  ): Promise<void>;
 }
