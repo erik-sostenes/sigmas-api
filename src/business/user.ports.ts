@@ -45,3 +45,4 @@ export abstract class ClerkUserRepositoryI {
     profile: UserProfileUpdate,
   ): Promise<void>;
 }
+
