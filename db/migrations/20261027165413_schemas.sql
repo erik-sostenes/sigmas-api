@@ -61,6 +61,7 @@ CREATE TABLE IF NOT EXISTS users (
     last_name VARCHAR(80) NOT NULL,
     email VARCHAR(254) NOT NULL UNIQUE,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    profile_sync_pending BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uq_users_component (component_id), -- un componente solo tiene un líder

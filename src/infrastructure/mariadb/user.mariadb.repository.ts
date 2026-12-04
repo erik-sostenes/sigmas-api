@@ -259,6 +259,7 @@ export class UserMariaDBRepository
           tx,
           `UPDATE users
            SET first_name = ?, last_name = ?, title = ?, department_id = ?,
+               profile_sync_pending = TRUE,
                updated_at = CURRENT_TIMESTAMP
            WHERE id = ?`,
           [profile.firstName, profile.lastName, profile.title, profile.departmentId, id],
