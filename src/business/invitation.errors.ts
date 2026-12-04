@@ -27,13 +27,6 @@ export class InvitationAlreadyPendingError extends Error {
   }
 }
 
-export class InvitationRoleAlreadyOccupiedError extends Error {
-  constructor(roleName: string) {
-    super(`El rol «${roleName}» ya tiene una persona activa asignada.`);
-    this.name = 'InvitationRoleAlreadyOccupiedError';
-  }
-}
-
 export class InvitationDepartmentNotFoundError extends Error {
   constructor(departmentId: number) {
     super(

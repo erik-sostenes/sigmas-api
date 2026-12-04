@@ -14,7 +14,6 @@ export abstract class UserLogicI {
 export abstract class UserRepositoryI {
   abstract save(user: User): Promise<UserId>;
   abstract hasActiveRole(clerkId: string, roleCode: string): Promise<boolean>;
-  abstract hasActiveHolderForRole(roleCode: string): Promise<boolean>;
   abstract existsByEmail(email: string): Promise<boolean>;
   abstract findAll(): Promise<User[]>;
   abstract findByClerkId(clerkId: string): Promise<User | null>;

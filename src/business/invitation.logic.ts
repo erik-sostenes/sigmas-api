@@ -24,7 +24,6 @@ import {
   InvitationActivityAlreadyHasLeaderError,
   InvitationNotFoundError,
   InvitationRoleNotAllowedError,
-  InvitationRoleAlreadyOccupiedError
 } from './invitation.errors';
 import { ROLE } from './role-codes';
 
@@ -38,7 +37,7 @@ export class InvitationLogic implements InvitationLogicI {
     private readonly componentRepository: ComponentRepositoryI,
     private readonly roleRepository: RoleRepositoryI,
     private readonly activityRepository: ActivityRepositoryI,
-  ) { }
+  ) {}
 
   async send(invitation: Invitation): Promise<void> {
     if (await this.userRepository.existsByEmail(invitation.email)) {
@@ -80,16 +79,6 @@ export class InvitationLogic implements InvitationLogicI {
     // El super admin no se crea desde la app.
     if (roles.some((r) => r.code === ROLE.SUPER_ADMIN)) {
       throw new InvitationRoleNotAllowedError(ROLE.SUPER_ADMIN);
-    }
-
-    for (const role of roles) {
-      if (
-        (role.code === ROLE.SUFICIENCIA_PRESUPUESTAL ||
-          role.code === ROLE.SERVICIOS_ADMINISTRATIVOS) &&
-        (await this.userRepository.hasActiveHolderForRole(role.code))
-      ) {
-        throw new InvitationRoleAlreadyOccupiedError(role.name);
-      }
     }
 
     const requiresComponent = roles.some((r) => r.requiresComponent);
