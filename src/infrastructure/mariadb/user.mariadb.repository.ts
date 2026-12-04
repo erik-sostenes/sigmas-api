@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { MariaDBRepository } from './mariadb.repository';
-import { UserRepositoryI } from '../../business/user.ports';
+import { UserRepositoryI, type UserProfileUpdate } from '../../business/user.ports';
 import { User, UserId } from '../../business/user.model';
 import {
   isDuplicateEntry,
@@ -244,6 +244,72 @@ export class UserMariaDBRepository
     return rows.length > 0;
   }
 
+  async updateProfile(id: UserId, profile: UserProfileUpdate): Promise<boolean> {
+    return this.withTransaction(async (tx) => {
+      const users = await this.executeOn(
+        tx,
+        `SELECT id FROM users WHERE id = ? FOR UPDATE`,
+        [id],
+      );
+
+      if (users.length === 0) return false;
+
+      try {
+        await this.executeOn(
+          tx,
+          `UPDATE users
+           SET first_name = ?, last_name = ?, title = ?, department_id = ?,
+               profile_sync_pending = TRUE,
+               updated_at = CURRENT_TIMESTAMP
+           WHERE id = ?`,
+          [profile.firstName, profile.lastName, profile.title, profile.departmentId, id],
+        );
+      } catch (error) {
+        if (isForeignKeyViolation(error) && foreignKeyColumn(error) === 'department_id') {
+          throw new UserDepartmentNotFoundError(profile.departmentId);
+        }
+        throw error;
+      }
+
+      return true;
+    });
+  }
+  async syncPendingProfile(
+    id: UserId,
+    sync: (clerkId: string, profile: UserProfileUpdate) => Promise<boolean>,
+  ): Promise<boolean | null> {
+    return this.withTransaction(async (tx) => {
+      const [user] = await this.executeOn(
+        tx,
+        `SELECT clerk_id, first_name, last_name, title, department_id,
+                profile_sync_pending
+         FROM users
+         WHERE id = ?
+         FOR UPDATE`,
+        [id],
+      );
+
+      if (!user) return null;
+      if (!user.profile_sync_pending) return false;
+
+      const synced = await sync(user.clerk_id, {
+        firstName: user.first_name,
+        lastName: user.last_name,
+        title: user.title,
+        departmentId: user.department_id,
+      });
+
+      if (!synced) return true;
+
+      await this.executeOn(
+        tx,
+        `UPDATE users SET profile_sync_pending = FALSE WHERE id = ?`,
+        [id],
+      );
+
+      return false;
+    });
+  }
   async findAll(): Promise<User[]> {
     return this.searchMany(
       `SELECT u.*,
@@ -283,6 +349,7 @@ export class UserMariaDBRepository
       lastName: row.last_name,
       email: row.email,
       isActive: Boolean(row.is_active),
+      profileSyncPending: Boolean(row.profile_sync_pending),
       roleIds: this.parseIds(row.role_ids),
       activityIds: this.parseIds(row.activity_ids),
       createdAt: row.created_at,

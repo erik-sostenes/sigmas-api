@@ -1,9 +1,10 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { User, UserId } from './user.model';
 import {
   ClerkUserRepositoryI,
   UserLogicI,
   UserRepositoryI,
+  UserProfileUpdate,
 } from './user.ports';
 import { InvitationRepositoryI } from './invitation.ports';
 import {
@@ -11,15 +12,17 @@ import {
   UserAlreadyExistsError,
   UserNotCreatedError,
   UserNotRegisteredError,
+  UserNotFoundError
 } from './user.errors';
 
 @Injectable()
 export class UserLogic implements UserLogicI {
+  private readonly logger = new Logger(UserLogic.name);
   constructor(
     private readonly userRepository: UserRepositoryI,
     private readonly invitationRepository: InvitationRepositoryI,
     private readonly clerkUserRepository: ClerkUserRepositoryI,
-  ) {}
+  ) { }
 
   async createFromInvitation(
     clerkId: string,
@@ -59,6 +62,41 @@ export class UserLogic implements UserLogicI {
 
   async getUsers(): Promise<User[]> {
     return await this.userRepository.findAll();
+  }
+
+  async updateProfile(id: UserId, profile: UserProfileUpdate): Promise<void> {
+    const updated = await this.userRepository.updateProfile(id, {
+      firstName: profile.firstName.trim(),
+      lastName: profile.lastName.trim(),
+      title: profile.title.trim(),
+      departmentId: profile.departmentId,
+    });
+
+    if (!updated) {
+      throw new UserNotFoundError();
+    }
+    await this.retryProfileSync(id);
+  }
+
+  async retryProfileSync(id: UserId): Promise<boolean> {
+    const pending = await this.userRepository.syncPendingProfile(
+      id,
+      async (clerkId, savedProfile) => {
+        try {
+          await this.clerkUserRepository.updateProfileMetadata(clerkId, savedProfile);
+          return true;
+        } catch {
+          this.logger.warn(`Sincronización de ficha pendiente para el usuario ${id}`);
+          return false;
+        }
+      },
+    );
+
+    if (pending === null) {
+      throw new UserNotFoundError();
+    }
+
+    return pending;
   }
 
   // Se llama al iniciar sesión: si Clerk registró al usuario pero el webhook
