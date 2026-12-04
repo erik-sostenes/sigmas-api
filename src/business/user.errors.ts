@@ -5,7 +5,7 @@ export abstract class UserDomainError extends Error {
   }
 }
 
-export class InvalidUserError extends UserDomainError {}
+export class InvalidUserError extends UserDomainError { }
 
 export class InvalidUserFieldError extends InvalidUserError {
   constructor(field: string, reason: string) {
@@ -106,6 +106,12 @@ export class UserAlreadyExistsError extends UserDomainError {
 export class UserEmailConflictError extends UserDomainError {
   constructor(email: string) {
     super(`El correo '${email}' ya está asociado a otra cuenta.`);
+  }
+}
+
+export class UserRoleAlreadyOccupiedError extends UserDomainError {
+  constructor(roleName: string) {
+    super(`El rol «${roleName}» ya tiene una persona activa asignada.`);
   }
 }
 
