@@ -32,6 +32,20 @@ export class UserController {
     return await this.userLogic.getUsers();
   }
 
+  @Patch(':id/deactivate')
+  @UseGuards(SuperAdminGuard)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async deactivate(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
+    await this.userLogic.deactivate(id);
+  }
+
+  @Patch(':id/reactivate')
+  @UseGuards(SuperAdminGuard)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async reactivate(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
+    await this.userLogic.reactivate(id);
+  }
+
   @Patch(':id/profile')
   @UseGuards(SuperAdminGuard)
   @HttpCode(HttpStatus.NO_CONTENT)

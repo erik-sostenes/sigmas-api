@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { MariaDBRepository } from './mariadb.repository';
+import { MariaDBRepository, Tx } from './mariadb.repository';
 import { UserRepositoryI, type UserProfileUpdate } from '../../business/user.ports';
 import { User, UserId } from '../../business/user.model';
 import { ROLE } from '../../business/role-codes';
@@ -21,7 +21,8 @@ import {
   LeaderUserRequiresActivitiesError,
   ActivityAlreadyHasLeaderError,
   UserNotCreatedError,
-  UserRoleAlreadyOccupiedError, // <-- NUEVO
+  UserRoleAlreadyOccupiedError,
+  UserDeactivationBlockedError,// <-- NUEVO
 } from '../../business/user.errors';
 
 @Injectable()
@@ -46,14 +47,8 @@ export class UserMariaDBRepository
         : [];
 
     return this.withTransaction(async (tx) => {
-      // Bloquear los roles en el mismo orden antes de consultar sus titulares.
-      for (const role of singleHolderRoles) {
-        await this.executeOn(
-          tx,
-          `SELECT id FROM roles WHERE id = ? FOR UPDATE`,
-          [role.id],
-        );
-      }
+
+      await this.lockRoleRows(tx, singleHolderRoles.map((role) => role.id));
 
       for (const role of singleHolderRoles) {
         const holders = await this.executeOn(
@@ -266,6 +261,146 @@ export class UserMariaDBRepository
       }
 
       throw new UserNotCreatedError();
+    });
+  }
+
+  private async lockRoleRows(tx: Tx, roleIds: readonly number[]): Promise<void> {
+    for (const roleId of roleIds) {
+      await this.executeOn(
+        tx,
+        `SELECT id FROM roles WHERE id = ? FOR UPDATE`,
+        [roleId],
+      );
+    }
+  }
+
+  async reactivate(id: UserId): Promise<boolean> {
+    const singleHolderCodes = [
+      ROLE.SUFICIENCIA_PRESUPUESTAL,
+      ROLE.SERVICIOS_ADMINISTRATIVOS,
+    ];
+    const roles = await this.execute(
+      'SELECT id FROM roles WHERE code IN (?, ?) ORDER BY id',
+      singleHolderCodes,
+    );
+
+    return this.withTransaction(async (tx) => {
+      await this.lockRoleRows(tx, roles.map((role) => role.id));
+
+      const [user] = await this.executeOn(
+        tx,
+        'SELECT is_active FROM users WHERE id = ? FOR UPDATE',
+        [id],
+      );
+      if (!user) return false;
+      if (user.is_active) return true;
+
+      const [occupiedRole] = await this.executeOn(
+        tx,
+        `SELECT r.name
+           FROM user_roles assigned
+           JOIN roles r ON r.id = assigned.role_id
+           JOIN user_roles holder ON holder.role_id = r.id
+           JOIN users u ON u.id = holder.user_id
+          WHERE assigned.user_id = ?
+            AND r.code IN (?, ?)
+            AND u.id <> assigned.user_id
+            AND u.is_active = TRUE
+          ORDER BY r.id
+          LIMIT 1`,
+        [id, ...singleHolderCodes],
+      );
+      if (occupiedRole) {
+        throw new UserRoleAlreadyOccupiedError(occupiedRole.name);
+      }
+
+      await this.executeOn(
+        tx,
+        'UPDATE users SET is_active = TRUE, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+        [id],
+      );
+      return true;
+    });
+  }
+
+  async deactivate(id: UserId): Promise<boolean> {
+    const resourcesCode = ROLE.RECURSOS_MATERIALES;
+    const [resourcesRole] = await this.execute(
+      'SELECT id FROM roles WHERE code = ?',
+      [resourcesCode],
+    );
+
+    return this.withTransaction(async (tx) => {
+      if (resourcesRole) {
+        await this.lockRoleRows(tx, [resourcesRole.id]);
+      }
+
+      const [user] = await this.executeOn(
+        tx,
+        'SELECT is_active FROM users WHERE id = ? FOR UPDATE',
+        [id],
+      );
+      if (!user) return false;
+      if (!user.is_active) return true;
+
+      const roles = await this.executeOn(
+        tx,
+        `SELECT r.code, r.name
+           FROM user_roles ur
+           JOIN roles r ON r.id = ur.role_id
+          WHERE ur.user_id = ?`,
+        [id],
+      );
+      const singleHolderRole = roles.find(
+        (role) => role.code === ROLE.SUFICIENCIA_PRESUPUESTAL
+          || role.code === ROLE.SERVICIOS_ADMINISTRATIVOS,
+      );
+      if (singleHolderRole) {
+        throw new UserDeactivationBlockedError(
+          `El puesto «${singleHolderRole.name}» requiere un relevo.`,
+        );
+      }
+
+      const [pendingReview] = await this.executeOn(
+        tx,
+        `SELECT 1
+           FROM request_components rc
+           JOIN purchase_requests pr ON pr.id = rc.purchase_request_id
+          WHERE rc.leader_id = ?
+            AND rc.leader_status = 'PENDIENTE'
+            AND pr.status = 'SOLICITADO'
+          LIMIT 1`,
+        [id],
+      );
+      if (pendingReview) {
+        throw new UserDeactivationBlockedError(
+          'La cuenta tiene revisiones pendientes asignadas.',
+        );
+      }
+
+      if (resourcesRole && roles.some((role) => role.code === resourcesCode)) {
+        const [otherActive] = await this.executeOn(
+          tx,
+          `SELECT 1
+             FROM user_roles ur
+             JOIN users u ON u.id = ur.user_id
+            WHERE ur.role_id = ? AND u.id <> ? AND u.is_active = TRUE
+            LIMIT 1`,
+          [resourcesRole.id, id],
+        );
+        if (!otherActive) {
+          throw new UserDeactivationBlockedError(
+            'Recursos Materiales y Servicios debe conservar al menos una cuenta activa.',
+          );
+        }
+      }
+
+      await this.executeOn(
+        tx,
+        'UPDATE users SET is_active = FALSE, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+        [id],
+      );
+      return true;
     });
   }
 

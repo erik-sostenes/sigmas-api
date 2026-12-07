@@ -612,24 +612,32 @@ export class PurchaseRequestRepository
   }
 
   // El líder de la fila se fija aquí con el líder activo de la actividad.
-  // Si la actividad no tiene líder activo, el SELECT no regresa filas y no se inserta nada.
+
   private async insertRequestComponent(
     tx: Tx,
     purchaseRequestId: PurchaseRequestID,
     component: RequestComponent,
   ): Promise<void> {
-    let result: unknown;
+    const [leader] = await this.executeOn(
+      tx,
+      `SELECT u.id
+         FROM user_activities ua
+         JOIN users u ON u.id = ua.user_id
+        WHERE ua.activity_id = ? AND u.is_active = TRUE
+        LOCK IN SHARE MODE`,
+      [component.activityId],
+    );
+    if (!leader) {
+      throw new ActivityWithoutLeaderError(component.activityId);
+    }
 
     try {
-      result = await this.executeOn(
+      await this.executeOn(
         tx,
         `INSERT INTO request_components
            (purchase_request_id, component_id, activity_id, funding_source_id,
             estimated_amount, final_amount, leader_id)
-         SELECT ?, ?, ?, ?, ?, ?, ua.user_id
-         FROM user_activities ua
-         INNER JOIN users u ON u.id = ua.user_id AND u.is_active = TRUE
-         WHERE ua.activity_id = ?`,
+                 VALUES (?, ?, ?, ?, ?, ?, ?)`,
         [
           purchaseRequestId,
           component.componentId,
@@ -637,7 +645,7 @@ export class PurchaseRequestRepository
           component.fundingSourceId,
           component.estimatedAmount,
           component.finalAmount,
-          component.activityId,
+          leader.id,
         ],
       );
     } catch (error) {
@@ -668,10 +676,6 @@ export class PurchaseRequestRepository
         }
       }
       throw error;
-    }
-
-    if ((result as { affectedRows: number }).affectedRows === 0) {
-      throw new ActivityWithoutLeaderError(component.activityId);
     }
   }
 
