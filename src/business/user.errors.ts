@@ -115,6 +115,12 @@ export class UserRoleAlreadyOccupiedError extends UserDomainError {
   }
 }
 
+export class UserDeactivationBlockedError extends UserDomainError {
+  constructor(reason: string) {
+    super(`No se puede desactivar la cuenta. ${reason}`);
+  }
+}
+
 export class UserNotCreatedError extends UserDomainError {
   constructor() {
     super('No se pudo registrar el usuario en la base de datos.');

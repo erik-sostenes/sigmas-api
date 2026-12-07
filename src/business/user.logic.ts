@@ -60,6 +60,20 @@ export class UserLogic implements UserLogicI {
     return userId;
   }
 
+  async deactivate(id: UserId): Promise<void> {
+    const exists = await this.userRepository.deactivate(id);
+    if (!exists) {
+      throw new UserNotFoundError();
+    }
+  }
+
+  async reactivate(id: UserId): Promise<void> {
+    const exists = await this.userRepository.reactivate(id);
+    if (!exists) {
+      throw new UserNotFoundError();
+    }
+  }
+
   async getUsers(): Promise<User[]> {
     return await this.userRepository.findAll();
   }
