@@ -336,6 +336,9 @@ export class PurchaseRequestController {
     return await this.purchaseRequestLogic.sendToSufficiency({
       purchaseRequestId: id,
       userId: viewer.userId,
+      awardedProviderId: dto.awardedProviderId,
+      finalSubtotal: dto.finalSubtotal,
+      finalIva: dto.finalIva,
       componentFinalAmounts: dto.componentFinalAmounts,
     });
   }

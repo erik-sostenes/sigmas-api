@@ -267,6 +267,9 @@ export interface ComponentFinalAmountInput {
 export interface SendToSufficiencyInput {
   purchaseRequestId: PurchaseRequestID;
   userId: string;
+  awardedProviderId?: number;
+  finalSubtotal?: number;
+  finalIva?: number;
   componentFinalAmounts?: ComponentFinalAmountInput[];
 }
 

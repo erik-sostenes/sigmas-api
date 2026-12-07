@@ -207,6 +207,22 @@ export class ComparativeChartRequiredError extends PurchaseRequestDomainError {
   }
 }
 
+export class TechnicalAnnexRequiredError extends PurchaseRequestDomainError {
+  constructor() {
+    super(
+      'Debes guardar el anexo técnico antes de enviar la solicitud a segunda revisión de Suficiencia.',
+    );
+  }
+}
+
+export class TechnicalAnnexAwardIncompleteError extends PurchaseRequestDomainError {
+  constructor() {
+    super(
+      'Captura el proveedor, un subtotal mayor a $0.00 y el IVA (mayor o igual a $0.00) antes de enviar a segunda revisión de Suficiencia.',
+    );
+  }
+}
+
 export class CounterPurchaseIncompleteError extends PurchaseRequestDomainError {
   constructor() {
     super(

@@ -48,7 +48,9 @@ import {
   PurchaseRequestIsosNotFoundError,
   PurchaseRequestNotCreatedError,
   PurchaseRequesterNotFoundError,
+  TechnicalAnnexAwardIncompleteError,
   TechnicalAnnexLocksRequestError,
+  TechnicalAnnexRequiredError,
 } from '../../business/purchase-request.errors';
 import {
   foreignKeyColumn,
@@ -863,61 +865,103 @@ export class PurchaseRequestRepository
         finalIva = 0;
         finalRetentionIva = 0;
         finalRetentionIsr = 0;
-      } else {
-        const chartRows = await this.executeOn(
+      } else if (row.purchase_type === 'COMPRA_ADJ_DIRECTA') {
+        const chart = await this.findComparativeChartForUpdate(
           tx,
-          `SELECT id, awarded_provider_id
-           FROM comparative_charts
+          input.purchaseRequestId,
+        );
+        if (!chart) {
+          throw new ComparativeChartRequiredError();
+        }
+        ({
+          awardedProviderId,
+          finalSubtotal,
+          finalIva,
+          finalRetentionIva,
+          finalRetentionIsr,
+          finalTotal,
+        } = await this.applyComparativeChartAward(
+          tx,
+          input.purchaseRequestId,
+          chart,
+        ));
+      } else {
+        const annexRows = await this.executeOn(
+          tx,
+          `SELECT id
+           FROM technical_annexes
            WHERE purchase_request_id = ?
            LIMIT 1
            FOR UPDATE`,
           [input.purchaseRequestId],
         );
-        const chart = chartRows[0];
-        if (!chart) {
-          throw new ComparativeChartRequiredError();
+        if (annexRows.length === 0) {
+          throw new TechnicalAnnexRequiredError();
         }
 
-        const providerRows = await this.executeOn(
+        const chart = await this.findComparativeChartForUpdate(
           tx,
-          `SELECT id, subtotal, iva, retention_iva, retention_isr, total
-           FROM comparative_chart_providers
-           WHERE comparative_chart_id = ? AND provider_id = ?
-           LIMIT 1`,
-          [chart.id, chart.awarded_provider_id],
+          input.purchaseRequestId,
         );
-        const winnerCol = providerRows[0];
-        if (!winnerCol) {
-          throw new ComparativeChartRequiredError();
-        }
+        if (chart) {
+          ({
+            awardedProviderId,
+            finalSubtotal,
+            finalIva,
+            finalRetentionIva,
+            finalRetentionIsr,
+            finalTotal,
+          } = await this.applyComparativeChartAward(
+            tx,
+            input.purchaseRequestId,
+            chart,
+          ));
+        } else {
+          if (
+            input.awardedProviderId === undefined ||
+            input.finalSubtotal === undefined ||
+            input.finalIva === undefined ||
+            !Number.isInteger(input.awardedProviderId) ||
+            input.awardedProviderId <= 0 ||
+            !Number.isFinite(input.finalSubtotal) ||
+            input.finalSubtotal <= 0 ||
+            !Number.isFinite(input.finalIva) ||
+            input.finalIva < 0
+          ) {
+            throw new TechnicalAnnexAwardIncompleteError();
+          }
 
-        const quotedItems = await this.executeOn(
-          tx,
-          `SELECT product_item_id, total_cost
-           FROM comparative_chart_items
-           WHERE comparative_chart_provider_id = ?`,
-          [winnerCol.id],
-        );
-        for (const item of quotedItems) {
+          const providerRows = await this.executeOn(
+            tx,
+            `SELECT id FROM providers WHERE id = ? AND is_active = TRUE LIMIT 1`,
+            [input.awardedProviderId],
+          );
+          if (providerRows.length === 0) {
+            throw new ProviderNotFoundOrInactiveError(input.awardedProviderId);
+          }
+
+          const request = PurchaseRequest.rehydrate(this.toDomainProps(row));
+          request.applyTechnicalAnnexAward(
+            input.awardedProviderId,
+            input.finalSubtotal,
+            input.finalIva,
+          );
+
           await this.executeOn(
             tx,
             `UPDATE product_items
-             SET final_amount = ?
-             WHERE id = ? AND purchase_request_id = ?`,
-            [
-              item.total_cost === null ? 0 : roundMoney(Number(item.total_cost)),
-              item.product_item_id,
-              input.purchaseRequestId,
-            ],
+             SET final_amount = 0.00
+             WHERE purchase_request_id = ?`,
+            [input.purchaseRequestId],
           );
-        }
 
-        awardedProviderId = Number(chart.awarded_provider_id);
-        finalSubtotal = roundMoney(Number(winnerCol.subtotal));
-        finalIva = roundMoney(Number(winnerCol.iva));
-        finalRetentionIva = roundMoney(Number(winnerCol.retention_iva));
-        finalRetentionIsr = roundMoney(Number(winnerCol.retention_isr));
-        finalTotal = roundMoney(Number(winnerCol.total));
+          awardedProviderId = Number(request.awardedProviderId);
+          finalSubtotal = request.finalSubtotal;
+          finalIva = request.finalIva;
+          finalRetentionIva = 0;
+          finalRetentionIsr = 0;
+          finalTotal = request.totalAmountFinal;
+        }
       }
 
       if (componentRows.length === 1) {
@@ -1560,6 +1604,85 @@ export class PurchaseRequestRepository
         finalAmount: Number(p.finalAmount),
       };
     });
+  }
+
+  private async findComparativeChartForUpdate(
+    tx: Tx,
+    purchaseRequestId: string,
+  ): Promise<{ id: string; awarded_provider_id: number } | null> {
+    const chartRows = await this.executeOn(
+      tx,
+      `SELECT id, awarded_provider_id
+       FROM comparative_charts
+       WHERE purchase_request_id = ?
+       LIMIT 1
+       FOR UPDATE`,
+      [purchaseRequestId],
+    );
+    const chart = chartRows[0];
+    if (!chart) {
+      return null;
+    }
+    return {
+      id: String(chart.id),
+      awarded_provider_id: Number(chart.awarded_provider_id),
+    };
+  }
+
+  private async applyComparativeChartAward(
+    tx: Tx,
+    purchaseRequestId: string,
+    chart: { id: string; awarded_provider_id: number },
+  ): Promise<{
+    awardedProviderId: number;
+    finalSubtotal: number;
+    finalIva: number;
+    finalRetentionIva: number;
+    finalRetentionIsr: number;
+    finalTotal: number;
+  }> {
+    const providerRows = await this.executeOn(
+      tx,
+      `SELECT id, subtotal, iva, retention_iva, retention_isr, total
+       FROM comparative_chart_providers
+       WHERE comparative_chart_id = ? AND provider_id = ?
+       LIMIT 1`,
+      [chart.id, chart.awarded_provider_id],
+    );
+    const winnerCol = providerRows[0];
+    if (!winnerCol) {
+      throw new ComparativeChartRequiredError();
+    }
+
+    const quotedItems = await this.executeOn(
+      tx,
+      `SELECT product_item_id, total_cost
+       FROM comparative_chart_items
+       WHERE comparative_chart_provider_id = ?`,
+      [winnerCol.id],
+    );
+    for (const item of quotedItems) {
+      await this.executeOn(
+        tx,
+        `UPDATE product_items
+         SET final_amount = ?
+         WHERE id = ? AND purchase_request_id = ?`,
+        [
+          item.total_cost === null ? 0 : roundMoney(Number(item.total_cost)),
+          item.product_item_id,
+          purchaseRequestId,
+        ],
+      );
+    }
+
+    return {
+      awardedProviderId: chart.awarded_provider_id,
+      finalSubtotal: roundMoney(Number(winnerCol.subtotal)),
+      finalIva: roundMoney(Number(winnerCol.iva)),
+      finalRetentionIva: roundMoney(Number(winnerCol.retention_iva)),
+      finalRetentionIsr: roundMoney(Number(winnerCol.retention_isr)),
+      finalTotal: roundMoney(Number(winnerCol.total)),
+    };
   }
 
   private async assertNoStudyDocumentsLock(
