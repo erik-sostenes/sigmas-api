@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { MariaDBRepository } from './mariadb.repository';
-import { UserRepositoryI } from '../../business/user.ports';
+import { UserRepositoryI, type UserProfileUpdate } from '../../business/user.ports';
 import { User, UserId } from '../../business/user.model';
+import { ROLE } from '../../business/role-codes';
 import {
   isDuplicateEntry,
   isForeignKeyViolation,
@@ -20,15 +21,58 @@ import {
   LeaderUserRequiresActivitiesError,
   ActivityAlreadyHasLeaderError,
   UserNotCreatedError,
+  UserRoleAlreadyOccupiedError, // <-- NUEVO
 } from '../../business/user.errors';
 
 @Injectable()
 export class UserMariaDBRepository
   extends MariaDBRepository<User>
-  implements UserRepositoryI
-{
+  implements UserRepositoryI {
   async save(user: User): Promise<UserId> {
+    const singleHolderRoles =
+      user.isActive && user.roleIds.length > 0
+        ? await this.execute(
+          `SELECT id, name
+               FROM roles
+              WHERE code IN (?, ?)
+                AND id IN (${this.placeholders(user.roleIds)})
+              ORDER BY id`,
+          [
+            ROLE.SUFICIENCIA_PRESUPUESTAL,
+            ROLE.SERVICIOS_ADMINISTRATIVOS,
+            ...user.roleIds,
+          ],
+        )
+        : [];
+
     return this.withTransaction(async (tx) => {
+      // Bloquear los roles en el mismo orden antes de consultar sus titulares.
+      for (const role of singleHolderRoles) {
+        await this.executeOn(
+          tx,
+          `SELECT id FROM roles WHERE id = ? FOR UPDATE`,
+          [role.id],
+        );
+      }
+
+      for (const role of singleHolderRoles) {
+        const holders = await this.executeOn(
+          tx,
+          `SELECT 1
+             FROM user_roles ur
+             INNER JOIN users u ON u.id = ur.user_id
+            WHERE ur.role_id = ?
+              AND u.is_active = TRUE
+              AND u.clerk_id <> ?
+            LIMIT 1`,
+          [role.id, user.clerkId],
+        );
+
+        if (holders.length > 0) {
+          throw new UserRoleAlreadyOccupiedError(role.name);
+        }
+      }
+
       // 1. Validar Departamento
       const depts = await this.executeOn(
         tx,
@@ -235,7 +279,18 @@ export class UserMariaDBRepository
     );
     return rows.length > 0;
   }
-
+  async hasActiveHolderForRole(roleCode: string): Promise<boolean> {
+    const rows = await this.execute(
+      `SELECT 1
+         FROM user_roles ur
+         INNER JOIN users u ON u.id = ur.user_id
+         INNER JOIN roles r ON r.id = ur.role_id
+        WHERE r.code = ? AND u.is_active = TRUE
+        LIMIT 1`,
+      [roleCode],
+    );
+    return rows.length > 0;
+  }
   async existsByEmail(email: string): Promise<boolean> {
     const rows = await this.execute(
       `SELECT 1 FROM users WHERE email = ? LIMIT 1`,
@@ -244,6 +299,72 @@ export class UserMariaDBRepository
     return rows.length > 0;
   }
 
+  async updateProfile(id: UserId, profile: UserProfileUpdate): Promise<boolean> {
+    return this.withTransaction(async (tx) => {
+      const users = await this.executeOn(
+        tx,
+        `SELECT id FROM users WHERE id = ? FOR UPDATE`,
+        [id],
+      );
+
+      if (users.length === 0) return false;
+
+      try {
+        await this.executeOn(
+          tx,
+          `UPDATE users
+           SET first_name = ?, last_name = ?, title = ?, department_id = ?,
+               profile_sync_pending = TRUE,
+               updated_at = CURRENT_TIMESTAMP
+           WHERE id = ?`,
+          [profile.firstName, profile.lastName, profile.title, profile.departmentId, id],
+        );
+      } catch (error) {
+        if (isForeignKeyViolation(error) && foreignKeyColumn(error) === 'department_id') {
+          throw new UserDepartmentNotFoundError(profile.departmentId);
+        }
+        throw error;
+      }
+
+      return true;
+    });
+  }
+  async syncPendingProfile(
+    id: UserId,
+    sync: (clerkId: string, profile: UserProfileUpdate) => Promise<boolean>,
+  ): Promise<boolean | null> {
+    return this.withTransaction(async (tx) => {
+      const [user] = await this.executeOn(
+        tx,
+        `SELECT clerk_id, first_name, last_name, title, department_id,
+                profile_sync_pending
+         FROM users
+         WHERE id = ?
+         FOR UPDATE`,
+        [id],
+      );
+
+      if (!user) return null;
+      if (!user.profile_sync_pending) return false;
+
+      const synced = await sync(user.clerk_id, {
+        firstName: user.first_name,
+        lastName: user.last_name,
+        title: user.title,
+        departmentId: user.department_id,
+      });
+
+      if (!synced) return true;
+
+      await this.executeOn(
+        tx,
+        `UPDATE users SET profile_sync_pending = FALSE WHERE id = ?`,
+        [id],
+      );
+
+      return false;
+    });
+  }
   async findAll(): Promise<User[]> {
     return this.searchMany(
       `SELECT u.*,
@@ -283,6 +404,7 @@ export class UserMariaDBRepository
       lastName: row.last_name,
       email: row.email,
       isActive: Boolean(row.is_active),
+      profileSyncPending: Boolean(row.profile_sync_pending),
       roleIds: this.parseIds(row.role_ids),
       activityIds: this.parseIds(row.activity_ids),
       createdAt: row.created_at,

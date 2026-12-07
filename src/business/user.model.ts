@@ -12,6 +12,7 @@ export type UserProps = {
   lastName: string;
   email: string;
   isActive?: boolean;
+  profileSyncPending?: boolean;
   roleIds: number[];
   activityIds: number[];
   createdAt?: Date;
@@ -40,6 +41,7 @@ export class User {
   readonly lastName: string;
   readonly email: string;
   readonly isActive: boolean;
+  readonly profileSyncPending: boolean;
   readonly roleIds: number[];
   readonly activityIds: number[];
   readonly createdAt?: Date;
@@ -55,6 +57,7 @@ export class User {
     this.lastName = props.lastName.trim();
     this.email = props.email.trim().toLowerCase();
     this.isActive = props.isActive ?? true;
+    this.profileSyncPending = props.profileSyncPending ?? false;
     this.roleIds = Array.from(new Set(props.roleIds));
     this.activityIds = Array.from(new Set(props.activityIds));
     this.createdAt = props.createdAt;

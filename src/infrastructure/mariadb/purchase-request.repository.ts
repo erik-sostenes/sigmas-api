@@ -169,8 +169,7 @@ type VisibilitySql = {
 @Injectable()
 export class PurchaseRequestRepository
   extends MariaDBRepository<PurchaseRequest>
-  implements PurchaseRequestRepositoryI
-{
+  implements PurchaseRequestRepositoryI {
   async save(request: PurchaseRequest): Promise<PurchaseRequestID> {
     if (request.id) {
       throw new PurchaseRequestAlreadyPersistedError();
@@ -1274,17 +1273,19 @@ export class PurchaseRequestRepository
       rows = await this.executeOn(
         tx,
         `INSERT INTO purchase_requests
-           (requested_by, status, purchase_type, justification,
-            total_amount_estimated, total_amount_final)
-         VALUES (?, ?, ?, ?, ?, ?)
-         RETURNING id`,
+   (requested_by, department_id, status, purchase_type, justification,
+    total_amount_estimated, total_amount_final)
+      SELECT u.id, u.department_id, ?, ?, ?, ?, ?
+       FROM users u
+         WHERE u.id = ?
+           RETURNING id`,
         [
-          request.requestedBy,
           request.status,
           request.purchaseType,
           request.justification,
           request.totalAmountEstimated,
           request.totalAmountFinal,
+          request.requestedBy
         ],
       );
     } catch (error) {
@@ -1298,7 +1299,9 @@ export class PurchaseRequestRepository
     }
 
     const id = rows[0]?.id as PurchaseRequestID | undefined;
-    if (!id) throw new PurchaseRequestNotCreatedError();
+    if (!id) {
+      throw new PurchaseRequesterNotFoundError(request.requestedBy);
+    }
     return id;
   }
 
@@ -1525,10 +1528,10 @@ export class PurchaseRequestRepository
           h.activityId === null || h.activityId === undefined
             ? null
             : {
-                id: Number(h.activityId),
-                code: String(h.activityCode),
-                name: String(h.activityName),
-              },
+              id: Number(h.activityId),
+              code: String(h.activityCode),
+              name: String(h.activityName),
+            },
         createdAt: this.parseJsonDate(h.createdAt) as Date,
       };
     });
