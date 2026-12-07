@@ -340,8 +340,59 @@ CREATE TABLE IF NOT EXISTS comparative_chart_evaluations (
     CONSTRAINT fk_cce_chart_provider FOREIGN KEY (comparative_chart_provider_id) REFERENCES comparative_chart_providers(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS technical_annexes (
+    id CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+    purchase_request_id CHAR(36) NOT NULL,
+    educational_program VARCHAR(150) NULL,
+    project_code VARCHAR(100) NULL,
+    project_name VARCHAR(255) NULL,
+    resource_schedule_month CHAR(7) NULL,
+    created_by CHAR(36) NOT NULL,
+    updated_by CHAR(36) NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_ta_purchase_request (purchase_request_id),
+    KEY idx_ta_created_by (created_by),
+    KEY idx_ta_updated_by (updated_by),
+    KEY idx_ta_updated_at (updated_at),
+    CONSTRAINT chk_ta_educational_program CHECK (
+      educational_program IS NULL OR TRIM(educational_program) <> ''
+    ),
+    CONSTRAINT chk_ta_project_code CHECK (
+      project_code IS NULL OR TRIM(project_code) <> ''
+    ),
+    CONSTRAINT chk_ta_project_name CHECK (
+      project_name IS NULL OR TRIM(project_name) <> ''
+    ),
+    CONSTRAINT chk_ta_resource_schedule_month CHECK (
+      resource_schedule_month IS NULL
+      OR resource_schedule_month REGEXP '^[0-9]{4}-(0[1-9]|1[0-2])$'
+    ),
+    CONSTRAINT fk_ta_purchase_request FOREIGN KEY (purchase_request_id) REFERENCES purchase_requests(id) ON DELETE CASCADE,
+    CONSTRAINT fk_ta_created_by FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_ta_updated_by FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS technical_annex_items (
+    id CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+    technical_annex_id CHAR(36) NOT NULL,
+    product_item_id CHAR(36) NOT NULL,
+    technical_specifications VARCHAR(500) NOT NULL,
+    unit_price DECIMAL(12,2) NOT NULL,
+    amount DECIMAL(12,2) NOT NULL,
+    UNIQUE KEY uq_tai_annex_product (technical_annex_id, product_item_id),
+    KEY idx_tai_product_item (product_item_id),
+    CONSTRAINT chk_tai_specifications CHECK (TRIM(technical_specifications) <> ''),
+    CONSTRAINT chk_tai_unit_price CHECK (unit_price >= 0),
+    CONSTRAINT chk_tai_amount CHECK (amount >= 0),
+    CONSTRAINT fk_tai_technical_annex FOREIGN KEY (technical_annex_id) REFERENCES technical_annexes(id) ON DELETE CASCADE,
+    CONSTRAINT fk_tai_product_item FOREIGN KEY (product_item_id) REFERENCES product_items(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- migrate:down
 
+DROP TABLE IF EXISTS technical_annex_items;
+DROP TABLE IF EXISTS technical_annexes;
 DROP TABLE IF EXISTS comparative_chart_evaluations;
 DROP TABLE IF EXISTS comparative_chart_items;
 DROP TABLE IF EXISTS comparative_chart_providers;
