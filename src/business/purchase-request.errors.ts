@@ -191,6 +191,14 @@ export class ComparativeChartLocksRequestError extends PurchaseRequestDomainErro
   }
 }
 
+export class TechnicalAnnexLocksRequestError extends PurchaseRequestDomainError {
+  constructor() {
+    super(
+      'No puedes segmentar ni cambiar la modalidad mientras exista un anexo técnico guardado. Elimínalo primero.',
+    );
+  }
+}
+
 export class ComparativeChartRequiredError extends PurchaseRequestDomainError {
   constructor() {
     super(

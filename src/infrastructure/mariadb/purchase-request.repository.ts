@@ -48,6 +48,7 @@ import {
   PurchaseRequestIsosNotFoundError,
   PurchaseRequestNotCreatedError,
   PurchaseRequesterNotFoundError,
+  TechnicalAnnexLocksRequestError,
 } from '../../business/purchase-request.errors';
 import {
   foreignKeyColumn,
@@ -125,6 +126,8 @@ type DatabaseInboxRow = {
   comparative_chart_total_amount: string | number | null;
   comparative_chart_awarded_provider_name: string | null;
   comparative_chart_updated_at: Date | null;
+  technical_annex_id: string | null;
+  technical_annex_updated_at: Date | null;
   created_at: Date;
   updated_at: Date;
   requester_id: string;
@@ -439,14 +442,7 @@ export class PurchaseRequestRepository
         return false;
       }
 
-      const chartRows = await this.executeOn(
-        tx,
-        `SELECT id FROM comparative_charts WHERE purchase_request_id = ? LIMIT 1 FOR UPDATE`,
-        [input.purchaseRequestId],
-      );
-      if (chartRows.length > 0) {
-        throw new ComparativeChartLocksRequestError();
-      }
+      await this.assertNoStudyDocumentsLock(tx, input.purchaseRequestId);
 
       const request = PurchaseRequest.rehydrate(this.toDomainProps(row));
       const statusBefore = request.status;
@@ -520,14 +516,7 @@ export class PurchaseRequestRepository
         );
       }
 
-      const chartRows = await this.executeOn(
-        tx,
-        `SELECT id FROM comparative_charts WHERE purchase_request_id = ? LIMIT 1 FOR UPDATE`,
-        [input.purchaseRequestId],
-      );
-      if (chartRows.length > 0) {
-        throw new ComparativeChartLocksRequestError();
-      }
+      await this.assertNoStudyDocumentsLock(tx, input.purchaseRequestId);
 
       const productRows = (await this.executeOn(
         tx,
@@ -1121,6 +1110,8 @@ export class PurchaseRequestRepository
          ccp.total AS comparative_chart_total_amount,
          ccp_prov.name AS comparative_chart_awarded_provider_name,
          cc.updated_at AS comparative_chart_updated_at,
+         ta.id AS technical_annex_id,
+         ta.updated_at AS technical_annex_updated_at,
          u.id AS requester_id,
          u.title AS requester_title,
          u.first_name AS requester_first_name,
@@ -1195,6 +1186,7 @@ export class PurchaseRequestRepository
        LEFT JOIN comparative_chart_providers ccp
          ON ccp.comparative_chart_id = cc.id AND ccp.provider_id = cc.awarded_provider_id
        LEFT JOIN providers ccp_prov ON ccp_prov.id = cc.awarded_provider_id
+       LEFT JOIN technical_annexes ta ON ta.purchase_request_id = pr.id
        CROSS JOIN (SELECT ? AS uid) me`,
     };
   }
@@ -1234,6 +1226,13 @@ export class PurchaseRequestRepository
               totalAmount: Number(row.comparative_chart_total_amount ?? 0),
               awardedProviderName: row.comparative_chart_awarded_provider_name,
               updatedAt: row.comparative_chart_updated_at,
+            }
+          : null,
+      technicalAnnex:
+        row.technical_annex_id && row.technical_annex_updated_at
+          ? {
+              id: row.technical_annex_id,
+              updatedAt: row.technical_annex_updated_at,
             }
           : null,
       requester: {
@@ -1561,6 +1560,29 @@ export class PurchaseRequestRepository
         finalAmount: Number(p.finalAmount),
       };
     });
+  }
+
+  private async assertNoStudyDocumentsLock(
+    tx: Tx,
+    purchaseRequestId: string,
+  ): Promise<void> {
+    const chartRows = await this.executeOn(
+      tx,
+      `SELECT id FROM comparative_charts WHERE purchase_request_id = ? LIMIT 1 FOR UPDATE`,
+      [purchaseRequestId],
+    );
+    if (chartRows.length > 0) {
+      throw new ComparativeChartLocksRequestError();
+    }
+
+    const annexRows = await this.executeOn(
+      tx,
+      `SELECT id FROM technical_annexes WHERE purchase_request_id = ? LIMIT 1 FOR UPDATE`,
+      [purchaseRequestId],
+    );
+    if (annexRows.length > 0) {
+      throw new TechnicalAnnexLocksRequestError();
+    }
   }
 
   protected toDomain(row: DatabasePurchaseRequestRow): PurchaseRequest {

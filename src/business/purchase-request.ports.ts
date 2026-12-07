@@ -92,6 +92,11 @@ export interface ComparativeChartSummaryView {
   updatedAt: Date;
 }
 
+export interface TechnicalAnnexSummaryView {
+  id: string;
+  updatedAt: Date;
+}
+
 export interface PurchaseRequestView {
   id: PurchaseRequestID;
   parentRequestId: string | null;
@@ -111,6 +116,7 @@ export interface PurchaseRequestView {
   finalRetentionIsr: number;
   totalAmountFinal: number;
   comparativeChart: ComparativeChartSummaryView | null;
+  technicalAnnex: TechnicalAnnexSummaryView | null;
   requester: PurchaseRequestRequesterView;
   isos: { id: number; name: string }[];
   components: PurchaseRequestComponentView[];
