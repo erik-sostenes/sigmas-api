@@ -78,11 +78,13 @@ export class UserLogic implements UserLogicI {
     roleCode: TransferableRoleCode,
     currentHolderId: UserId,
     nextHolderId: UserId,
+    reactivateNextHolder = false,
   ): Promise<void> {
     await this.userRepository.transferRole(
       roleCode,
       currentHolderId.toLowerCase(),
       nextHolderId.toLowerCase(),
+      reactivateNextHolder,
     );
   }
 

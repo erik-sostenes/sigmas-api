@@ -20,6 +20,7 @@ export abstract class UserLogicI {
     roleCode: TransferableRoleCode,
     currentHolderId: UserId,
     nextHolderId: UserId,
+    reactivateNextHolder?: boolean,
   ): Promise<void>;
   abstract deactivate(id: UserId): Promise<void>;
   abstract updateProfile(id: UserId, profile: UserProfileUpdate): Promise<void>;
@@ -36,6 +37,7 @@ export abstract class UserRepositoryI {
     roleCode: TransferableRoleCode,
     currentHolderId: UserId,
     nextHolderId: UserId,
+    reactivateNextHolder?: boolean,
   ): Promise<void>;
   abstract updateProfile(
     id: UserId,

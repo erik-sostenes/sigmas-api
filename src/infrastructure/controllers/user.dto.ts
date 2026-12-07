@@ -9,6 +9,8 @@ import {
   Matches,
   IsUUID,
   IsIn,
+  IsBoolean,
+  IsOptional,
 } from 'class-validator';
 
 export class CreateUserDto {
@@ -34,6 +36,10 @@ export class TransferUserRoleDto {
 
   @IsUUID()
   nextHolderId: string;
+
+  @IsOptional()
+  @IsBoolean()
+  reactivateNextHolder?: boolean;
 }
 
 export class UpdateUserProfileDto {
