@@ -1221,7 +1221,7 @@ export class PurchaseRequestRepository
           WHERE h.purchase_request_id = pr.id) AS history
        FROM purchase_requests pr
        INNER JOIN users u ON u.id = pr.requested_by
-       INNER JOIN departments d ON d.id = u.department_id
+       INNER JOIN departments d ON d.id = COALESCE(pr.department_id, u.department_id)
        LEFT JOIN providers ap ON ap.id = pr.awarded_provider_id
        LEFT JOIN comparative_charts cc ON cc.purchase_request_id = pr.id
        LEFT JOIN comparative_chart_providers ccp
