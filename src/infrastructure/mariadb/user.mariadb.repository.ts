@@ -412,21 +412,26 @@ export class UserMariaDBRepository
     roleCode: TransferableRoleCode,
     currentHolderId: UserId,
     nextHolderId: UserId,
+    reactivateNextHolder = false,
   ): Promise<void> {
     if (currentHolderId === nextHolderId) {
       throw new UserRoleTransferBlockedError('Elige una cuenta distinta del titular actual.');
     }
 
-    const [role] = await this.execute(
-      'SELECT id FROM roles WHERE code = ?',
-      [roleCode],
+    const roles = await this.execute(
+      'SELECT id, code FROM roles WHERE code IN (?, ?) ORDER BY id',
+      [ROLE.SUFICIENCIA_PRESUPUESTAL, ROLE.SERVICIOS_ADMINISTRATIVOS],
     );
+    const role = roles.find((candidate) => candidate.code === roleCode);
     if (!role) {
       throw new UserRoleTransferBlockedError('El puesto no está configurado.');
     }
 
     await this.withTransaction(async (tx) => {
-      await this.lockRoleRows(tx, [role.id]);
+      const roleIdsToLock = reactivateNextHolder
+        ? roles.map((candidate) => candidate.id)
+        : [role.id];
+      await this.lockRoleRows(tx, roleIdsToLock);
 
       const accounts = await this.executeOn(
         tx,
@@ -434,8 +439,16 @@ export class UserMariaDBRepository
         [currentHolderId, nextHolderId],
       );
       const nextHolder = accounts.find((account) => account.id === nextHolderId);
-      if (!nextHolder?.is_active) {
-        throw new UserRoleTransferBlockedError('La cuenta que recibe el puesto debe estar activa.');
+      if (!nextHolder || (!reactivateNextHolder && !nextHolder.is_active)) {
+        throw new UserRoleTransferBlockedError(
+          'La cuenta que recibe el puesto debe estar activa.',
+        );
+      }
+
+      if (reactivateNextHolder && nextHolder.is_active) {
+        throw new UserRoleTransferBlockedError(
+          'La cuenta ya está activa. Actualiza la lista de usuarios.',
+        );
       }
 
       const holders = await this.executeOn(
@@ -449,7 +462,41 @@ export class UserMariaDBRepository
       if (holders.length !== 1 || holders[0].id !== currentHolderId) {
         throw new UserRoleTransferBlockedError('Verifica quién ocupa actualmente el puesto.');
       }
+      if (reactivateNextHolder) {
+        const [assignment] = await this.executeOn(
+          tx,
+          'SELECT 1 FROM user_roles WHERE user_id = ? AND role_id = ?',
+          [nextHolderId, role.id],
+        );
+        if (!assignment) {
+          throw new UserRoleTransferBlockedError(
+            'La cuenta inactiva debe tener asignado el puesto del relevo.',
+          );
+        }
 
+        const [occupiedRole] = await this.executeOn(
+          tx,
+          `SELECT r.name
+       FROM user_roles assigned
+       JOIN roles r ON r.id = assigned.role_id
+       JOIN user_roles holder ON holder.role_id = r.id
+       JOIN users u ON u.id = holder.user_id
+      WHERE assigned.user_id = ?
+        AND r.code IN (?, ?)
+        AND r.id <> ?
+        AND u.is_active = TRUE
+      LIMIT 1`,
+          [
+            nextHolderId,
+            ROLE.SUFICIENCIA_PRESUPUESTAL,
+            ROLE.SERVICIOS_ADMINISTRATIVOS,
+            role.id,
+          ],
+        );
+        if (occupiedRole) {
+          throw new UserRoleAlreadyOccupiedError(occupiedRole.name);
+        }
+      }
       const pendingStatuses = roleCode === ROLE.SUFICIENCIA_PRESUPUESTAL
         ? SUFFICIENCY_PENDING_STATUSES
         : REVIEW_PENDING_STATUSES;
@@ -463,7 +510,19 @@ export class UserMariaDBRepository
       if (pendingRequest) {
         throw new UserRoleTransferBlockedError('El titular tiene solicitudes pendientes de revisión.');
       }
-
+      if (reactivateNextHolder) {
+        await this.executeOn(
+          tx,
+          'DELETE FROM user_roles WHERE user_id = ? AND role_id = ?',
+          [currentHolderId, role.id],
+        );
+        await this.executeOn(
+          tx,
+          'UPDATE users SET is_active = TRUE, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+          [nextHolderId],
+        );
+        return;
+      }
       await this.executeOn(
         tx,
         'UPDATE user_roles SET user_id = ? WHERE user_id = ? AND role_id = ?',

@@ -53,6 +53,7 @@ export class UserController {
       dto.roleCode,
       dto.currentHolderId,
       dto.nextHolderId,
+      dto.reactivateNextHolder,
     );
   }
 
