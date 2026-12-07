@@ -1,3 +1,4 @@
+import { ROLE, type TransferableRoleCode } from '../../business/role-codes';
 import {
   IsEmail,
   IsInt,
@@ -6,6 +7,8 @@ import {
   MaxLength,
   Min,
   Matches,
+  IsUUID,
+  IsIn,
 } from 'class-validator';
 
 export class CreateUserDto {
@@ -22,6 +25,17 @@ export class CreateUserDto {
   @MaxLength(30)
   title: string;
 }
+export class TransferUserRoleDto {
+  @IsIn([ROLE.SUFICIENCIA_PRESUPUESTAL, ROLE.SERVICIOS_ADMINISTRATIVOS])
+  roleCode: TransferableRoleCode;
+
+  @IsUUID()
+  currentHolderId: string;
+
+  @IsUUID()
+  nextHolderId: string;
+}
+
 export class UpdateUserProfileDto {
   @IsString()
   @Matches(/\S/, { message: 'El nombre es obligatorio' })

@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { User, UserId } from './user.model';
+import type { TransferableRoleCode } from './role-codes';
 import {
   ClerkUserRepositoryI,
   UserLogicI,
@@ -72,6 +73,17 @@ export class UserLogic implements UserLogicI {
     if (!exists) {
       throw new UserNotFoundError();
     }
+  }
+  async transferRole(
+    roleCode: TransferableRoleCode,
+    currentHolderId: UserId,
+    nextHolderId: UserId,
+  ): Promise<void> {
+    await this.userRepository.transferRole(
+      roleCode,
+      currentHolderId.toLowerCase(),
+      nextHolderId.toLowerCase(),
+    );
   }
 
   async getUsers(): Promise<User[]> {
