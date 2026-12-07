@@ -11,3 +11,7 @@ export const ROLE = {
 } as const;
 
 export type RoleCode = (typeof ROLE)[keyof typeof ROLE];
+
+export type TransferableRoleCode =
+  | typeof ROLE.SUFICIENCIA_PRESUPUESTAL
+  | typeof ROLE.SERVICIOS_ADMINISTRATIVOS;

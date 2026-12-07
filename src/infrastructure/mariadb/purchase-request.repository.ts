@@ -55,6 +55,11 @@ import {
   isDuplicateEntry,
   isForeignKeyViolation,
 } from './mariadb.errors';
+import {
+  REVIEW_PENDING_STATUSES,
+  SUFFICIENCY_PENDING_STATUSES,
+} from '../../business/purchase-request.stages';
+import { ROLE } from '../../business/role-codes';
 import { MariaDBRepository, type Row, type Tx } from './mariadb.repository';
 
 type DatabasePurchaseRequestRow = {
@@ -385,6 +390,9 @@ export class PurchaseRequestRepository
 
       const entry = change(request);
 
+      if (request.status !== requestRows[0].status) {
+        await this.lockRoleForPendingStatus(tx, request.status);
+      }
       await this.executeOn(
         tx,
         `UPDATE purchase_requests SET status = ? WHERE id = ?`,
@@ -979,6 +987,7 @@ export class PurchaseRequestRepository
           );
         }
       }
+      await this.lockRoleForPendingStatus(tx, 'PENDIENTE_APROBACION_SUFICIENCIA');
 
       await this.executeOn(
         tx,
@@ -1014,6 +1023,29 @@ export class PurchaseRequestRepository
       return true;
     });
   }
+
+  private async lockRoleForPendingStatus(
+    tx: Tx,
+    status: RequestStatus,
+  ): Promise<void> {
+    let roleCode: string;
+
+    if (SUFFICIENCY_PENDING_STATUSES.includes(status)) {
+      roleCode = ROLE.SUFICIENCIA_PRESUPUESTAL;
+    } else if (REVIEW_PENDING_STATUSES.includes(status)) {
+      roleCode = ROLE.SERVICIOS_ADMINISTRATIVOS;
+    } else {
+      return;
+    }
+
+    // Comparte el bloqueo del puesto con el relevo hasta el fin de la transacción.
+    await this.executeOn(
+      tx,
+      'SELECT id FROM roles WHERE code = ? FOR UPDATE',
+      [roleCode],
+    );
+  }
+
 
   // ==========================================
   // Query Builders
@@ -1212,10 +1244,10 @@ export class PurchaseRequestRepository
       awardedProvider:
         row.awarded_provider_id && row.awarded_provider_rfc && row.awarded_provider_name
           ? {
-              id: Number(row.awarded_provider_id),
-              rfc: row.awarded_provider_rfc,
-              name: row.awarded_provider_name,
-            }
+            id: Number(row.awarded_provider_id),
+            rfc: row.awarded_provider_rfc,
+            name: row.awarded_provider_name,
+          }
           : null,
       justification: row.justification,
       totalAmountEstimated: Number(row.total_amount_estimated),
@@ -1226,15 +1258,15 @@ export class PurchaseRequestRepository
       totalAmountFinal: Number(row.total_amount_final),
       comparativeChart:
         row.comparative_chart_id &&
-        row.comparative_chart_awarded_provider_name &&
-        row.comparative_chart_updated_at
+          row.comparative_chart_awarded_provider_name &&
+          row.comparative_chart_updated_at
           ? {
-              id: row.comparative_chart_id,
-              highestScore: Number(row.comparative_chart_highest_score ?? 0),
-              totalAmount: Number(row.comparative_chart_total_amount ?? 0),
-              awardedProviderName: row.comparative_chart_awarded_provider_name,
-              updatedAt: row.comparative_chart_updated_at,
-            }
+            id: row.comparative_chart_id,
+            highestScore: Number(row.comparative_chart_highest_score ?? 0),
+            totalAmount: Number(row.comparative_chart_total_amount ?? 0),
+            awardedProviderName: row.comparative_chart_awarded_provider_name,
+            updatedAt: row.comparative_chart_updated_at,
+          }
           : null,
       requester: {
         id: row.requester_id,

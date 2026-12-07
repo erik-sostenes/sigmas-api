@@ -17,7 +17,7 @@ import { User } from '../../business/user.model';
 import { ClerkAuthGuard } from './guards/clerk-auth.guard';
 import { SuperAdminGuard } from './guards/super-admin.guard';
 import { UserExceptionFilter } from './user-exception.filter';
-import { UpdateUserProfileDto } from './user.dto';
+import { UpdateUserProfileDto, TransferUserRoleDto } from './user.dto';
 
 @Controller('api/v1/users')
 @UseGuards(ClerkAuthGuard)
@@ -44,6 +44,16 @@ export class UserController {
   @HttpCode(HttpStatus.NO_CONTENT)
   async reactivate(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
     await this.userLogic.reactivate(id);
+  }
+  @Patch('roles/transfer')
+  @UseGuards(SuperAdminGuard)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async transferRole(@Body() dto: TransferUserRoleDto): Promise<void> {
+    await this.userLogic.transferRole(
+      dto.roleCode,
+      dto.currentHolderId,
+      dto.nextHolderId,
+    );
   }
 
   @Patch(':id/profile')

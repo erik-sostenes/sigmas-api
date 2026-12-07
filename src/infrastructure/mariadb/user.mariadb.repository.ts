@@ -2,7 +2,11 @@ import { Injectable } from '@nestjs/common';
 import { MariaDBRepository, Tx } from './mariadb.repository';
 import { UserRepositoryI, type UserProfileUpdate } from '../../business/user.ports';
 import { User, UserId } from '../../business/user.model';
-import { ROLE } from '../../business/role-codes';
+import { ROLE, type TransferableRoleCode } from '../../business/role-codes';
+import {
+  REVIEW_PENDING_STATUSES,
+  SUFFICIENCY_PENDING_STATUSES,
+} from '../../business/purchase-request.stages';
 import {
   isDuplicateEntry,
   isForeignKeyViolation,
@@ -22,7 +26,8 @@ import {
   ActivityAlreadyHasLeaderError,
   UserNotCreatedError,
   UserRoleAlreadyOccupiedError,
-  UserDeactivationBlockedError,// <-- NUEVO
+  UserDeactivationBlockedError,
+  UserRoleTransferBlockedError,// <-- NUEVO
 } from '../../business/user.errors';
 
 @Injectable()
@@ -403,7 +408,69 @@ export class UserMariaDBRepository
       return true;
     });
   }
+  async transferRole(
+    roleCode: TransferableRoleCode,
+    currentHolderId: UserId,
+    nextHolderId: UserId,
+  ): Promise<void> {
+    if (currentHolderId === nextHolderId) {
+      throw new UserRoleTransferBlockedError('Elige una cuenta distinta del titular actual.');
+    }
 
+    const [role] = await this.execute(
+      'SELECT id FROM roles WHERE code = ?',
+      [roleCode],
+    );
+    if (!role) {
+      throw new UserRoleTransferBlockedError('El puesto no está configurado.');
+    }
+
+    await this.withTransaction(async (tx) => {
+      await this.lockRoleRows(tx, [role.id]);
+
+      const accounts = await this.executeOn(
+        tx,
+        'SELECT id, is_active FROM users WHERE id IN (?, ?) ORDER BY id FOR UPDATE',
+        [currentHolderId, nextHolderId],
+      );
+      const nextHolder = accounts.find((account) => account.id === nextHolderId);
+      if (!nextHolder?.is_active) {
+        throw new UserRoleTransferBlockedError('La cuenta que recibe el puesto debe estar activa.');
+      }
+
+      const holders = await this.executeOn(
+        tx,
+        `SELECT u.id
+           FROM user_roles ur
+           JOIN users u ON u.id = ur.user_id
+          WHERE ur.role_id = ? AND u.is_active = TRUE`,
+        [role.id],
+      );
+      if (holders.length !== 1 || holders[0].id !== currentHolderId) {
+        throw new UserRoleTransferBlockedError('Verifica quién ocupa actualmente el puesto.');
+      }
+
+      const pendingStatuses = roleCode === ROLE.SUFICIENCIA_PRESUPUESTAL
+        ? SUFFICIENCY_PENDING_STATUSES
+        : REVIEW_PENDING_STATUSES;
+      const [pendingRequest] = await this.executeOn(
+        tx,
+        `SELECT id FROM purchase_requests
+          WHERE status IN (${this.placeholders([...pendingStatuses])})
+          LIMIT 1`,
+        [...pendingStatuses],
+      );
+      if (pendingRequest) {
+        throw new UserRoleTransferBlockedError('El titular tiene solicitudes pendientes de revisión.');
+      }
+
+      await this.executeOn(
+        tx,
+        'UPDATE user_roles SET user_id = ? WHERE user_id = ? AND role_id = ?',
+        [nextHolderId, currentHolderId, role.id],
+      );
+    });
+  }
   async hasActiveRole(clerkId: string, roleCode: string): Promise<boolean> {
     const rows = await this.execute(
       `SELECT 1 FROM users u 

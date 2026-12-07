@@ -11,6 +11,13 @@ import type {
 // Las mismas condiciones sirven para filtrar, contar y calcular statusGroup.
 // Al agregar un estado al flujo hay que asignarlo aquí en cada bandeja que lo vea.
 
+export const SUFFICIENCY_PENDING_STATUSES: readonly RequestStatus[] = [
+  'APRUEBA_LIDER',
+  'PENDIENTE_APROBACION_SUFICIENCIA',
+];
+export const REVIEW_PENDING_STATUSES: readonly RequestStatus[] = [
+  'APRUEBA_SUFICIENCIA',
+];
 const APPROVED: readonly RequestStatus[] = ['APRUEBA_FISCAL'];
 
 const REJECTED: readonly RequestStatus[] = [
@@ -60,7 +67,7 @@ export const INBOX_STAGES: Record<
   // Suficiencia: por decidir = primera o segunda revisión.
   sufficiency: {
     por_validar: {
-      statuses: ['APRUEBA_LIDER', 'PENDIENTE_APROBACION_SUFICIENCIA'],
+      statuses: SUFFICIENCY_PENDING_STATUSES,
     },
     en_proceso: {
       statuses: [
