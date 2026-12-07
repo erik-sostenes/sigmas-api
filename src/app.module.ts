@@ -13,6 +13,7 @@ import { MeasurementUnitModule } from './measurement-unit.module';
 import { BudgetItemModule } from './budget-item.module';
 import { ProviderModule } from './provider.module';
 import { ComparativeChartModule } from './comparative-chart.module';
+import { TechnicalAnnexModule } from './technical-annex.module';
 
 @Module({
   imports: [
@@ -33,6 +34,7 @@ import { ComparativeChartModule } from './comparative-chart.module';
     BudgetItemModule,
     ProviderModule,
     ComparativeChartModule,
+    TechnicalAnnexModule,
   ],
 })
 export class AppModule {}
