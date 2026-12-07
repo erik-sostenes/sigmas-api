@@ -1,0 +1,157 @@
+import type { PurchaseType, RequestStatus } from './purchase-request.model';
+import type {
+  InboxSummary,
+  PurchaseRequestRequesterView,
+  PurchaseRequestView,
+  StatusGroup,
+  StatusGroupCondition,
+} from './purchase-request.ports';
+import type {
+  TechnicalAnnexHeaderInput,
+  TechnicalAnnexItemInput,
+} from './technical-annex.model';
+
+export interface TechnicalAnnexSummaryItem {
+  id: string;
+  purchaseRequestId: string;
+  requestNumber: number;
+  segmentNumber: number;
+  folio: string;
+  purchaseType: PurchaseType;
+  requestStatus: RequestStatus;
+  statusGroup: StatusGroup;
+  educationalProgram: string | null;
+  projectCode: string | null;
+  projectName: string | null;
+  resourceScheduleMonth: string | null;
+  resourceScheduleMonthLabel: string;
+  itemsCount: number;
+  requester: PurchaseRequestRequesterView;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface PaginatedTechnicalAnnexes {
+  data: TechnicalAnnexSummaryItem[];
+  meta: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+  summary: InboxSummary;
+}
+
+export interface TechnicalAnnexItemView {
+  id: string;
+  productItemId: string;
+  position: number;
+  budgetItemCode: string;
+  quantity: number;
+  measurementUnitName: string;
+  technicalSpecifications: string;
+  unitPrice: number;
+  amount: number;
+}
+
+/** Fila lista para la vista previa y exportación del formato Excel (15 columnas, sin Subtotal/IVA/Total). */
+export interface TechnicalAnnexPreviewRow {
+  componentCode: string;
+  activityCode: string;
+  administrativeUnitCode: string;
+  fundingSourceName: string;
+  budgetItemCode: string;
+  quantity: number;
+  measurementUnitName: string;
+  technicalSpecifications: string;
+  unitPrice: number;
+  amount: number;
+  requesterFullName: string;
+  educationalProgram: string;
+  projectCode: string;
+  projectName: string;
+  resourceScheduleMonthLabel: string;
+}
+
+export interface TechnicalAnnexDetailView {
+  id: string;
+  purchaseRequestId: string;
+  educationalProgram: string | null;
+  projectCode: string | null;
+  projectName: string | null;
+  resourceScheduleMonth: string | null;
+  resourceScheduleMonthLabel: string;
+  createdBy: string;
+  updatedBy: string;
+  createdAt: Date;
+  updatedAt: Date;
+  request: PurchaseRequestView;
+  items: TechnicalAnnexItemView[];
+  previewRows: TechnicalAnnexPreviewRow[];
+}
+
+export interface ListTechnicalAnnexesQuery {
+  status?: RequestStatus;
+  statusGroup?: StatusGroup;
+  search?: string;
+  page: number;
+  limit: number;
+}
+
+export interface ListTechnicalAnnexesRepoQuery {
+  status?: RequestStatus;
+  statusGroup?: StatusGroupCondition;
+  search?: string;
+  page: number;
+  limit: number;
+  stages: Record<StatusGroup, StatusGroupCondition>;
+}
+
+export interface SaveTechnicalAnnexInput extends TechnicalAnnexHeaderInput {
+  purchaseRequestId: string;
+  items: TechnicalAnnexItemInput[];
+}
+
+export interface UpdateTechnicalAnnexInput extends TechnicalAnnexHeaderInput {
+  items: TechnicalAnnexItemInput[];
+}
+
+export abstract class TechnicalAnnexLogicI {
+  abstract list(
+    query: ListTechnicalAnnexesQuery,
+  ): Promise<PaginatedTechnicalAnnexes>;
+  abstract getById(
+    id: string,
+    viewerId: string,
+  ): Promise<TechnicalAnnexDetailView>;
+  abstract create(
+    viewerId: string,
+    input: SaveTechnicalAnnexInput,
+  ): Promise<TechnicalAnnexDetailView>;
+  abstract update(
+    id: string,
+    viewerId: string,
+    input: UpdateTechnicalAnnexInput,
+  ): Promise<TechnicalAnnexDetailView>;
+  abstract delete(id: string): Promise<void>;
+}
+
+export abstract class TechnicalAnnexRepositoryI {
+  abstract list(
+    query: ListTechnicalAnnexesRepoQuery,
+  ): Promise<PaginatedTechnicalAnnexes>;
+  abstract findById(
+    id: string,
+    viewerId: string,
+  ): Promise<TechnicalAnnexDetailView | null>;
+  abstract createWithLock(
+    viewerId: string,
+    input: SaveTechnicalAnnexInput,
+  ): Promise<string>;
+  abstract updateWithLock(
+    id: string,
+    viewerId: string,
+    input: UpdateTechnicalAnnexInput,
+  ): Promise<void>;
+  abstract deleteWithLock(id: string): Promise<void>;
+}
