@@ -62,7 +62,7 @@ export class InvitationMariaDBRepository
         tx,
         `INSERT INTO invitations
            (email, first_name, last_name, department_id, component_id, title, role_ids, activity_ids)
-         VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
         [
           invitation.email,
           invitation.firstName,
