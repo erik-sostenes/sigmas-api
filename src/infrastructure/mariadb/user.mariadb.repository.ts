@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { MariaDBRepository, Tx } from './mariadb.repository';
 import { UserRepositoryI, type UserProfileUpdate } from '../../business/user.ports';
 import { User, UserId } from '../../business/user.model';
-import { ROLE, type TransferableRoleCode } from '../../business/role-codes';
+import { ROLE, type TransferableRoleCode, type EditableRoleCode } from '../../business/role-codes';
 import {
   REVIEW_PENDING_STATUSES,
   SUFFICIENCY_PENDING_STATUSES,
@@ -27,7 +27,8 @@ import {
   UserNotCreatedError,
   UserRoleAlreadyOccupiedError,
   UserDeactivationBlockedError,
-  UserRoleTransferBlockedError,// <-- NUEVO
+  UserRoleTransferBlockedError,
+  UserRoleUpdateBlockedError, // <-- NUEVO
 } from '../../business/user.errors';
 
 @Injectable()
@@ -278,7 +279,23 @@ export class UserMariaDBRepository
       );
     }
   }
+  private async hasOtherActiveRoleHolder(
+    tx: Tx,
+    roleId: number,
+    excludedUserId: UserId,
+  ): Promise<boolean> {
+    const [otherActive] = await this.executeOn(
+      tx,
+      `SELECT 1
+       FROM user_roles ur
+       JOIN users u ON u.id = ur.user_id
+      WHERE ur.role_id = ? AND u.id <> ? AND u.is_active = TRUE
+      LIMIT 1`,
+      [roleId, excludedUserId],
+    );
 
+    return Boolean(otherActive);
+  }
   async reactivate(id: UserId): Promise<boolean> {
     const singleHolderCodes = [
       ROLE.SUFICIENCIA_PRESUPUESTAL,
@@ -384,16 +401,7 @@ export class UserMariaDBRepository
       }
 
       if (resourcesRole && roles.some((role) => role.code === resourcesCode)) {
-        const [otherActive] = await this.executeOn(
-          tx,
-          `SELECT 1
-             FROM user_roles ur
-             JOIN users u ON u.id = ur.user_id
-            WHERE ur.role_id = ? AND u.id <> ? AND u.is_active = TRUE
-            LIMIT 1`,
-          [resourcesRole.id, id],
-        );
-        if (!otherActive) {
+        if (!(await this.hasOtherActiveRoleHolder(tx, resourcesRole.id, id))) {
           throw new UserDeactivationBlockedError(
             'Recursos Materiales y Servicios debe conservar al menos una cuenta activa.',
           );
@@ -405,6 +413,82 @@ export class UserMariaDBRepository
         'UPDATE users SET is_active = FALSE, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
         [id],
       );
+      return true;
+    });
+  }
+  async setRoleAssignment(
+    id: UserId,
+    roleCode: EditableRoleCode,
+    assigned: boolean,
+  ): Promise<boolean> {
+    const [role] = await this.execute(
+      'SELECT id FROM roles WHERE code = ?',
+      [roleCode],
+    );
+    if (!role) {
+      throw new UserRoleUpdateBlockedError('El rol no está configurado.');
+    }
+
+    return this.withTransaction(async (tx) => {
+      if (roleCode === ROLE.RECURSOS_MATERIALES) {
+        await this.lockRoleRows(tx, [role.id]);
+      }
+
+      const [user] = await this.executeOn(
+        tx,
+        'SELECT is_active FROM users WHERE id = ? FOR UPDATE',
+        [id],
+      );
+      if (!user) return false;
+
+      if (!user.is_active) {
+        throw new UserRoleUpdateBlockedError('La cuenta debe estar activa.');
+      }
+
+      const assignments = await this.executeOn(
+        tx,
+        'SELECT role_id FROM user_roles WHERE user_id = ?',
+        [id],
+      );
+      const hasRole = assignments.some(
+        (assignment) => Number(assignment.role_id) === Number(role.id),
+      );
+
+      if (hasRole === assigned) return true;
+
+      if (assigned) {
+        await this.executeOn(
+          tx,
+          'INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)',
+          [id, role.id],
+        );
+      } else {
+        if (assignments.length === 1) {
+          throw new UserRoleUpdateBlockedError('La cuenta debe conservar al menos un rol.');
+        }
+
+        if (
+          roleCode === ROLE.RECURSOS_MATERIALES &&
+          !(await this.hasOtherActiveRoleHolder(tx, role.id, id))
+        ) {
+          throw new UserRoleUpdateBlockedError(
+            'Recursos Materiales y Servicios debe conservar al menos una cuenta activa.',
+          );
+        }
+
+        await this.executeOn(
+          tx,
+          'DELETE FROM user_roles WHERE user_id = ? AND role_id = ?',
+          [id, role.id],
+        );
+      }
+
+      await this.executeOn(
+        tx,
+        'UPDATE users SET updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+        [id],
+      );
+
       return true;
     });
   }

@@ -15,3 +15,11 @@ export type RoleCode = (typeof ROLE)[keyof typeof ROLE];
 export type TransferableRoleCode =
   | typeof ROLE.SUFICIENCIA_PRESUPUESTAL
   | typeof ROLE.SERVICIOS_ADMINISTRATIVOS;
+
+export const EDITABLE_USER_ROLE = {
+  SOLICITANTE: ROLE.SOLICITANTE,
+  RECURSOS_MATERIALES: ROLE.RECURSOS_MATERIALES,
+} as const;
+
+export type EditableRoleCode =
+  (typeof EDITABLE_USER_ROLE)[keyof typeof EDITABLE_USER_ROLE];
