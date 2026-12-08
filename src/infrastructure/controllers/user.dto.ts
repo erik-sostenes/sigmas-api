@@ -42,7 +42,7 @@ export class TransferUserRoleDto {
   @IsBoolean()
   reactivateNextHolder?: boolean;
 }
-export class SetActivityLeaderDto {
+export class SetLeaderDto {
   @ValidateIf((_, value: unknown) => value !== null)
   @IsUUID()
   currentLeaderId: string | null;
