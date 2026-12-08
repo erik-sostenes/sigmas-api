@@ -11,13 +11,23 @@ import {
   Param,
   ParseUUIDPipe,
   Body,
+  Put,
+  Delete,
+  ParseEnumPipe,
+  Header,
+  NotFoundException
 } from '@nestjs/common';
 import { UserLogicI } from '../../business/user.ports';
 import { User } from '../../business/user.model';
 import { ClerkAuthGuard } from './guards/clerk-auth.guard';
 import { SuperAdminGuard } from './guards/super-admin.guard';
 import { UserExceptionFilter } from './user-exception.filter';
-import { UpdateUserProfileDto } from './user.dto';
+import { UpdateUserProfileDto, TransferUserRoleDto }
+  from './user.dto';
+import {
+  EDITABLE_USER_ROLE,
+  type EditableRoleCode,
+} from '../../business/role-codes';
 
 @Controller('api/v1/users')
 @UseGuards(ClerkAuthGuard)
@@ -30,6 +40,18 @@ export class UserController {
   @HttpCode(HttpStatus.OK)
   async findAll(): Promise<User[]> {
     return await this.userLogic.getUsers();
+  }
+
+  @Get('me')
+  @Header('Cache-Control', 'no-store')
+  async findMe(@Req() req: { auth: { userId: string } }): Promise<User> {
+    const user = await this.userLogic.getCurrentUser(req.auth.userId);
+
+    if (!user) {
+      throw new NotFoundException('No se encontró tu perfil en SIGMAS.');
+    }
+
+    return user;
   }
 
   @Patch(':id/deactivate')
@@ -45,7 +67,38 @@ export class UserController {
   async reactivate(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
     await this.userLogic.reactivate(id);
   }
+  @Patch('roles/transfer')
+  @UseGuards(SuperAdminGuard)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async transferRole(@Body() dto: TransferUserRoleDto): Promise<void> {
+    await this.userLogic.transferRole(
+      dto.roleCode,
+      dto.currentHolderId,
+      dto.nextHolderId,
+      dto.reactivateNextHolder,
+    );
+  }
+  @Put(':id/roles/:roleCode')
+  @UseGuards(SuperAdminGuard)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async assignRole(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('roleCode', new ParseEnumPipe(EDITABLE_USER_ROLE))
+    roleCode: EditableRoleCode,
+  ): Promise<void> {
+    await this.userLogic.setRoleAssignment(id, roleCode, true);
+  }
 
+  @Delete(':id/roles/:roleCode')
+  @UseGuards(SuperAdminGuard)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async removeRole(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('roleCode', new ParseEnumPipe(EDITABLE_USER_ROLE))
+    roleCode: EditableRoleCode,
+  ): Promise<void> {
+    await this.userLogic.setRoleAssignment(id, roleCode, false);
+  }
   @Patch(':id/profile')
   @UseGuards(SuperAdminGuard)
   @HttpCode(HttpStatus.NO_CONTENT)

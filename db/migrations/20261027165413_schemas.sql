@@ -182,7 +182,7 @@ CREATE TABLE if not exists purchase_requests (
     CONSTRAINT chk_pr_final_retention_isr CHECK (final_retention_isr >= 0),
     CONSTRAINT fk_pr_parent FOREIGN KEY (parent_request_id) REFERENCES purchase_requests(id) ON DELETE RESTRICT,
     CONSTRAINT fk_pr_awarded_provider FOREIGN KEY (awarded_provider_id) REFERENCES providers(id) ON DELETE RESTRICT,
-    FOREIGN KEY (requested_by) REFERENCES users(id),
+        FOREIGN KEY (requested_by) REFERENCES users(id),
     CONSTRAINT fk_pr_department FOREIGN KEY (department_id) REFERENCES departments(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

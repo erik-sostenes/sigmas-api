@@ -21,6 +21,8 @@ import {
   UserNotFoundError,
   UserRoleAlreadyOccupiedError,
   UserDeactivationBlockedError,
+  UserRoleTransferBlockedError,
+  UserRoleUpdateBlockedError,
 } from '../../business/user.errors';
 
 @Catch(
@@ -38,6 +40,8 @@ import {
   UserNotFoundError,
   UserRoleAlreadyOccupiedError,
   UserDeactivationBlockedError,
+  UserRoleTransferBlockedError,
+  UserRoleUpdateBlockedError,
 )
 export class UserExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(UserExceptionFilter.name);
@@ -59,7 +63,9 @@ export class UserExceptionFilter implements ExceptionFilter {
       error instanceof ActivityAlreadyHasLeaderError ||
       error instanceof UserEmailConflictError ||
       error instanceof UserRoleAlreadyOccupiedError ||
-      error instanceof UserDeactivationBlockedError
+      error instanceof UserDeactivationBlockedError ||
+      error instanceof UserRoleTransferBlockedError ||
+      error instanceof UserRoleUpdateBlockedError
     ) {
       status = HttpStatus.CONFLICT;
     } else if (

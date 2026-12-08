@@ -1,3 +1,4 @@
+import { TransferableRoleCode, type EditableRoleCode } from './role-codes';
 import { User, UserId } from './user.model';
 
 export type UserProfileUpdate = {
@@ -14,8 +15,20 @@ export abstract class UserLogicI {
     email: string,
   ): Promise<UserId | null>;
   abstract getUsers(): Promise<User[]>;
+  abstract getCurrentUser(clerkId: string): Promise<User | null>;
   abstract reactivate(id: UserId): Promise<void>;
+  abstract transferRole(
+    roleCode: TransferableRoleCode,
+    currentHolderId: UserId,
+    nextHolderId: UserId,
+    reactivateNextHolder?: boolean,
+  ): Promise<void>;
   abstract deactivate(id: UserId): Promise<void>;
+  abstract setRoleAssignment(
+    id: UserId,
+    roleCode: EditableRoleCode,
+    assigned: boolean,
+  ): Promise<void>;
   abstract updateProfile(id: UserId, profile: UserProfileUpdate): Promise<void>;
   abstract retryProfileSync(id: UserId): Promise<boolean>;
   abstract syncFromClerk(clerkId: string): Promise<User>;
@@ -26,6 +39,17 @@ export abstract class UserRepositoryI {
   abstract save(user: User): Promise<UserId>;
   abstract reactivate(id: UserId): Promise<boolean>;
   abstract deactivate(id: UserId): Promise<boolean>;
+  abstract transferRole(
+    roleCode: TransferableRoleCode,
+    currentHolderId: UserId,
+    nextHolderId: UserId,
+    reactivateNextHolder?: boolean,
+  ): Promise<void>;
+  abstract setRoleAssignment(
+    id: UserId,
+    roleCode: EditableRoleCode,
+    assigned: boolean,
+  ): Promise<boolean>;
   abstract updateProfile(
     id: UserId,
     profile: UserProfileUpdate,

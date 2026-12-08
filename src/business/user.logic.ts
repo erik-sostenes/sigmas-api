@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { User, UserId } from './user.model';
+import type { TransferableRoleCode, EditableRoleCode } from './role-codes';
 import {
   ClerkUserRepositoryI,
   UserLogicI,
@@ -73,11 +74,40 @@ export class UserLogic implements UserLogicI {
       throw new UserNotFoundError();
     }
   }
+  async transferRole(
+    roleCode: TransferableRoleCode,
+    currentHolderId: UserId,
+    nextHolderId: UserId,
+    reactivateNextHolder = false,
+  ): Promise<void> {
+    await this.userRepository.transferRole(
+      roleCode,
+      currentHolderId.toLowerCase(),
+      nextHolderId.toLowerCase(),
+      reactivateNextHolder,
+    );
+  }
+  async setRoleAssignment(
+    id: UserId,
+    roleCode: EditableRoleCode,
+    assigned: boolean,
+  ): Promise<void> {
+    const updated = await this.userRepository.setRoleAssignment(
+      id.toLowerCase(),
+      roleCode,
+      assigned,
+    );
 
+    if (!updated) {
+      throw new UserNotFoundError();
+    }
+  }
   async getUsers(): Promise<User[]> {
     return await this.userRepository.findAll();
   }
-
+  async getCurrentUser(clerkId: string): Promise<User | null> {
+    return this.userRepository.findByClerkId(clerkId);
+  }
   async updateProfile(id: UserId, profile: UserProfileUpdate): Promise<void> {
     const updated = await this.userRepository.updateProfile(id, {
       firstName: profile.firstName.trim(),
