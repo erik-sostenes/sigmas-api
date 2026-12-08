@@ -2,8 +2,11 @@ import { Injectable } from '@nestjs/common';
 import { MariaDBRepository, type Tx } from './mariadb.repository';
 import { InvitationRepositoryI } from '../../business/invitation.ports';
 import { Invitation } from '../../business/invitation.model';
-import { InvitationActivityAlreadyHasLeaderError } from '../../business/invitation.errors';
-
+import {
+  InvitationActivityAlreadyHasLeaderError,
+  InvitationComponentAlreadyHasLeaderError,
+  InvitationComponentNotFoundError,
+} from '../../business/invitation.errors';
 @Injectable()
 export class InvitationMariaDBRepository
   extends MariaDBRepository<Invitation>
@@ -18,7 +21,19 @@ export class InvitationMariaDBRepository
     }
 
     return this.withTransaction(async (tx) => {
-      const { activityIds } = invitation;
+      const { activityIds, componentId } = invitation;
+
+      if (componentId !== null) {
+        const [component] = await this.executeOn(
+          tx,
+          'SELECT id FROM components WHERE id = ? FOR UPDATE',
+          [componentId],
+        );
+
+        if (!component) {
+          throw new InvitationComponentNotFoundError(componentId);
+        }
+      }
 
       if (activityIds.length > 0) {
         await this.executeOn(
@@ -36,17 +51,24 @@ export class InvitationMariaDBRepository
         }
       }
 
+      if (
+        componentId !== null &&
+        await this.hasComponentLeader(componentId, tx)
+      ) {
+        throw new InvitationComponentAlreadyHasLeaderError(componentId);
+      }
+
       const [row] = await this.executeOn(
         tx,
         `INSERT INTO invitations
            (email, first_name, last_name, department_id, component_id, title, role_ids, activity_ids)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+         VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
         [
           invitation.email,
           invitation.firstName,
           invitation.lastName,
           invitation.departmentId,
-          invitation.componentId,
+          componentId,
           invitation.title,
           JSON.stringify(invitation.roleIds),
           JSON.stringify(activityIds),
@@ -79,17 +101,19 @@ export class InvitationMariaDBRepository
     return rows.length > 0;
   }
 
-  async hasComponentLeader(componentId: number): Promise<boolean> {
-    // Revisa si en invitaciones pendientes ya hay alguien con ese componente
-    const invRows = await this.execute(
-      `SELECT 1 FROM invitations WHERE component_id = ? LIMIT 1`,
+  async hasComponentLeader(componentId: number, tx?: Tx): Promise<boolean> {
+    const query = (sql: string, params: unknown[]) => (
+      tx ? this.executeOn(tx, sql, params) : this.execute(sql, params)
+    );
+
+    const invRows = await query(
+      'SELECT 1 FROM invitations WHERE component_id = ? LIMIT 1',
       [componentId],
     );
     if (invRows.length > 0) return true;
 
-    // Revisa si en usuarios ya hay alguien con ese componente
-    const userRows = await this.execute(
-      `SELECT 1 FROM users WHERE component_id = ? LIMIT 1`,
+    const userRows = await query(
+      'SELECT 1 FROM users WHERE component_id = ? LIMIT 1',
       [componentId],
     );
     return userRows.length > 0;
