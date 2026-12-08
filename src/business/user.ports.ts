@@ -24,6 +24,11 @@ export abstract class UserLogicI {
     reactivateNextHolder?: boolean,
   ): Promise<void>;
   abstract deactivate(id: UserId): Promise<void>;
+  abstract setActivityLeader(
+    activityId: number,
+    currentLeaderId: UserId | null,
+    nextLeaderId: UserId | null,
+  ): Promise<void>;
   abstract setRoleAssignment(
     id: UserId,
     roleCode: EditableRoleCode,
@@ -44,6 +49,11 @@ export abstract class UserRepositoryI {
     currentHolderId: UserId,
     nextHolderId: UserId,
     reactivateNextHolder?: boolean,
+  ): Promise<void>;
+  abstract setActivityLeader(
+    activityId: number,
+    currentLeaderId: UserId | null,
+    nextLeaderId: UserId | null,
   ): Promise<void>;
   abstract setRoleAssignment(
     id: UserId,

@@ -125,6 +125,12 @@ export class UserRoleTransferBlockedError extends UserDomainError {
     super(`No se puede realizar el relevo. ${reason}`);
   }
 }
+export class UserActivityLeadershipBlockedError extends UserDomainError {
+  constructor(reason: string) {
+    super(`No se pudo gestionar el liderazgo de la actividad. ${reason}`);
+  }
+}
+
 export class UserRoleUpdateBlockedError extends UserDomainError {
   constructor(reason: string) {
     super(`No se puede cambiar el rol. ${reason}`);

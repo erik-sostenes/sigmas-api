@@ -1,25 +1,45 @@
 import { Injectable } from '@nestjs/common';
-import { MariaDBRepository } from './mariadb.repository';
+import { MariaDBRepository, type Tx } from './mariadb.repository';
 import { InvitationRepositoryI } from '../../business/invitation.ports';
 import { Invitation } from '../../business/invitation.model';
+import { InvitationActivityAlreadyHasLeaderError } from '../../business/invitation.errors';
 
 @Injectable()
 export class InvitationMariaDBRepository
   extends MariaDBRepository<Invitation>
-  implements InvitationRepositoryI
-{
+  implements InvitationRepositoryI {
   async save(invitation: Invitation): Promise<string> {
     if (invitation.id) {
-      // Update (para guardar el clerk_invitation_id después)
       await this.execute(
-        `UPDATE invitations SET clerk_invitation_id = ? WHERE id = ?`,
+        'UPDATE invitations SET clerk_invitation_id = ? WHERE id = ?',
         [invitation.clerkInvitationId, invitation.id],
       );
       return invitation.id;
-    } else {
-      const rows = await this.execute(
-        `INSERT INTO invitations 
-           (email, first_name, last_name, department_id, component_id, title, role_ids, activity_ids) 
+    }
+
+    return this.withTransaction(async (tx) => {
+      const { activityIds } = invitation;
+
+      if (activityIds.length > 0) {
+        await this.executeOn(
+          tx,
+          `SELECT id FROM activities
+           WHERE id IN (${this.placeholders(activityIds)})
+           ORDER BY id FOR UPDATE`,
+          activityIds,
+        );
+
+        if (await this.hasActivityLeader(activityIds, tx)) {
+          throw new InvitationActivityAlreadyHasLeaderError(
+            activityIds.map((activityId) => ({ activityId })),
+          );
+        }
+      }
+
+      const [row] = await this.executeOn(
+        tx,
+        `INSERT INTO invitations
+           (email, first_name, last_name, department_id, component_id, title, role_ids, activity_ids)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
         [
           invitation.email,
@@ -29,11 +49,12 @@ export class InvitationMariaDBRepository
           invitation.componentId,
           invitation.title,
           JSON.stringify(invitation.roleIds),
-          JSON.stringify(invitation.activityIds),
+          JSON.stringify(activityIds),
         ],
       );
-      return rows[0].id;
-    }
+
+      return row.id;
+    });
   }
 
   async delete(id: string): Promise<void> {
@@ -74,21 +95,23 @@ export class InvitationMariaDBRepository
     return userRows.length > 0;
   }
 
-  async hasActivityLeader(activityIds: number[]): Promise<boolean> {
+  async hasActivityLeader(activityIds: number[], tx?: Tx): Promise<boolean> {
     if (activityIds.length === 0) return false;
 
-    // 1. Revisar en usuarios
-    const placeholders = this.placeholders(activityIds);
-    const userRows = await this.execute(
-      `SELECT 1 FROM user_activities WHERE activity_id IN (${placeholders}) LIMIT 1`,
+    const query = (sql: string, params: unknown[]) => (
+      tx ? this.executeOn(tx, sql, params) : this.execute(sql, params)
+    );
+
+    const userRows = await query(
+      `SELECT 1 FROM user_activities
+       WHERE activity_id IN (${this.placeholders(activityIds)}) LIMIT 1`,
       activityIds,
     );
     if (userRows.length > 0) return true;
 
-    // 2. Revisar en invitaciones (usando JSON_CONTAINS)
     for (const id of activityIds) {
-      const invRows = await this.execute(
-        `SELECT 1 FROM invitations WHERE JSON_CONTAINS(activity_ids, ?) LIMIT 1`,
+      const invRows = await query(
+        'SELECT 1 FROM invitations WHERE JSON_CONTAINS(activity_ids, ?) LIMIT 1',
         [JSON.stringify(id)],
       );
       if (invRows.length > 0) return true;

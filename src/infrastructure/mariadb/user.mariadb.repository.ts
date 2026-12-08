@@ -28,7 +28,8 @@ import {
   UserRoleAlreadyOccupiedError,
   UserDeactivationBlockedError,
   UserRoleTransferBlockedError,
-  UserRoleUpdateBlockedError, // <-- NUEVO
+  UserRoleUpdateBlockedError,
+  UserActivityLeadershipBlockedError,// <-- NUEVO
 } from '../../business/user.errors';
 
 @Injectable()
@@ -344,6 +345,47 @@ export class UserMariaDBRepository
       return true;
     });
   }
+  private async hasPendingActivityReviews(
+    tx: Tx,
+    userId: UserId,
+    activityId?: number,
+  ): Promise<boolean> {
+    const activityFilter = activityId === undefined ? '' : 'AND rc.activity_id = ?';
+    const params = activityId === undefined ? [userId] : [userId, activityId];
+
+    const [pendingReview] = await this.executeOn(
+      tx,
+      `SELECT 1
+         FROM request_components rc
+         JOIN purchase_requests pr ON pr.id = rc.purchase_request_id
+        WHERE rc.leader_id = ?
+          AND rc.leader_status = 'PENDIENTE'
+          AND pr.status = 'SOLICITADO'
+          ${activityFilter}
+        LIMIT 1`,
+      params,
+    );
+
+    return Boolean(pendingReview);
+  }
+  private async reassignPendingActivityReviews(
+    tx: Tx,
+    activityId: number,
+    currentLeaderId: UserId,
+    nextLeaderId: UserId,
+  ): Promise<void> {
+    await this.executeOn(
+      tx,
+      `UPDATE request_components rc
+         INNER JOIN purchase_requests pr ON pr.id = rc.purchase_request_id
+          SET rc.leader_id = ?
+        WHERE rc.activity_id = ?
+          AND rc.leader_id = ?
+          AND rc.leader_status = 'PENDIENTE'
+          AND pr.status = 'SOLICITADO'`,
+      [nextLeaderId, activityId, currentLeaderId],
+    );
+  }
 
   async deactivate(id: UserId): Promise<boolean> {
     const resourcesCode = ROLE.RECURSOS_MATERIALES;
@@ -383,18 +425,7 @@ export class UserMariaDBRepository
         );
       }
 
-      const [pendingReview] = await this.executeOn(
-        tx,
-        `SELECT 1
-           FROM request_components rc
-           JOIN purchase_requests pr ON pr.id = rc.purchase_request_id
-          WHERE rc.leader_id = ?
-            AND rc.leader_status = 'PENDIENTE'
-            AND pr.status = 'SOLICITADO'
-          LIMIT 1`,
-        [id],
-      );
-      if (pendingReview) {
+      if (await this.hasPendingActivityReviews(tx, id)) {
         throw new UserDeactivationBlockedError(
           'La cuenta tiene revisiones pendientes asignadas.',
         );
@@ -492,6 +523,144 @@ export class UserMariaDBRepository
       return true;
     });
   }
+  async setActivityLeader(
+    activityId: number,
+    currentLeaderId: UserId | null,
+    nextLeaderId: UserId | null,
+  ): Promise<void> {
+    await this.withTransaction(async (tx) => {
+      const [activity] = await this.executeOn(
+        tx,
+        'SELECT id FROM activities WHERE id = ? FOR UPDATE',
+        [activityId],
+      );
+      if (!activity) {
+        throw new UserActivitiesNotFoundError([String(activityId)]);
+      }
+
+      const [assignment] = await this.executeOn(
+        tx,
+        'SELECT user_id FROM user_activities WHERE activity_id = ? FOR UPDATE',
+        [activityId],
+      );
+      if ((assignment?.user_id ?? null) !== currentLeaderId) {
+        throw new UserActivityLeadershipBlockedError(
+          'La asignación cambió. Actualiza la lista e inténtalo de nuevo.',
+        );
+      }
+      if (currentLeaderId === nextLeaderId) return;
+
+      const userIds = [currentLeaderId, nextLeaderId].filter((id) => id !== null);
+      const userPlaceholders = this.placeholders(userIds);
+      const users = await this.executeOn(
+        tx,
+        `SELECT id, is_active FROM users
+         WHERE id IN (${userPlaceholders}) ORDER BY id FOR UPDATE`,
+        userIds,
+      );
+
+      const [role] = await this.executeOn(
+        tx,
+        'SELECT id FROM roles WHERE code = ?',
+        [ROLE.LIDER_ACTIVIDAD],
+      );
+      if (!role) {
+        throw new UserActivityLeadershipBlockedError(
+          'El rol de Líder de actividad no está configurado.',
+        );
+      }
+
+      if (nextLeaderId !== null) {
+        const nextLeader = users.find((user) => user.id === nextLeaderId);
+        const [nextLeaderRole] = await this.executeOn(
+          tx,
+          'SELECT 1 FROM user_roles WHERE user_id = ? AND role_id = ?',
+          [nextLeaderId, role.id],
+        );
+        if (!nextLeader?.is_active || !nextLeaderRole) {
+          throw new UserActivityLeadershipBlockedError(
+            'Elige una cuenta activa con el rol Líder de actividad.',
+          );
+        }
+      }
+
+      if (currentLeaderId === null) {
+        const [reservation] = await this.executeOn(
+          tx,
+          'SELECT 1 FROM invitations WHERE JSON_CONTAINS(activity_ids, ?) LIMIT 1',
+          [JSON.stringify(activityId)],
+        );
+        if (reservation) {
+          throw new UserActivityLeadershipBlockedError(
+            'La actividad está reservada por una invitación pendiente.',
+          );
+        }
+      } else {
+        if (
+          nextLeaderId === null &&
+          await this.hasPendingActivityReviews(tx, currentLeaderId, activityId)
+        ) {
+          throw new UserActivityLeadershipBlockedError(
+            'La actividad tiene revisiones pendientes. Cambia de líder para reasignarlas.',
+          );
+        }
+
+        const [remainingActivity] = await this.executeOn(
+          tx,
+          'SELECT 1 FROM user_activities WHERE user_id = ? AND activity_id <> ? LIMIT 1',
+          [currentLeaderId, activityId],
+        );
+        if (!remainingActivity) {
+          const [remainingRole] = await this.executeOn(
+            tx,
+            'SELECT 1 FROM user_roles WHERE user_id = ? AND role_id <> ? LIMIT 1',
+            [currentLeaderId, role.id],
+          );
+          if (!remainingRole) {
+            throw new UserActivityLeadershipBlockedError(
+              'La cuenta del líder actual debe conservar al menos un rol.',
+            );
+          }
+          await this.executeOn(
+            tx,
+            'DELETE FROM user_roles WHERE user_id = ? AND role_id = ?',
+            [currentLeaderId, role.id],
+          );
+        }
+
+        if (nextLeaderId !== null) {
+          await this.reassignPendingActivityReviews(
+            tx,
+            activityId,
+            currentLeaderId,
+            nextLeaderId,
+          );
+        }
+
+        await this.executeOn(
+          tx,
+          'DELETE FROM user_activities WHERE activity_id = ?',
+          [activityId],
+        );
+      }
+
+      if (nextLeaderId !== null) {
+        await this.executeOn(
+          tx,
+          'INSERT INTO user_activities (user_id, activity_id) VALUES (?, ?)',
+          [nextLeaderId, activityId],
+        );
+      }
+
+      await this.executeOn(
+        tx,
+        `UPDATE users SET updated_at = CURRENT_TIMESTAMP
+         WHERE id IN (${userPlaceholders})`,
+        userIds,
+      );
+    });
+  }
+
   async transferRole(
     roleCode: TransferableRoleCode,
     currentHolderId: UserId,

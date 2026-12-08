@@ -15,15 +15,19 @@ import {
   Delete,
   ParseEnumPipe,
   Header,
-  NotFoundException
+  NotFoundException,
+  ParseIntPipe,
 } from '@nestjs/common';
 import { UserLogicI } from '../../business/user.ports';
 import { User } from '../../business/user.model';
 import { ClerkAuthGuard } from './guards/clerk-auth.guard';
 import { SuperAdminGuard } from './guards/super-admin.guard';
 import { UserExceptionFilter } from './user-exception.filter';
-import { UpdateUserProfileDto, TransferUserRoleDto }
-  from './user.dto';
+import {
+  SetActivityLeaderDto,
+  TransferUserRoleDto,
+  UpdateUserProfileDto,
+} from './user.dto';
 import {
   EDITABLE_USER_ROLE,
   type EditableRoleCode,
@@ -78,6 +82,21 @@ export class UserController {
       dto.reactivateNextHolder,
     );
   }
+
+  @Patch('activities/:activityId/leader')
+  @UseGuards(SuperAdminGuard)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async setActivityLeader(
+    @Param('activityId', ParseIntPipe) activityId: number,
+    @Body() dto: SetActivityLeaderDto,
+  ): Promise<void> {
+    await this.userLogic.setActivityLeader(
+      activityId,
+      dto.currentLeaderId,
+      dto.nextLeaderId,
+    );
+  }
+
   @Put(':id/roles/:roleCode')
   @UseGuards(SuperAdminGuard)
   @HttpCode(HttpStatus.NO_CONTENT)
