@@ -1,6 +1,6 @@
 ﻿# Reglas de negocio: solicitudes de compra (SIGMAS)
 
-Última actualización: 7 de diciembre de 2026
+Última actualización: 8 de diciembre de 2026
 
 Este documento es la **fuente de verdad** de las reglas de negocio. Si algo del código o de otro documento lo contradice, gana este archivo.
 
@@ -139,9 +139,9 @@ Cualquier transición que no esté listada se rechaza (`InvalidStatusTransitionE
 
 ### Alcance actual
 
-**Se implementa ahora:** de `SOLICITADO` hasta `AUTORIZA_SUFICIENCIA` / `RECHAZA_SUFICIENCIA`, es decir, creación, líderes y la primera decisión de suficiencia.
+**Definido y en construcción:** de `SOLICITADO` hasta la segunda validación de suficiencia (`APRUEBA_SUFICIENCIA` / `RECHAZA_SUFICIENCIA_FINAL`), cubriendo creación, aprobación de líderes, primera decisión de suficiencia, estudio de mercado en Recursos Materiales (Mostrador, Adjudicación Directa, Invitación y Licitación) y segunda validación de suficiencia.
 
-Lo demás queda documentado, pero se construye después.
+Lo posterior (`Revisa`, Director General, Recursos Financieros, Orden de compra y generación de documentos oficiales) queda documentado, pero se construye después.
 
 ### Reglas por etapa
 
@@ -170,13 +170,14 @@ Lo demás queda documentado, pero se construye después.
 
 **Suficiencia, con los montos finales**
 
-- Aprueba o rechaza (`RECHAZA_SUFICIENCIA_FINAL`), con justificación obligatoria al rechazar.
-- Si el monto final excede el estimado, se rechaza.
-- 🔜 Alternativa a evaluar: en lugar de rechazar, preguntar a los líderes afectados.
+- Aprueba (`APRUEBA_SUFICIENCIA`) o rechaza (`RECHAZA_SUFICIENCIA_FINAL`). Ver reglas verificables completas en [sección 12](#12-segunda-validación-de-suficiencia-presupuestal-montos-finales).
+- Al aprobar solo confirma (justificación opcional). Al rechazar es **definitivo/terminal** con justificación obligatoria, sin devolución a Recursos Materiales.
+- Si el monto final excede el estimado, el sistema muestra una alerta visual con la diferencia, pero la decisión queda a criterio de Suficiencia (sin bloqueo automático ni consulta a líderes).
+- Aplica igual en las 4 modalidades de compra y de forma independiente para folios originales y subfolios derivados.
 - Al aprobar:
-  - La solicitud pasa **automáticamente** a "revisa".
-  - Se notifica a recursos materiales (solo aviso).
-  - Se generan los documentos. 🔜 Falta definir cuáles.
+  - La solicitud pasa **automáticamente** a "revisa" (`servicios_administrativos`).
+  - Aparece en **Aprobadas** en las bandejas de Suficiencia y Recursos Materiales (aviso en bandeja).
+  - **No** genera archivos de documentos todavía (la Solicitud oficial y la Orden de compra se atienden en su propia etapa).
 
 **Revisa, director y fiscal** 🔜
 
@@ -238,14 +239,14 @@ El cliente nunca manda parámetros que amplíen lo que puede ver: no hay `scope`
 
 **Etapas (pestañas de cada bandeja).** Las define el backend **por bandeja**. "Por validar" es **lo que le toca a quien consulta**:
 
-| Bandeja | Por validar ("Por decidir" en el front, salvo para el solicitante) | En proceso |
-|---|---|---|
-| Solicitante | `SOLICITADO` y **ningún** líder ha decidido | `SOLICITADO` con alguna fila aprobada, más los estados no terminales posteriores |
-| Líder de actividad | `SOLICITADO` con una **fila suya pendiente** | `SOLICITADO` donde ya decidió todas sus filas, más los estados no terminales posteriores |
-| Suficiencia | `APRUEBA_LIDER` (1ª revisión) y `PENDIENTE_APROBACION_SUFICIENCIA` (2ª revisión) | `AUTORIZA_SUFICIENCIA`, `EN_REVISION_RECURSOS`, `APRUEBA_SUFICIENCIA`, `APRUEBA_REVISION`, `AUTORIZA_DIRECCION` |
-| Recursos materiales | `AUTORIZA_SUFICIENCIA` (sin clasificar; al elegir tipo pasa a `EN_REVISION_RECURSOS`) y `EN_REVISION_RECURSOS` (estudio en curso en la bandeja de su tipo) | `PENDIENTE_APROBACION_SUFICIENCIA`, `APRUEBA_SUFICIENCIA`, `APRUEBA_REVISION`, `AUTORIZA_DIRECCION` |
+| Bandeja | Por validar ("Por decidir" en el front, salvo para el solicitante) | En proceso | Aprobadas |
+|---|---|---|---|
+| Solicitante | `SOLICITADO` y **ningún** líder ha decidido | `SOLICITADO` con alguna fila aprobada, más `APRUEBA_LIDER`, `AUTORIZA_SUFICIENCIA`, `EN_REVISION_RECURSOS`, `PENDIENTE_APROBACION_SUFICIENCIA`, `APRUEBA_SUFICIENCIA`, `APRUEBA_REVISION`, `AUTORIZA_DIRECCION` | `APRUEBA_FISCAL` |
+| Líder de actividad | `SOLICITADO` con una **fila suya pendiente** | `SOLICITADO` donde ya decidió todas sus filas, más `APRUEBA_LIDER`, `AUTORIZA_SUFICIENCIA`, `EN_REVISION_RECURSOS`, `PENDIENTE_APROBACION_SUFICIENCIA`, `APRUEBA_SUFICIENCIA`, `APRUEBA_REVISION`, `AUTORIZA_DIRECCION` | `APRUEBA_FISCAL` |
+| Suficiencia | `APRUEBA_LIDER` (1ª revisión) y `PENDIENTE_APROBACION_SUFICIENCIA` (2ª revisión) | `AUTORIZA_SUFICIENCIA`, `EN_REVISION_RECURSOS` | `APRUEBA_SUFICIENCIA`, `APRUEBA_REVISION`, `AUTORIZA_DIRECCION`, `APRUEBA_FISCAL` |
+| Recursos materiales | `AUTORIZA_SUFICIENCIA` (sin clasificar; al elegir tipo pasa a `EN_REVISION_RECURSOS`) y `EN_REVISION_RECURSOS` (estudio en curso en la bandeja de su tipo) | `PENDIENTE_APROBACION_SUFICIENCIA` | `APRUEBA_SUFICIENCIA`, `APRUEBA_REVISION`, `AUTORIZA_DIRECCION`, `APRUEBA_FISCAL` |
 
-- En todas las bandejas: **Aprobadas** = `APRUEBA_FISCAL` y **Rechazadas** = cualquier `RECHAZA_*`.
+- En todas las bandejas: **Rechazadas** = cualquier `RECHAZA_*` visible en esa bandeja. Si una solicitud aprobada por Suficiencia (`APRUEBA_SUFICIENCIA`) es rechazada en una etapa posterior (`RECHAZA_REVISION`, `RECHAZA_DIRECCION` o `RECHAZA_FISCAL`), pasa automáticamente de **Aprobadas** a **Rechazadas**.
 - Cuando se agregue un estado nuevo al flujo, hay que asignarlo a una etapa **en cada bandeja que lo vea**, en `INBOX_STAGES` (`purchase-request.stages.ts`).
 
 ## 7. Historial y justificaciones
@@ -520,7 +521,56 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 
 En el formato e instructivo oficial se contempla la combinación `Federal/Fiscal`. Esta fuente de financiamiento se agregará más adelante al catálogo `funding_sources` sin cambiar las reglas de esta sección.
 
-## 12. Pendientes por definir
+## 12. Segunda validación de suficiencia presupuestal (montos finales)
+
+### 12.1 Alcance y relación con el flujo
+
+La **segunda validación de suficiencia presupuestal** ocurre cuando Recursos Materiales concluye el estudio de mercado (en cualquiera de las 4 modalidades: `COMPRA_MOSTRADOR`, `COMPRA_ADJ_DIRECTA`, `COMPRA_INVITACION` o `COMPRA_LICITACION`) y confirma el envío explícito de la solicitud a `PENDIENTE_APROBACION_SUFICIENCIA`, quedando el Cuadro Comparativo y el Anexo Técnico en solo lectura.
+
+- **Independencia por folio:** Cada solicitud original y cada subfolio derivado (`segment_number > 0`) sigue este flujo de manera independiente en su propia validación.
+- **Criterio presupuestal sin bloqueo ni vuelta a líderes:** Cuando `total_amount_final` supera a `total_amount_estimated`, el sistema muestra una alerta visual destacada con la diferencia, pero la decisión queda a criterio de Suficiencia (no hay bloqueo automático ni regreso a los líderes de actividad).
+- **Decisión definitiva:** Aprobar (`APRUEBA_SUFICIENCIA`) solo requiere confirmación (justificación opcional) y **no** genera archivos nuevos todavía. Rechazar (`RECHAZA_SUFICIENCIA_FINAL`) exige justificación obligatoria, es **terminal** y no devuelve la solicitud a Recursos Materiales.
+- **Exclusividad de documentos del estudio:** El Cuadro Comparativo (`CC-03`) y el Anexo Técnico (`AT-02`) permanecen restringidos exclusivamente a `recursos_materiales`; Suficiencia decide consultando el resumen financiero, la adjudicación, el desglose por actividad, los productos y el historial.
+- **Fuera del alcance de esta sección:** La generación de documentos oficiales (Solicitud de Materiales y/o Servicios y Orden de compra) y las bandejas/decisiones de `servicios_administrativos` ("Revisa"), Director General y Recursos Financieros.
+
+### 12.2 Reglas de negocio verificables (EARS)
+
+Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A** = Análisis o cálculo (`Analysis`), **I** = Inspección de código/documento (`Inspection`), **D** = Demostración funcional (`Demonstration`).
+
+#### Activación, permisos e integridad
+
+| ID | Patrón EARS | Regla | Verif. | Origen |
+|---|---|---|---|---|
+| `SF-01` | Mientras | Mientras una solicitud esté en estado `PENDIENTE_APROBACION_SUFICIENCIA`, el sistema debe habilitar la decisión de segunda validación presupuestal (aprobar o rechazar). | `T` | Flujo / Decisión 8-dic |
+| `SF-02` | Ubicuo | El sistema debe restringir la ejecución de la segunda validación presupuestal exclusivamente a usuarios activos con el rol `suficiencia_presupuestal` en la base de datos. | `T` | Seguridad / Sec. 1 y 6 |
+| `SF-03` | Si/entonces | Si se intenta ejecutar la segunda validación presupuestal sobre una solicitud cuyo estado sea distinto de `PENDIENTE_APROBACION_SUFICIENCIA`, entonces el sistema debe rechazar la operación sin modificar la solicitud ni registrar historial (respondiendo no encontrada si la solicitud aún no es visible para Suficiencia, o error de transición inválida `InvalidStatusTransitionError` si ya es visible). | `T` | Integridad de flujo / Sec. 5 y 6 |
+| `SF-04` | Si/entonces | Si una solicitud en `PENDIENTE_APROBACION_SUFICIENCIA` carece de proveedor adjudicado (`awarded_provider_id = NULL`) o tiene `total_amount_final <= $0.00`, entonces el sistema debe rechazar la aprobación en segunda validación sin cambiar su estado. | `T` | Integridad financiera / Decisión 8-dic |
+| `SF-05` | Ubicuo | El sistema debe aplicar las mismas reglas de segunda validación presupuestal a las 4 modalidades (`COMPRA_MOSTRADOR`, `COMPRA_ADJ_DIRECTA`, `COMPRA_INVITACION`, `COMPRA_LICITACION`) y evaluar de forma independiente cada solicitud original y cada subfolio derivado (`segment_number > 0`). | `T` | Sec. 5.3 / Decisión 8-dic |
+
+#### Decisión, montos e historial
+
+| ID | Patrón EARS | Regla | Verif. | Origen |
+|---|---|---|---|---|
+| `SF-06` | Cuando | Cuando Suficiencia confirma la aprobación de una solicitud en `PENDIENTE_APROBACION_SUFICIENCIA`, el sistema debe cambiar su estado a `APRUEBA_SUFICIENCIA` dentro de una transacción con bloqueo de fila sin exigir justificación (conservándola si se proporciona). | `T` | Flujo / Decisión 8-dic |
+| `SF-07` | Cuando | Cuando Suficiencia aprueba una solicitud en `PENDIENTE_APROBACION_SUFICIENCIA`, el sistema no debe generar archivos de documentos ni crear registros de Orden de compra como parte de esa transición. | `I` | Alcance / Decisión 8-dic |
+| `SF-08` | Cuando | Cuando Suficiencia confirma el rechazo de una solicitud en `PENDIENTE_APROBACION_SUFICIENCIA` con una justificación no vacía, el sistema debe cambiar su estado a `RECHAZA_SUFICIENCIA_FINAL` (estado terminal) dentro de una transacción con bloqueo de fila, sin devolver la solicitud a Recursos Materiales ni permitir ediciones posteriores. | `T` | Sec. 5.2 / Decisión 8-dic |
+| `SF-09` | Si/entonces | Si Suficiencia intenta rechazar en segunda validación sin proporcionar justificación o con texto compuesto únicamente por espacios, entonces el sistema debe rechazar la operación sin modificar el estado de la solicitud. | `T` | Sec. 5.2 y 7 |
+| `SF-10` | Donde | Donde `total_amount_final` supere a `total_amount_estimated`, el sistema debe permitir a Suficiencia tanto aprobar (`APRUEBA_SUFICIENCIA`) como rechazar (`RECHAZA_SUFICIENCIA_FINAL`) sin bloqueo automático y sin devolver la solicitud a los líderes de actividad. | `T` | Decisión 8-dic |
+| `SF-11` | Cuando | Cuando Suficiencia ejecuta una decisión de segunda validación, el sistema debe insertar un registro inmutable en el historial con `status_before = PENDIENTE_APROBACION_SUFICIENCIA`, `status_after` (`APRUEBA_SUFICIENCIA` o `RECHAZA_SUFICIENCIA_FINAL`), `decision` (`APROBADO` o `RECHAZADO`), `user_id` del usuario autenticado, `request_component_id = NULL`, la justificación si existe y la fecha de decisión. | `T` | Auditoría / Sec. 7 |
+
+#### Bandejas, etapas, visibilidad e interfaz
+
+| ID | Patrón EARS | Regla | Verif. | Origen |
+|---|---|---|---|---|
+| `SF-12` | Mientras | Mientras una solicitud esté en `PENDIENTE_APROBACION_SUFICIENCIA`, el sistema debe mostrarla en la bandeja dedicada `"Segunda validación presupuestal"` y en la pestaña `"Por decidir"` (`por_validar`) de Suficiencia, y en la pestaña `"En proceso"` de Recursos Materiales, Solicitante y Líder de actividad. | `T` | Sec. 6 / Decisión 8-dic |
+| `SF-13` | Mientras | Mientras una solicitud esté en `{APRUEBA_SUFICIENCIA, APRUEBA_REVISION, AUTORIZA_DIRECCION, APRUEBA_FISCAL}`, el sistema debe clasificarla en la pestaña `"Aprobadas"` de las bandejas de Suficiencia y Recursos Materiales. | `T` | Sec. 6 / Decisión 8-dic |
+| `SF-14` | Mientras | Mientras una solicitud esté en `{APRUEBA_SUFICIENCIA, APRUEBA_REVISION, AUTORIZA_DIRECCION}`, el sistema debe mantenerla en la pestaña `"En proceso"` de las bandejas de Solicitante y Líder de actividad (pasando a `"Aprobadas"` solo en `APRUEBA_FISCAL`). | `T` | Sec. 6 / Decisión 8-dic |
+| `SF-15` | Cuando | Cuando una solicitud previamente aprobada por Suficiencia pase a un rechazo posterior (`RECHAZA_REVISION`, `RECHAZA_DIRECCION` o `RECHAZA_FISCAL`), el sistema debe clasificarla en la pestaña `"Rechazadas"` en todas las bandejas que la ven. | `T` | Sec. 6 / Decisión 8-dic |
+| `SF-16` | Mientras | Mientras una solicitud esté en `RECHAZA_SUFICIENCIA_FINAL`, el sistema debe mostrarla en la pestaña `"Rechazadas"` con su justificación visible en el historial para Solicitante, Líderes de actividad involucrados, Suficiencia y Recursos Materiales. | `T` | Sec. 6 y 7 |
+| `SF-17` | Mientras | Mientras Suficiencia consulte el detalle de una solicitud en `PENDIENTE_APROBACION_SUFICIENCIA`, `APRUEBA_SUFICIENCIA` o `RECHAZA_SUFICIENCIA_FINAL`, la interfaz debe mostrar la tarjeta de segunda validación con: solicitante, área solicitante, modalidad (`purchase_type`), proveedor adjudicado, monto total estimado, monto total final, desglose fiscal (subtotal sin IVA, IVA y retenciones si existen), diferencia entre final y estimado con alerta visual destacada cuando `total_amount_final > total_amount_estimated`, y comparativo estimado vs final por actividad. | `D` | Decisión 8-dic |
+| `SF-18` | Ubicuo | El sistema debe mantener la consulta y descarga del Cuadro Comparativo (`CC-03`) y del Anexo Técnico (`AT-02`) restringidas exclusivamente al rol `recursos_materiales`, sin habilitar su acceso en la vista de Suficiencia. | `T` | Seguridad / Sec. 10 y 11 |
+
+## 13. Pendientes por definir
 
 1. Recursos materiales: el Cuadro Comparativo ya quedó definido en la [sección 10](#10-cuadro-comparativo-adjudicación-directa-invitación-y-licitación) y el Anexo Técnico en la [sección 11](#11-anexo-técnico-adjudicación-directa-invitación-y-licitación), así como la captura directa de 1 proveedor + 1 importe final para `COMPRA_MOSTRADOR` y la segmentación en subfolios ([sección 5.3](#53-segmentación-de-solicitudes)). Siguen pendientes:
    - El reparto presupuestal de `request_components` y actualización de `total_amount_estimated` entre la solicitud original y el subfolio derivado al segmentar.
@@ -541,7 +591,7 @@ En el formato e instructivo oficial se contempla la combinación `Federal/Fiscal
    - Recorrido confirmado para clasificación y estudio:
      1. Al elegir el tipo de compra desde el Panel principal (`AUTORIZA_SUFICIENCIA`), la solicitud pasa automáticamente a `EN_REVISION_RECURSOS` y entra a la bandeja de su tipo (pudiendo cambiar de tipo o segmentarse mientras siga en `EN_REVISION_RECURSOS` y no tenga Cuadro Comparativo ni Anexo Técnico guardado).
      2. Al terminar el estudio y confirmar el envío, pasa a `PENDIENTE_APROBACION_SUFICIENCIA`, sale de la bandeja de su tipo y aparece en la 2ª validación de Suficiencia con su monto final actualizado.
-     3. Cuando suficiencia la aprueba, aparece en Aprobadas y se habilitará la Orden de compra (pendiente de implementar).
+     3. Cuando suficiencia la aprueba (`APRUEBA_SUFICIENCIA`), aparece en Aprobadas en Suficiencia y Recursos Materiales, y se habilitará la Orden de compra en una fase posterior (pendiente de definir).
    - Endpoints ya implementados para esto (ver `API_CHANGES.md`):
      - `GET /api/v1/providers` y filtros `unclassified` / `purchaseTypes` en `/resources`,
      - clasificar/cambiar tipo, segmentar en subfolios, capturar Mostrador, CRUD de Cuadro Comparativo y envío a segunda validación (`PENDIENTE_APROBACION_SUFICIENCIA`).
@@ -551,10 +601,9 @@ En el formato e instructivo oficial se contempla la combinación `Federal/Fiscal
 4. **Solicitudes con varios componentes, actividades o fuentes de financiamiento:**
    - **Acuerdo conceptual:** el solicitante distribuye manualmente los montos estimados entre filas; después del estudio de mercado, Recursos Materiales distribuye los montos reales entre las actividades y la suma de esas distribuciones es el total final que aprueba Suficiencia en segunda revisión. Al generar/imprimir la Solicitud con varias filas, la cabecera muestra `VARIOS` en componente, actividad, fuente de financiamiento y sus claves (sin guardar estados ni registros nuevos) y el firmante del líder muestra el primer registro guardado.
    - **Pendiente de definir e implementar:** terminar de detallar las reglas completas de este flujo multi-actividad. Mientras tanto, **el front solo captura una fila** (decisión del 22 de noviembre de 2026).
-5. Qué documentos se generan cuando suficiencia aprueba los montos finales.
-6. Alternativa al rechazo cuando el monto final excede el estimado: consultar a los líderes.
-7. Admin:
+5. Definir la generación de documentos oficiales (Solicitud de Materiales y/o Servicios y Orden de compra) en su etapa correspondiente (en `APRUEBA_SUFICIENCIA` no se generan archivos todavía).
+6. Admin:
    - Ver qué actividades y componentes ya tienen líder, y quién es.
    - Revocar roles.
    - Qué pasa si se reasigna un líder mientras hay solicitudes en curso (por ahora: no se permite).
-8. Líder que nunca responde (timeouts).
+7. Líder que nunca responde (timeouts).
