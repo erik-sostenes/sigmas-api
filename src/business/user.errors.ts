@@ -130,7 +130,11 @@ export class UserActivityLeadershipBlockedError extends UserDomainError {
     super(`No se pudo gestionar el liderazgo de la actividad. ${reason}`);
   }
 }
-
+export class UserComponentLeadershipBlockedError extends UserDomainError {
+  constructor(reason: string) {
+    super(`No se pudo gestionar el liderazgo del componente. ${reason}`);
+  }
+}
 export class UserRoleUpdateBlockedError extends UserDomainError {
   constructor(reason: string) {
     super(`No se puede cambiar el rol. ${reason}`);

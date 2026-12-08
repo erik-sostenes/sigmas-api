@@ -24,6 +24,8 @@ import {
   UserRoleTransferBlockedError,
   UserRoleUpdateBlockedError,
   UserActivityLeadershipBlockedError,
+  UserComponentLeadershipBlockedError,
+  UserComponentNotFoundError,
 } from '../../business/user.errors';
 
 @Catch(
@@ -44,6 +46,8 @@ import {
   UserRoleTransferBlockedError,
   UserRoleUpdateBlockedError,
   UserActivityLeadershipBlockedError,
+  UserComponentLeadershipBlockedError,
+  UserComponentNotFoundError,
 )
 export class UserExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(UserExceptionFilter.name);
@@ -68,6 +72,7 @@ export class UserExceptionFilter implements ExceptionFilter {
       error instanceof UserDeactivationBlockedError ||
       error instanceof UserRoleTransferBlockedError ||
       error instanceof UserActivityLeadershipBlockedError ||
+      error instanceof UserComponentLeadershipBlockedError ||
       error instanceof UserRoleUpdateBlockedError
     ) {
       status = HttpStatus.CONFLICT;
@@ -79,7 +84,10 @@ export class UserExceptionFilter implements ExceptionFilter {
       error instanceof LeaderUserRequiresActivitiesError
     ) {
       status = HttpStatus.UNPROCESSABLE_ENTITY;
-    } else if (error instanceof UserNotFoundError) {
+    } else if (
+      error instanceof UserNotFoundError ||
+      error instanceof UserComponentNotFoundError
+    ) {
       status = HttpStatus.NOT_FOUND;
     } else if (error instanceof UserNotRegisteredError) {
       status = HttpStatus.FORBIDDEN;
