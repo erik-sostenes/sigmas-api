@@ -1,0 +1,143 @@
+import {
+  ArrayMinSize,
+  IsArray,
+  IsIn,
+  IsInt,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+  ValidateIf,
+  ValidateNested,
+} from 'class-validator';
+import { Type } from 'class-transformer';
+import {
+  EDUCATIONAL_PROGRAM_MAX_LENGTH,
+  PROJECT_CODE_MAX_LENGTH,
+  PROJECT_NAME_MAX_LENGTH,
+  RESOURCE_SCHEDULE_MONTH_REGEX,
+  TECHNICAL_SPECIFICATIONS_MAX_LENGTH,
+} from '../../business/technical-annex.model';
+import {
+  REQUEST_STATUSES,
+  type RequestStatus,
+} from '../../business/purchase-request.model';
+import {
+  STATUS_GROUPS,
+  type StatusGroup,
+} from '../../business/purchase-request.ports';
+
+export class ListTechnicalAnnexesQueryDto {
+  @IsOptional()
+  @IsIn(REQUEST_STATUSES, { message: 'status no es un estatus válido.' })
+  status?: RequestStatus;
+
+  @IsOptional()
+  @IsIn(STATUS_GROUPS, {
+    message:
+      'statusGroup debe ser uno de: por_validar, en_proceso, aprobadas, rechazadas.',
+  })
+  statusGroup?: StatusGroup;
+
+  @IsOptional()
+  @IsString({ message: 'search debe ser texto.' })
+  @MaxLength(20, { message: 'search no puede exceder 20 caracteres.' })
+  search?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: 'page debe ser un número entero.' })
+  @Min(1, { message: 'page debe ser al menos 1.' })
+  page?: number = 1;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: 'limit debe ser un número entero.' })
+  @Min(1, { message: 'limit debe ser al menos 1.' })
+  @Max(100, { message: 'limit no puede ser mayor a 100.' })
+  limit?: number = 10;
+}
+
+export class TechnicalAnnexItemDto {
+  @IsUUID('all', { message: 'productItemId debe ser un UUID válido.' })
+  productItemId: string;
+
+  @IsString({ message: 'technicalSpecifications debe ser texto.' })
+  @IsNotEmpty({ message: 'technicalSpecifications es obligatoria.' })
+  @MaxLength(TECHNICAL_SPECIFICATIONS_MAX_LENGTH, {
+    message: `technicalSpecifications no puede exceder ${TECHNICAL_SPECIFICATIONS_MAX_LENGTH} caracteres.`,
+  })
+  technicalSpecifications: string;
+
+  @IsNumber(
+    { maxDecimalPlaces: 2 },
+    { message: 'unitPrice debe tener máximo 2 decimales.' },
+  )
+  @Min(0, { message: 'unitPrice debe ser mayor o igual a 0.' })
+  unitPrice: number;
+}
+
+export class UpdateTechnicalAnnexDto {
+  @IsOptional()
+  @ValidateIf(
+    (o: UpdateTechnicalAnnexDto) =>
+      o.educationalProgram !== undefined && o.educationalProgram !== null,
+  )
+  @IsString({ message: 'educationalProgram debe ser texto.' })
+  @MaxLength(EDUCATIONAL_PROGRAM_MAX_LENGTH, {
+    message: `educationalProgram no puede exceder ${EDUCATIONAL_PROGRAM_MAX_LENGTH} caracteres.`,
+  })
+  educationalProgram?: string | null;
+
+  @IsOptional()
+  @ValidateIf(
+    (o: UpdateTechnicalAnnexDto) =>
+      o.projectCode !== undefined && o.projectCode !== null,
+  )
+  @IsString({ message: 'projectCode debe ser texto.' })
+  @MaxLength(PROJECT_CODE_MAX_LENGTH, {
+    message: `projectCode no puede exceder ${PROJECT_CODE_MAX_LENGTH} caracteres.`,
+  })
+  projectCode?: string | null;
+
+  @IsOptional()
+  @ValidateIf(
+    (o: UpdateTechnicalAnnexDto) =>
+      o.projectName !== undefined && o.projectName !== null,
+  )
+  @IsString({ message: 'projectName debe ser texto.' })
+  @MaxLength(PROJECT_NAME_MAX_LENGTH, {
+    message: `projectName no puede exceder ${PROJECT_NAME_MAX_LENGTH} caracteres.`,
+  })
+  projectName?: string | null;
+
+  @IsOptional()
+  @ValidateIf(
+    (o: UpdateTechnicalAnnexDto) =>
+      o.resourceScheduleMonth !== undefined &&
+      o.resourceScheduleMonth !== null &&
+      o.resourceScheduleMonth !== '',
+  )
+  @IsString({ message: 'resourceScheduleMonth debe ser texto.' })
+  @Matches(RESOURCE_SCHEDULE_MONTH_REGEX, {
+    message:
+      'resourceScheduleMonth debe tener formato YYYY-MM (por ejemplo, 2026-08).',
+  })
+  resourceScheduleMonth?: string | null;
+
+  @IsArray({ message: 'items debe ser un arreglo.' })
+  @ArrayMinSize(1, { message: 'Debe incluir al menos 1 artículo.' })
+  @ValidateNested({ each: true })
+  @Type(() => TechnicalAnnexItemDto)
+  items: TechnicalAnnexItemDto[];
+}
+
+export class CreateTechnicalAnnexDto extends UpdateTechnicalAnnexDto {
+  @IsUUID('all', { message: 'purchaseRequestId debe ser un UUID válido.' })
+  purchaseRequestId: string;
+}

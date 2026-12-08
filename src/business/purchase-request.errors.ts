@@ -191,10 +191,34 @@ export class ComparativeChartLocksRequestError extends PurchaseRequestDomainErro
   }
 }
 
+export class TechnicalAnnexLocksRequestError extends PurchaseRequestDomainError {
+  constructor() {
+    super(
+      'No puedes segmentar ni cambiar la modalidad mientras exista un anexo técnico guardado. Elimínalo primero.',
+    );
+  }
+}
+
 export class ComparativeChartRequiredError extends PurchaseRequestDomainError {
   constructor() {
     super(
       'Debes guardar el cuadro comparativo antes de enviar la solicitud a segunda revisión de Suficiencia.',
+    );
+  }
+}
+
+export class TechnicalAnnexRequiredError extends PurchaseRequestDomainError {
+  constructor() {
+    super(
+      'Debes guardar el anexo técnico antes de enviar la solicitud a segunda revisión de Suficiencia.',
+    );
+  }
+}
+
+export class TechnicalAnnexAwardIncompleteError extends PurchaseRequestDomainError {
+  constructor() {
+    super(
+      'Captura el proveedor, un subtotal mayor a $0.00 y el IVA (mayor o igual a $0.00) antes de enviar a segunda revisión de Suficiencia.',
     );
   }
 }
