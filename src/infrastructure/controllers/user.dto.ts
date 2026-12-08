@@ -11,6 +11,7 @@ import {
   IsIn,
   IsBoolean,
   IsOptional,
+  ValidateIf,
 } from 'class-validator';
 
 export class CreateUserDto {
@@ -40,6 +41,15 @@ export class TransferUserRoleDto {
   @IsOptional()
   @IsBoolean()
   reactivateNextHolder?: boolean;
+}
+export class SetActivityLeaderDto {
+  @ValidateIf((_, value: unknown) => value !== null)
+  @IsUUID()
+  currentLeaderId: string | null;
+
+  @ValidateIf((_, value: unknown) => value !== null)
+  @IsUUID()
+  nextLeaderId: string | null;
 }
 
 export class UpdateUserProfileDto {

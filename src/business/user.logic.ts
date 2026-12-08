@@ -87,6 +87,18 @@ export class UserLogic implements UserLogicI {
       reactivateNextHolder,
     );
   }
+  async setActivityLeader(
+    activityId: number,
+    currentLeaderId: UserId | null,
+    nextLeaderId: UserId | null,
+  ): Promise<void> {
+    await this.userRepository.setActivityLeader(
+      activityId,
+      currentLeaderId?.toLowerCase() ?? null,
+      nextLeaderId?.toLowerCase() ?? null,
+    );
+  }
+
   async setRoleAssignment(
     id: UserId,
     roleCode: EditableRoleCode,
