@@ -29,6 +29,11 @@ export abstract class UserLogicI {
     currentLeaderId: UserId | null,
     nextLeaderId: UserId | null,
   ): Promise<void>;
+  abstract setComponentLeader(
+    componentId: number,
+    currentLeaderId: UserId | null,
+    nextLeaderId: UserId | null,
+  ): Promise<void>;
   abstract setRoleAssignment(
     id: UserId,
     roleCode: EditableRoleCode,
@@ -52,6 +57,11 @@ export abstract class UserRepositoryI {
   ): Promise<void>;
   abstract setActivityLeader(
     activityId: number,
+    currentLeaderId: UserId | null,
+    nextLeaderId: UserId | null,
+  ): Promise<void>;
+  abstract setComponentLeader(
+    componentId: number,
     currentLeaderId: UserId | null,
     nextLeaderId: UserId | null,
   ): Promise<void>;

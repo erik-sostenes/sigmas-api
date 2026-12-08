@@ -97,6 +97,20 @@ export class UserController {
     );
   }
 
+  @Patch('components/:componentId/leader')
+  @UseGuards(SuperAdminGuard)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async setComponentLeader(
+    @Param('componentId', ParseIntPipe) componentId: number,
+    @Body() dto: SetLeaderDto,
+  ): Promise<void> {
+    await this.userLogic.setComponentLeader(
+      componentId,
+      dto.currentLeaderId,
+      dto.nextLeaderId,
+    );
+  }
+
   @Put(':id/roles/:roleCode')
   @UseGuards(SuperAdminGuard)
   @HttpCode(HttpStatus.NO_CONTENT)
