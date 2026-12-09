@@ -645,3 +645,24 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
 **Por qué:** así estaba en `main` (despliegue). El revert `4ff125a` lo regresó en `dev` a `localhost` fijo.
 
 **Qué hacer en el front (`sigmas`):** quitar `CLERK_INVITATION_REDIRECT_URL` del `README.md` y aclarar que el primer origen de `ORIGINS` debe ser la URL del front.
+
+
+---
+
+## ✅ Invitaciones: reintentar el envío y cancelar sin dejar nada en Clerk
+
+**Qué cambió**
+
+- **Nuevo `POST /api/v1/invitations/:id/retry`** (solo super admin, `204`). Aplica a invitaciones con `clerkInvitationId: null`, es decir, cuyo envío a Clerk falló o no se confirmó. Si Clerk ya tiene una invitación pendiente para ese correo, se reutiliza sin mandar otro correo; si no, se crea.
+- **`DELETE /api/v1/invitations/:id`**: si la invitación no tiene `clerkInvitationId`, busca en Clerk la pendiente de ese correo y la revoca antes de borrarla.
+- **`POST /api/v1/invitations`**: si Clerk ya tiene una pendiente para el correo, la reutiliza en lugar de fallar.
+
+**Errores nuevos en `retry`**
+
+- `404 InvitationNotFoundError`: no existe.
+- `409 InvitationAlreadySentError`: ya tiene `clerkInvitationId`.
+- `502 ClerkInvitationError`: Clerk volvió a fallar; la invitación sigue sin confirmar y se puede reintentar.
+
+**Por qué:** si Clerk fallaba después de guardar la invitación, esta reservaba el componente y las actividades, bloqueaba el correo, y al cancelarla podía quedar viva en Clerk.
+
+**Qué hacer en el front:** en la tabla de invitaciones, marcar en rojo las que tengan `clerkInvitationId: null` ("Envío sin confirmar") y agregar el botón **Reintentar**, que llama a `POST /invitations/:id/retry`.

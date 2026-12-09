@@ -21,7 +21,7 @@ import { CreateInvitationDto } from './invitation.dto';
 @UseGuards(ClerkAuthGuard, SuperAdminGuard)
 @UseFilters(InvitationExceptionFilter)
 export class InvitationController {
-  constructor(private readonly invitationLogic: InvitationLogicI) {}
+  constructor(private readonly invitationLogic: InvitationLogicI) { }
 
   @Get()
   @HttpCode(HttpStatus.OK)
@@ -52,5 +52,12 @@ export class InvitationController {
   @HttpCode(HttpStatus.NO_CONTENT)
   async cancel(@Param('id') id: string): Promise<void> {
     await this.invitationLogic.cancel(id);
+  }
+
+  // Reintenta el envío a Clerk de una invitación que quedó sin confirmar.
+  @Post(':id/retry')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async retry(@Param('id') id: string): Promise<void> {
+    await this.invitationLogic.retry(id);
   }
 }

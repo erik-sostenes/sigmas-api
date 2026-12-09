@@ -22,6 +22,7 @@ import {
   InvitationAlreadyAcceptedError,
   ClerkInvitationError,
   InvitationRoleAlreadyOccupiedError,
+  InvitationAlreadySentError,
 } from '../../business/invitation.errors';
 
 @Catch(
@@ -40,7 +41,8 @@ import {
   InvitationNotFoundError,
   InvitationAlreadyAcceptedError,
   ClerkInvitationError,
-  InvitationRoleAlreadyOccupiedError
+  InvitationRoleAlreadyOccupiedError,
+  InvitationAlreadySentError
 )
 export class InvitationExceptionFilter implements ExceptionFilter {
   catch(error: Error, host: ArgumentsHost): void {
@@ -63,7 +65,8 @@ export class InvitationExceptionFilter implements ExceptionFilter {
       error instanceof InvitationComponentAlreadyHasLeaderError ||
       error instanceof InvitationActivityAlreadyHasLeaderError ||
       error instanceof InvitationAlreadyAcceptedError ||
-      error instanceof InvitationRoleAlreadyOccupiedError
+      error instanceof InvitationRoleAlreadyOccupiedError ||
+      error instanceof InvitationAlreadySentError
     ) {
       status = HttpStatus.CONFLICT;
     }
