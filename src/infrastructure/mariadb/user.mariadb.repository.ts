@@ -20,8 +20,8 @@ import {
   UserRolesNotFoundError,
   UserActivitiesNotFoundError,
   InvalidUserActivitiesRoleError,
-  InvalidUserComponentRoleError, // <-- NUEVO
-  ComponentAlreadyHasLeaderError, // <-- NUEVO
+  InvalidUserComponentRoleError,
+  ComponentAlreadyHasLeaderError,
   LeaderUserRequiresActivitiesError,
   ActivityAlreadyHasLeaderError,
   UserNotCreatedError,
@@ -30,7 +30,7 @@ import {
   UserRoleTransferBlockedError,
   UserRoleUpdateBlockedError,
   UserActivityLeadershipBlockedError,
-  UserComponentLeadershipBlockedError, // <-- NUEVO
+  UserComponentLeadershipBlockedError,
 } from '../../business/user.errors';
 
 @Injectable()
