@@ -98,7 +98,17 @@ export class UserLogic implements UserLogicI {
       nextLeaderId?.toLowerCase() ?? null,
     );
   }
-
+  async setComponentLeader(
+    componentId: number,
+    currentLeaderId: UserId | null,
+    nextLeaderId: UserId | null,
+  ): Promise<void> {
+    await this.userRepository.setComponentLeader(
+      componentId,
+      currentLeaderId?.toLowerCase() ?? null,
+      nextLeaderId?.toLowerCase() ?? null,
+    );
+  }
   async setRoleAssignment(
     id: UserId,
     roleCode: EditableRoleCode,

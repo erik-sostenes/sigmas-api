@@ -24,7 +24,7 @@ import { ClerkAuthGuard } from './guards/clerk-auth.guard';
 import { SuperAdminGuard } from './guards/super-admin.guard';
 import { UserExceptionFilter } from './user-exception.filter';
 import {
-  SetActivityLeaderDto,
+  SetLeaderDto,
   TransferUserRoleDto,
   UpdateUserProfileDto,
 } from './user.dto';
@@ -88,10 +88,24 @@ export class UserController {
   @HttpCode(HttpStatus.NO_CONTENT)
   async setActivityLeader(
     @Param('activityId', ParseIntPipe) activityId: number,
-    @Body() dto: SetActivityLeaderDto,
+    @Body() dto: SetLeaderDto,
   ): Promise<void> {
     await this.userLogic.setActivityLeader(
       activityId,
+      dto.currentLeaderId,
+      dto.nextLeaderId,
+    );
+  }
+
+  @Patch('components/:componentId/leader')
+  @UseGuards(SuperAdminGuard)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async setComponentLeader(
+    @Param('componentId', ParseIntPipe) componentId: number,
+    @Body() dto: SetLeaderDto,
+  ): Promise<void> {
+    await this.userLogic.setComponentLeader(
+      componentId,
       dto.currentLeaderId,
       dto.nextLeaderId,
     );

@@ -5,7 +5,7 @@ import type {
   ComponentFilters,
   ComponentRepositoryI,
 } from '../../business/component.ports';
-import { MariaDBRepository, type Row } from './mariadb.repository';
+import { MariaDBRepository } from './mariadb.repository';
 
 type DatabaseComponentWithAdministrativeUnitRow = {
   c_id: number;
@@ -19,8 +19,7 @@ type DatabaseComponentWithAdministrativeUnitRow = {
 @Injectable()
 export class ComponentRepository
   extends MariaDBRepository<Component>
-  implements ComponentRepositoryI
-{
+  implements ComponentRepositoryI {
   async findAll(filters?: ComponentFilters): Promise<Component[]> {
     return this.findAllWithAdministrativeUnit(filters);
   }

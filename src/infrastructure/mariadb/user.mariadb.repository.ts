@@ -20,8 +20,8 @@ import {
   UserRolesNotFoundError,
   UserActivitiesNotFoundError,
   InvalidUserActivitiesRoleError,
-  InvalidUserComponentRoleError, // <-- NUEVO
-  ComponentAlreadyHasLeaderError, // <-- NUEVO
+  InvalidUserComponentRoleError,
+  ComponentAlreadyHasLeaderError,
   LeaderUserRequiresActivitiesError,
   ActivityAlreadyHasLeaderError,
   UserNotCreatedError,
@@ -29,7 +29,8 @@ import {
   UserDeactivationBlockedError,
   UserRoleTransferBlockedError,
   UserRoleUpdateBlockedError,
-  UserActivityLeadershipBlockedError,// <-- NUEVO
+  UserActivityLeadershipBlockedError,
+  UserComponentLeadershipBlockedError,
 } from '../../business/user.errors';
 
 @Injectable()
@@ -660,7 +661,115 @@ export class UserMariaDBRepository
       );
     });
   }
+  async setComponentLeader(
+    componentId: number,
+    currentLeaderId: UserId | null,
+    nextLeaderId: UserId | null,
+  ): Promise<void> {
+    await this.withTransaction(async (tx) => {
+      const [component] = await this.executeOn(
+        tx,
+        'SELECT id FROM components WHERE id = ? FOR UPDATE',
+        [componentId],
+      );
+      if (!component) {
+        throw new UserComponentNotFoundError(componentId);
+      }
 
+      const userIds = [...new Set(
+        [currentLeaderId, nextLeaderId].filter((id) => id !== null),
+      )];
+      const users = userIds.length > 0
+        ? await this.executeOn(
+          tx,
+          `SELECT id, is_active, component_id FROM users
+           WHERE id IN (${this.placeholders(userIds)}) ORDER BY id FOR UPDATE`,
+          userIds,
+        )
+        : [];
+
+      const [holder] = await this.executeOn(
+        tx,
+        'SELECT id FROM users WHERE component_id = ? LIMIT 1',
+        [componentId],
+      );
+      if ((holder?.id ?? null) !== currentLeaderId) {
+        throw new UserComponentLeadershipBlockedError(
+          'La asignación cambió. Actualiza la lista e inténtalo de nuevo.',
+        );
+      }
+      if (currentLeaderId === nextLeaderId) return;
+
+      if (nextLeaderId !== null) {
+        const [reservation] = await this.executeOn(
+          tx,
+          'SELECT 1 FROM invitations WHERE component_id = ? LIMIT 1',
+          [componentId],
+        );
+        if (reservation) {
+          throw new UserComponentLeadershipBlockedError(
+            'El componente está reservado por una invitación pendiente.',
+          );
+        }
+
+        const nextLeader = users.find((user) => user.id === nextLeaderId);
+        if (!nextLeader?.is_active || nextLeader.component_id !== null) {
+          throw new UserComponentLeadershipBlockedError(
+            'Elige una cuenta activa que todavía no tenga un componente.',
+          );
+        }
+      }
+
+      const [role] = await this.executeOn(
+        tx,
+        'SELECT id FROM roles WHERE code = ?',
+        [ROLE.LIDER_COMPONENTE],
+      );
+      if (!role) {
+        throw new UserComponentLeadershipBlockedError(
+          'El rol de Líder de componente no está configurado.',
+        );
+      }
+
+      if (currentLeaderId !== null) {
+        const [remainingRole] = await this.executeOn(
+          tx,
+          'SELECT 1 FROM user_roles WHERE user_id = ? AND role_id <> ? LIMIT 1',
+          [currentLeaderId, role.id],
+        );
+        if (!remainingRole) {
+          throw new UserComponentLeadershipBlockedError(
+            'La cuenta del líder actual debe conservar al menos un rol.',
+          );
+        }
+
+        await this.executeOn(
+          tx,
+          'UPDATE users SET component_id = NULL WHERE id = ?',
+          [currentLeaderId],
+        );
+        await this.executeOn(
+          tx,
+          'DELETE FROM user_roles WHERE user_id = ? AND role_id = ?',
+          [currentLeaderId, role.id],
+        );
+      }
+
+      if (nextLeaderId !== null) {
+        await this.executeOn(
+          tx,
+          'UPDATE users SET component_id = ? WHERE id = ?',
+          [componentId, nextLeaderId],
+        );
+        await this.executeOn(
+          tx,
+          `INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)
+           ON DUPLICATE KEY UPDATE role_id = VALUES(role_id)`,
+          [nextLeaderId, role.id],
+        );
+      }
+    });
+  }
   async transferRole(
     roleCode: TransferableRoleCode,
     currentHolderId: UserId,

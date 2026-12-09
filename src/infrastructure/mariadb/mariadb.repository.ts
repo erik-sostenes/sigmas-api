@@ -1,4 +1,4 @@
-import { Inject } from '@nestjs/common';
+import { Inject, Logger } from '@nestjs/common';
 import type { Pool, PoolConnection } from 'mariadb';
 import { MARIADB_POOL } from './mariadb.connection';
 
@@ -6,7 +6,7 @@ export type Row = Record<string, any>;
 export type Tx = PoolConnection;
 
 export abstract class MariaDBRepository<T> {
-  constructor(@Inject(MARIADB_POOL) protected readonly pool: Pool) {}
+  constructor(@Inject(MARIADB_POOL) protected readonly pool: Pool) { }
 
   protected abstract toDomain(row: Row): T;
 
@@ -51,10 +51,14 @@ export abstract class MariaDBRepository<T> {
     } catch (error) {
       try {
         await conn.rollback();
-      } catch {}
+      } catch { }
       throw error;
     } finally {
-      conn.release();
+      try {
+        await conn.release();
+      } catch {
+        Logger.warn('No se pudo devolver la conexión de MariaDB al pool.', MariaDBRepository.name);
+      }
     }
   }
 
