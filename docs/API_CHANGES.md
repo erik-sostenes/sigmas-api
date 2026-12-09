@@ -504,3 +504,83 @@ Cada solicitud ahora incluye:
 | `POST /api/v1/comparative-charts` | Guardar cuadro comparativo completo | Sin borradores parciales (`CC-04`). Mantiene la solicitud en `EN_REVISION_RECURSOS` (`CC-06`) |
 | `PUT /api/v1/comparative-charts/:id` | Actualizar cuadro comparativo | Solo permitido en `EN_REVISION_RECURSOS` (`CC-05`). En otro estado responde `409 ComparativeChartReadOnlyError` |
 | `DELETE /api/v1/comparative-charts/:id` | Eliminar cuadro comparativo | Solo permitido en `EN_REVISION_RECURSOS` (`CC-05`). Desbloquea segmentación y cambio de modalidad (`CC-32`) |
+
+---
+
+## ✅ Fase 7: Anexo Técnico y envío a 2ª Validación en Invitación/Licitación
+
+### Cambios en `PurchaseRequestView` y bloqueos existentes
+
+- **Campo nuevo en `PurchaseRequestView`:**
+  - `technicalAnnex`: `{ id: string, updatedAt: Date } | null` (resumen del anexo técnico guardado si existe).
+- **Bloqueos (`409 Conflict`):**
+  - `PATCH /api/v1/purchase-requests/resources/:id/purchase-type` y `POST /api/v1/purchase-requests/resources/:id/segment` ahora también responden **`409 TechnicalAnnexLocksRequestError`** mientras la solicitud tenga un anexo técnico guardado en `EN_REVISION_RECURSOS` (`AT-08`).
+
+### Regla actualizada de `POST /api/v1/purchase-requests/resources/:id/send-to-sufficiency`
+
+La obligatoriedad antes de pasar a `PENDIENTE_APROBACION_SUFICIENCIA` queda por modalidad:
+
+| Modalidad | Documento obligatorio | Cómo se obtienen proveedor y montos finales |
+|---|---|---|
+| `COMPRA_MOSTRADOR` | Captura previa de mostrador | Proveedor e importe final ya guardados (`CounterPurchaseIncompleteError` si falta) |
+| `COMPRA_ADJ_DIRECTA` | **Cuadro Comparativo** (Anexo Técnico opcional) | Del Cuadro Comparativo (`ComparativeChartRequiredError` si falta) |
+| `COMPRA_INVITACION` / `COMPRA_LICITACION` | **Anexo Técnico** (Cuadro Comparativo opcional) | Si tiene Cuadro Comparativo, se toman de ahí (`CC-26`, `CC-27`). Si **no** tiene Cuadro Comparativo, el body debe enviar `awardedProviderId`, `finalSubtotal` (`> 0`) y `finalIva` (`>= 0`) (`AT-06`) |
+
+- **Body actualizado (todos opcionales según modalidad):**
+  ```json
+  {
+    "awardedProviderId": 12,
+    "finalSubtotal": 10101.90,
+    "finalIva": 1616.30,
+    "componentFinalAmounts": [{ "requestComponentId": "uuid", "finalAmount": 11718.20 }]
+  }
+  ```
+- **Comportamiento cuando Invitación/Licitación envía sin Cuadro Comparativo (`AT-06`):**
+  - `finalRetentionIva` = `0`, `finalRetentionIsr` = `0`, `product_items[].finalAmount` = `0`, y `totalAmountFinal = round(finalSubtotal + finalIva, 2)`.
+  - Los `unitPrice` y `amount` capturados dentro del Anexo Técnico nunca sobrescriben los montos finales de la solicitud (`AT-11`).
+- **Nuevos errores posibles en `send-to-sufficiency`:**
+  - `409 TechnicalAnnexRequiredError`: falta guardar el Anexo Técnico en `COMPRA_INVITACION` o `COMPRA_LICITACION`.
+  - `409 TechnicalAnnexAwardIncompleteError`: falta `awardedProviderId`, `finalSubtotal` (`> 0`) o `finalIva` (`>= 0`) al enviar sin Cuadro Comparativo.
+  - `422 ProviderNotFoundOrInactiveError`: el `awardedProviderId` no existe o está inactivo.
+
+### Nuevos endpoints de Anexo Técnico (`/api/v1/technical-annexes`)
+
+Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualquier otro rol):
+
+| Método y ruta | Propósito | Notas |
+|---|---|---|
+| `GET /api/v1/technical-annexes` | Bandeja `"Anexo técnico"` | Query `status`, `statusGroup`, `search`, `page`, `limit`. Regresa `{ data, meta, summary }`. Cada resumen incluye `educationalProgram`, `projectCode`, `projectName`, `resourceScheduleMonth`, `resourceScheduleMonthLabel` (`"ago-26"`), `itemsCount`, `requester` y datos del folio |
+| `GET /api/v1/technical-annexes/:id` | Detalle completo y datos para vista previa `.xlsx` | Incluye `request` (`PurchaseRequestView`), `items` ordenados por `position` y `previewRows` (arreglo de 15 columnas por partida listas para la vista previa/exportación Excel, sin `Subtotal`, `IVA`, `Total` ni firmas) |
+| `POST /api/v1/technical-annexes` | Guardar anexo técnico completo | Solo en `EN_REVISION_RECURSOS` con modalidad en `{COMPRA_ADJ_DIRECTA, COMPRA_INVITACION, COMPRA_LICITACION}` y **1 sola fila** en `components` (sin `VARIOS`). Mantiene el estado en `EN_REVISION_RECURSOS` (`AT-04`) |
+| `PUT /api/v1/technical-annexes/:id` | Actualizar anexo técnico completo | Solo permitido en `EN_REVISION_RECURSOS` (`AT-03`). En otro estado responde `409 TechnicalAnnexReadOnlyError` |
+| `DELETE /api/v1/technical-annexes/:id` | Eliminar anexo técnico | Solo permitido en `EN_REVISION_RECURSOS` (`AT-03`). Desbloquea segmentación y cambio de modalidad (`AT-08`) |
+
+- **Body para `POST` (y `PUT` sin `purchaseRequestId`):**
+  ```json
+  {
+    "purchaseRequestId": "uuid",
+    "educationalProgram": "Ing. en Sistemas Computacionales",
+    "projectCode": null,
+    "projectName": "Diseño e implementación de un tensiómetro digital",
+    "resourceScheduleMonth": "2026-08",
+    "items": [
+      {
+        "productItemId": "uuid",
+        "technicalSpecifications": "Descripción técnica (1 a 500 caracteres)",
+        "unitPrice": 80.78
+      }
+    ]
+  }
+  ```
+- **Errores de `/api/v1/technical-annexes`:**
+  - `400 TechnicalAnnexValidationError` (o `Bad Request` de DTO): especificaciones vacías o `> 500` caracteres, `unitPrice < 0` o más de 2 decimales, `resourceScheduleMonth` distinto a `YYYY-MM`, artículos faltantes/repetidos/ajenos.
+  - `404 TechnicalAnnexNotFoundError`: no existe el `id` solicitado.
+  - `409 TechnicalAnnexAlreadyExistsError`: la solicitud ya tiene un anexo técnico guardado.
+  - `409 TechnicalAnnexReadOnlyError`: la solicitud ya avanzó más allá de `EN_REVISION_RECURSOS`.
+  - `409 TechnicalAnnexMultipleComponentsError`: la solicitud tiene más de 1 fila de distribución presupuestal (no se permite `VARIOS`, `AT-09`).
+  - `409 TechnicalAnnexRequestInvalidError`: la solicitud no existe, no ha llegado a Recursos Materiales o su modalidad no admite anexo técnico.
+
+**Qué hacer en el front (`sigmas`):**
+- Agregar la bandeja `"Anexo técnico"` consumiendo `GET /api/v1/technical-annexes`.
+- Construir la captura/edición/vista previa `.xlsx` (15 columnas usando `previewRows`, sin totales ni firmas) consumiendo `GET /:id`, `POST`, `PUT /:id` y `DELETE /:id`; precargar `educationalProgram` con `request.requester.department.name` y cada `technicalSpecifications` con `productItems[].description`.
+- En el modal/botón de enviar a 2ª revisión de Suficiencia: para `COMPRA_INVITACION` y `COMPRA_LICITACION`, validar `request.technicalAnnex !== null`; si `request.comparativeChart === null`, solicitar `awardedProviderId`, `finalSubtotal` (`> 0`) y `finalIva` (`>= 0`, mostrando el cálculo `finalSubtotal + finalIva`).

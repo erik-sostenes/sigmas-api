@@ -436,6 +436,38 @@ export class PurchaseRequest {
     this._finalRetentionIsr = 0;
     this._totalAmountFinal = rounded;
   }
+  applyTechnicalAnnexAward(
+    providerId: number,
+    finalSubtotal: number,
+    finalIva: number,
+  ): void {
+    if (this._status !== 'EN_REVISION_RECURSOS') {
+      throw new InvalidStatusTransitionError(
+        this._status,
+        'EN_REVISION_RECURSOS',
+      );
+    }
+    if (!Number.isInteger(providerId) || providerId <= 0) {
+      throw new InvalidFieldError(
+        'awardedProviderId',
+        'debe ser un entero positivo',
+      );
+    }
+    if (!Number.isFinite(finalSubtotal) || finalSubtotal <= 0) {
+      throw new InvalidAmountError('finalSubtotal', 'debe ser mayor a 0');
+    }
+    if (!Number.isFinite(finalIva) || finalIva < 0) {
+      throw new InvalidAmountError('finalIva', 'debe ser mayor o igual a 0');
+    }
+    const subtotal = roundMoney(finalSubtotal);
+    const iva = roundMoney(finalIva);
+    this._awardedProviderId = providerId;
+    this._finalSubtotal = subtotal;
+    this._finalIva = iva;
+    this._finalRetentionIva = 0;
+    this._finalRetentionIsr = 0;
+    this._totalAmountFinal = roundMoney(subtotal + iva);
+  }
   startMarketStudy(): void {
     this.changeStatus('EN_REVISION_RECURSOS');
   }

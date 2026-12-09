@@ -26,6 +26,9 @@ import {
   PurchaseRequestNotFoundError,
   RequestComponentNotFoundError,
   RequestNotAwaitingLeadersError,
+  TechnicalAnnexAwardIncompleteError,
+  TechnicalAnnexLocksRequestError,
+  TechnicalAnnexRequiredError,
 } from '../../business/purchase-request.errors';
 
 @Catch(PurchaseRequestDomainError)
@@ -55,7 +58,10 @@ export class PurchaseRequestExceptionFilter implements ExceptionFilter {
       error instanceof RequestNotAwaitingLeadersError ||
       error instanceof InvalidStatusTransitionError ||
       error instanceof ComparativeChartLocksRequestError ||
+      error instanceof TechnicalAnnexLocksRequestError ||
       error instanceof ComparativeChartRequiredError ||
+      error instanceof TechnicalAnnexRequiredError ||
+      error instanceof TechnicalAnnexAwardIncompleteError ||
       error instanceof CounterPurchaseIncompleteError ||
       error instanceof InvalidPurchaseTypeForActionError
     ) {
