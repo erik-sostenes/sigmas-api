@@ -4,7 +4,7 @@ import type {
   ActivityFilters,
   ActivityRepositoryI,
 } from '../../business/activity.ports';
-import { MariaDBRepository, type Row } from './mariadb.repository';
+import { MariaDBRepository } from './mariadb.repository';
 
 type DatabaseActivityRow = {
   id: number;
@@ -16,8 +16,7 @@ type DatabaseActivityRow = {
 @Injectable()
 export class ActivityRepository
   extends MariaDBRepository<ActivityItem>
-  implements ActivityRepositoryI
-{
+  implements ActivityRepositoryI {
   async findAll(filters?: ActivityFilters): Promise<ActivityItem[]> {
     return await this.searchMany(
       `SELECT a.id, a.component_id, a.code, a.name
