@@ -36,6 +36,7 @@ import {
   SegmentPurchaseRequestDto,
   SendToSufficiencyDto,
   SufficiencyDecisionDto,
+  FinalSufficiencyDecisionDto,
 } from './purchase-request.dto';
 import { PurchaseRequestExceptionFilter } from './domain-exception.filter';
 import { ClerkAuthGuard } from './guards/clerk-auth.guard';
@@ -227,6 +228,23 @@ export class PurchaseRequestController {
     @Body() dto: SufficiencyDecisionDto,
   ): Promise<PurchaseRequestView> {
     return await this.purchaseRequestLogic.decideAsSufficiency({
+      purchaseRequestId: id,
+      userId: viewer.userId,
+      decision: dto.decision,
+      justification: dto.justification,
+    });
+  }
+
+  // Segunda revisión, con los montos finales: solo aplica en PENDIENTE_APROBACION_SUFICIENCIA.
+  @Post('sufficiency/:id/final-decision')
+  @RequireRole(ROLE.SUFICIENCIA_PRESUPUESTAL)
+  @HttpCode(HttpStatus.OK)
+  async decideFinalAsSufficiency(
+    @CurrentViewer() viewer: Viewer,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: FinalSufficiencyDecisionDto,
+  ): Promise<PurchaseRequestView> {
+    return await this.purchaseRequestLogic.decideFinalAsSufficiency({
       purchaseRequestId: id,
       userId: viewer.userId,
       decision: dto.decision,

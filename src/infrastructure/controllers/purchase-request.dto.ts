@@ -30,9 +30,11 @@ import {
 import {
   STATUS_GROUPS,
   SUFFICIENCY_DECISIONS,
+  FINAL_SUFFICIENCY_DECISIONS,
   type LeaderDecision,
   type StatusGroup,
   type SufficiencyDecision,
+  type FinalSufficiencyDecision,
 } from '../../business/purchase-request.ports';
 
 export class CreateRequestComponentDto {
@@ -188,6 +190,20 @@ export class SufficiencyDecisionDto {
     message: 'decision debe ser AUTORIZA o RECHAZA.',
   })
   decision: SufficiencyDecision;
+
+  @IsOptional()
+  @IsString({ message: 'justification debe ser texto.' })
+  @MaxLength(2000, {
+    message: 'justification no puede exceder 2000 caracteres.',
+  })
+  justification?: string;
+}
+
+export class FinalSufficiencyDecisionDto {
+  @IsIn(FINAL_SUFFICIENCY_DECISIONS, {
+    message: 'decision debe ser APRUEBA o RECHAZA.',
+  })
+  decision: FinalSufficiencyDecision;
 
   @IsOptional()
   @IsString({ message: 'justification debe ser texto.' })
