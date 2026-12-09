@@ -634,3 +634,14 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
 **Qué hacer en el front (`sigmas`):**
 - Agregar `decideFinalAsSufficiency(id, payload)` en `purchaseRequestsService.js` apuntando a `POST /api/v1/purchase-requests/sufficiency/:id/final-decision`.
 - Mostrar la tarjeta de segunda validación en `PurchaseRequestDetail` para la bandeja `sufficiency` cuando el estado sea `PENDIENTE_APROBACION_SUFICIENCIA`, `APRUEBA_SUFICIENCIA` o `RECHAZA_SUFICIENCIA_FINAL` (`SF-17`), incluyendo solicitante, área, modalidad, proveedor adjudicado, estimado vs final, diferencia con alerta visual si `totalAmountFinal > totalAmountEstimated`, desglose fiscal (subtotal, IVA y retenciones si existen) y comparativo estimado vs final por actividad.
+
+
+---
+
+## ✅ Configuración: `ORIGINS` vuelve a controlar Clerk (sin cambios de contrato)
+
+**Qué cambió:** el guard de Clerk toma `authorizedParties` de `ORIGINS`, y la URL de las invitaciones es el primer origen de `ORIGINS` + `/user-register`. Se quitó `CLERK_INVITATION_REDIRECT_URL`.
+
+**Por qué:** así estaba en `main` (despliegue). El revert `4ff125a` lo regresó en `dev` a `localhost` fijo.
+
+**Qué hacer en el front (`sigmas`):** quitar `CLERK_INVITATION_REDIRECT_URL` del `README.md` y aclarar que el primer origen de `ORIGINS` debe ser la URL del front.

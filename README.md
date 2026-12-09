@@ -150,7 +150,6 @@ PORT=3000
 ORIGINS=http://localhost:5173
 CLERK_SECRET_KEY=sk_test_reemplaza_con_tu_clave
 CLERK_WEBHOOK_SIGNING_SECRET=whsec_reemplaza_con_tu_secreto
-CLERK_INVITATION_REDIRECT_URL=http://localhost:5173/user-register
 ADMIN_CLERK_METADATA_FALLBACK=false
 ```
 
