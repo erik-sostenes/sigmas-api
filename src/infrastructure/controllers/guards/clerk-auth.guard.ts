@@ -28,7 +28,9 @@ export class ClerkAuthGuard implements CanActivate {
 
     const payload = await verifyToken(token, {
       secretKey: process.env.CLERK_SECRET_KEY,
-      authorizedParties: ['http://localhost:5173'],
+      authorizedParties: process.env.ORIGINS?.split(',')
+        .map((origin) => origin.trim())
+        .filter((origin) => origin.length > 0),
     }).catch(() => {
       throw new UnauthorizedException('Token inválido o expirado');
     });
