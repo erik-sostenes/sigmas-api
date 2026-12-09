@@ -209,6 +209,10 @@ export type LeaderDecision = Exclude<ComponentLeaderStatus, 'PENDIENTE'>;
 export const SUFFICIENCY_DECISIONS = ['AUTORIZA', 'RECHAZA'] as const;
 export type SufficiencyDecision = (typeof SUFFICIENCY_DECISIONS)[number];
 
+export const FINAL_SUFFICIENCY_DECISIONS = ['APRUEBA', 'RECHAZA'] as const;
+export type FinalSufficiencyDecision =
+  (typeof FINAL_SUFFICIENCY_DECISIONS)[number];
+
 export interface LeaderDecisionInput {
   purchaseRequestId: PurchaseRequestID;
   requestComponentId: string;
@@ -221,6 +225,13 @@ export interface SufficiencyDecisionInput {
   purchaseRequestId: PurchaseRequestID;
   userId: string;
   decision: SufficiencyDecision;
+  justification?: string;
+}
+
+export interface FinalSufficiencyDecisionInput {
+  purchaseRequestId: PurchaseRequestID;
+  userId: string;
+  decision: FinalSufficiencyDecision;
   justification?: string;
 }
 
@@ -295,6 +306,9 @@ export abstract class PurchaseRequestLogicI {
   ): Promise<PurchaseRequestView>;
   abstract decideAsSufficiency(
     input: SufficiencyDecisionInput,
+  ): Promise<PurchaseRequestView>;
+  abstract decideFinalAsSufficiency(
+    input: FinalSufficiencyDecisionInput,
   ): Promise<PurchaseRequestView>;
   abstract assignPurchaseType(
     input: AssignPurchaseTypeInput,

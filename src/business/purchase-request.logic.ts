@@ -18,6 +18,7 @@ import {
   type SegmentRequestResult,
   type SendToSufficiencyInput,
   type SufficiencyDecisionInput,
+  type FinalSufficiencyDecisionInput,
   PurchaseRequestLogicI,
   PurchaseRequestRepositoryI,
 } from './purchase-request.ports';
@@ -183,6 +184,44 @@ export class PurchaseRequestLogic implements PurchaseRequestLogicI {
           statusBefore,
           statusAfter: request.status,
           decision: input.decision === 'AUTORIZA' ? 'APROBADO' : 'RECHAZADO',
+          userId: input.userId,
+          justification: input.justification,
+        };
+      },
+    );
+
+    if (!found) {
+      throw new PurchaseRequestNotFoundError(input.purchaseRequestId);
+    }
+
+    return await this.getInboxItem(
+      'sufficiency',
+      input.userId,
+      input.purchaseRequestId,
+    );
+  }
+
+  // Segunda revisión de suficiencia, con los montos finales.
+  async decideFinalAsSufficiency(
+    input: FinalSufficiencyDecisionInput,
+  ): Promise<PurchaseRequestView> {
+    const found = await this.purchaseRequestRepository.updateWithLock(
+      input.purchaseRequestId,
+      (request) => {
+        if (!SUFFICIENCY_VISIBLE_STATUSES.includes(request.status)) {
+          throw new PurchaseRequestNotFoundError(input.purchaseRequestId);
+        }
+
+        const statusBefore = request.status;
+        if (input.decision === 'APRUEBA') {
+          request.approveBySufficiency();
+        } else {
+          request.rejectFinalBySufficiency(input.justification);
+        }
+        return {
+          statusBefore,
+          statusAfter: request.status,
+          decision: input.decision === 'APRUEBA' ? 'APROBADO' : 'RECHAZADO',
           userId: input.userId,
           justification: input.justification,
         };
