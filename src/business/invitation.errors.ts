@@ -142,6 +142,13 @@ export class InvitationAlreadyAcceptedError extends Error {
   }
 }
 
+export class InvitationAlreadySentError extends Error {
+  constructor() {
+    super('La invitación ya se envió a Clerk; no hace falta reintentar.');
+    this.name = 'InvitationAlreadySentError';
+  }
+}
+
 export class ClerkInvitationError extends Error {
   constructor(message: string) {
     super(`Error al interactuar con Clerk: ${message}`);

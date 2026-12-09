@@ -24,7 +24,8 @@ import {
   InvitationActivityAlreadyHasLeaderError,
   InvitationNotFoundError,
   InvitationRoleNotAllowedError,
-  InvitationRoleAlreadyOccupiedError
+  InvitationRoleAlreadyOccupiedError,
+  InvitationAlreadySentError,
 } from './invitation.errors';
 import { ROLE } from './role-codes';
 
@@ -138,17 +139,11 @@ export class InvitationLogic implements InvitationLogicI {
     // 8. Guardar en BD
     const dbId = await this.invitationRepository.save(invitation);
 
-    // 9. Enviar a Clerk y actualizar con el clerk_invitation_id
-    const clerkInvitationId =
-      await this.clerkRepository.sendClerkInvitation(invitation);
-
-    await this.invitationRepository.save(
-      Invitation.rehydrate({
-        ...invitation,
-        id: dbId,
-        clerkInvitationId,
-      }),
-    );
+    // 9. Enviar a Clerk y guardar el clerk_invitation_id
+    await this.sendToClerk(Invitation.rehydrate({
+      ...invitation,
+      id: dbId
+    }));
   }
 
   async cancel(invitationId: string): Promise<void> {
@@ -157,12 +152,35 @@ export class InvitationLogic implements InvitationLogicI {
       throw new InvitationNotFoundError(invitationId);
     }
 
-    if (invitation.clerkInvitationId) {
-      await this.clerkRepository.revokeClerkInvitation(
-        invitation.clerkInvitationId,
-      );
+    // Si el envío no se confirmó, Clerk pudo haberla creado igual: se busca por correo.
+    const clerkInvitationId =
+      invitation.clerkInvitationId ??
+      (await this.clerkRepository.findPendingInvitationId(invitation.email));
+    if (clerkInvitationId) {
+      await this.clerkRepository.revokeClerkInvitation(clerkInvitationId);
     }
     await this.invitationRepository.delete(invitationId);
+  }
+  async retry(invitationId: string): Promise<void> {
+    const invitation = await this.invitationRepository.findById(invitationId);
+    if (!invitation) {
+      throw new InvitationNotFoundError(invitationId);
+    }
+    if (invitation.clerkInvitationId) {
+      throw new InvitationAlreadySentError();
+    }
+    await this.sendToClerk(invitation);
+  }
+
+  // Si un intento anterior sí llegó a Clerk, se reutiliza esa invitación y no se manda otro correo.
+  private async sendToClerk(invitation: Invitation): Promise<void> {
+    const clerkInvitationId =
+      (await this.clerkRepository.findPendingInvitationId(invitation.email)) ??
+      (await this.clerkRepository.sendClerkInvitation(invitation));
+
+    await this.invitationRepository.save(
+      Invitation.rehydrate({ ...invitation, clerkInvitationId }),
+    );
   }
 
   async getInvitations(): Promise<Invitation[]> {

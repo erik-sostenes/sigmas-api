@@ -10,6 +10,11 @@ import { ClerkInvitationRepositoryI } from '../../business/invitation.ports';
 const DEFAULT_FRONTEND_ORIGIN = 'http://localhost:5173';
 const INVITATION_REDIRECT_PATH = '/user-register';
 
+// Clerk manda el detalle en errors[0].message; si no viene, se usa el mensaje general.
+function toClerkInvitationError(error: any): ClerkInvitationError {
+  return new ClerkInvitationError(error.errors?.[0]?.message || error.message);
+}
+
 @Injectable()
 export class ClerkInvitationRepository implements ClerkInvitationRepositoryI {
   private readonly clerkClient = createClerkClient({
@@ -42,8 +47,7 @@ export class ClerkInvitationRepository implements ClerkInvitationRepositoryI {
 
       return response.id;
     } catch (error: any) {
-      const clerkMessage = error.errors?.[0]?.message || error.message;
-      throw new ClerkInvitationError(clerkMessage);
+      throw toClerkInvitationError(error);
     }
   }
 
@@ -54,8 +58,24 @@ export class ClerkInvitationRepository implements ClerkInvitationRepositoryI {
       if (error.errors?.[0]?.code === 'invitation_already_accepted') {
         throw new InvitationAlreadyAcceptedError();
       }
-      const clerkMessage = error.errors?.[0]?.message || error.message;
-      throw new ClerkInvitationError(clerkMessage);
+      throw toClerkInvitationError(error);
+    }
+  }
+
+  async findPendingInvitationId(email: string): Promise<string | null> {
+    try {
+      // `query` también busca por coincidencia parcial: se confirma el correo exacto.
+      const { data } = await this.clerkClient.invitations.getInvitationList({
+        query: email,
+        status: 'pending',
+      });
+      const pending = data.find(
+        (clerkInvitation) =>
+          clerkInvitation.emailAddress.toLowerCase() === email.toLowerCase(),
+      );
+      return pending?.id ?? null;
+    } catch (error: any) {
+      throw toClerkInvitationError(error);
     }
   }
 }
