@@ -258,3 +258,11 @@ export class ProviderNotFoundOrInactiveError extends PurchaseRequestDomainError 
     );
   }
 }
+
+export class FinalSufficiencyDataIncompleteError extends PurchaseRequestDomainError {
+  constructor() {
+    super(
+      'No se puede aprobar la segunda validación: la solicitud debe contar con un proveedor adjudicado y un monto final mayor a $0.00.',
+    );
+  }
+}

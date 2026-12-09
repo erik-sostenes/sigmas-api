@@ -15,6 +15,7 @@ import {
   ProductsAmountMismatchError,
   RequestNotAwaitingLeadersError,
   RejectionJustificationRequiredError,
+  FinalSufficiencyDataIncompleteError,
 } from './purchase-request.errors';
 
 export type PurchaseRequestID = string;
@@ -475,9 +476,30 @@ export class PurchaseRequest {
     this.changeStatus('PENDIENTE_APROBACION_SUFICIENCIA');
   }
   approveBySufficiency(): void {
+    if (this._status !== 'PENDIENTE_APROBACION_SUFICIENCIA') {
+      throw new InvalidStatusTransitionError(
+        this._status,
+        'APRUEBA_SUFICIENCIA',
+      );
+    }
+    if (
+      this._awardedProviderId === null ||
+      !Number.isInteger(this._awardedProviderId) ||
+      this._awardedProviderId <= 0 ||
+      !Number.isFinite(this._totalAmountFinal) ||
+      this._totalAmountFinal <= 0
+    ) {
+      throw new FinalSufficiencyDataIncompleteError();
+    }
     this.changeStatus('APRUEBA_SUFICIENCIA');
   }
   rejectFinalBySufficiency(justification?: string): void {
+    if (this._status !== 'PENDIENTE_APROBACION_SUFICIENCIA') {
+      throw new InvalidStatusTransitionError(
+        this._status,
+        'RECHAZA_SUFICIENCIA_FINAL',
+      );
+    }
     assertJustification(justification);
     this.changeStatus('RECHAZA_SUFICIENCIA_FINAL');
   }
