@@ -12,6 +12,7 @@ import {
   ComparativeChartRequiredError,
   ComponentReferenceNotFoundError,
   CounterPurchaseIncompleteError,
+  FinalSufficiencyDataIncompleteError,
   InvalidPurchaseRequestError,
   InvalidPurchaseTypeForActionError,
   InvalidStatusTransitionError,
@@ -63,6 +64,7 @@ export class PurchaseRequestExceptionFilter implements ExceptionFilter {
       error instanceof TechnicalAnnexRequiredError ||
       error instanceof TechnicalAnnexAwardIncompleteError ||
       error instanceof CounterPurchaseIncompleteError ||
+      error instanceof FinalSufficiencyDataIncompleteError ||
       error instanceof InvalidPurchaseTypeForActionError
     ) {
       return HttpStatus.CONFLICT;

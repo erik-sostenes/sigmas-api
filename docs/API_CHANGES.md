@@ -17,6 +17,7 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 | `GET /api/v1/purchase-requests/{mine,leader,sufficiency,resources}` y `/:id` | ✅ | Rutas nuevas, una por sección. La respuesta trae nombres y claves |
 | `POST .../leader/:id/rows/:rowId/decision` | ✅ | Nuevo. El líder aprueba o rechaza una fila |
 | `POST .../sufficiency/:id/decision` | ✅ | Nuevo. Suficiencia autoriza o rechaza (primera revisión) |
+| `POST .../sufficiency/:id/final-decision` | ✅ | Nuevo. Suficiencia aprueba o rechaza los montos finales (segunda revisión) |
 | `productItems` en todas las respuestas | ✅ | Ahora salen **en el orden en que se capturaron** |
 | Campo `history` en todas las respuestas | ✅ | Quién aprobó o rechazó, cuándo y por qué |
 | Catálogo de estados | ✅ | Se quitó `RECHAZA_RECURSOS` y hay 7 estados nuevos |
@@ -584,3 +585,52 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
 - Agregar la bandeja `"Anexo técnico"` consumiendo `GET /api/v1/technical-annexes`.
 - Construir la captura/edición/vista previa `.xlsx` (15 columnas usando `previewRows`, sin totales ni firmas) consumiendo `GET /:id`, `POST`, `PUT /:id` y `DELETE /:id`; precargar `educationalProgram` con `request.requester.department.name` y cada `technicalSpecifications` con `productItems[].description`.
 - En el modal/botón de enviar a 2ª revisión de Suficiencia: para `COMPRA_INVITACION` y `COMPRA_LICITACION`, validar `request.technicalAnnex !== null`; si `request.comparativeChart === null`, solicitar `awardedProviderId`, `finalSubtotal` (`> 0`) y `finalIva` (`>= 0`, mostrando el cálculo `finalSubtotal + finalIva`).
+
+---
+
+## ✅ Fase 8: Segunda validación de Suficiencia Presupuestal (montos finales)
+
+### Nuevo endpoint exclusivo de `suficiencia_presupuestal`
+
+- **`POST /api/v1/purchase-requests/sufficiency/:id/final-decision`** (`200 OK`, regresa el `PurchaseRequestView` actualizado).
+- Solo accesible para usuarios activos con el rol `suficiencia_presupuestal` en la base de datos (`403 Forbidden` para cualquier otro rol).
+- Aplica únicamente cuando la solicitud está en `PENDIENTE_APROBACION_SUFICIENCIA` y de forma independiente para folios originales y subfolios derivados (`segmentNumber > 0`), en cualquiera de las 4 modalidades (`COMPRA_MOSTRADOR`, `COMPRA_ADJ_DIRECTA`, `COMPRA_INVITACION`, `COMPRA_LICITACION`).
+
+**Body**
+
+```json
+{
+  "decision": "APRUEBA",
+  "justification": "Opcional al aprobar; obligatoria al rechazar (máx. 2000 caracteres)"
+}
+```
+
+- `decision`: `"APRUEBA"` (pasa a `APRUEBA_SUFICIENCIA`) o `"RECHAZA"` (pasa a `RECHAZA_SUFICIENCIA_FINAL`, estado terminal).
+- `justification`: opcional al aprobar (se guarda en el historial si se envía); **obligatoria** y no vacía al rechazar (`SF-09`).
+
+**Reglas clave para el front**
+
+- **Sin bloqueo ni regreso a líderes por excedente (`SF-10`):** si `totalAmountFinal > totalAmountEstimated`, el backend permite tanto aprobar como rechazar. El front debe mostrar claramente la diferencia y una alerta visual si excede el estimado, dejando la decisión a criterio de Suficiencia.
+- **Sin generación de archivos al aprobar (`SF-07`):** aprobar solo transiciona a `APRUEBA_SUFICIENCIA` y registra en historial; no genera documentos oficiales ni Orden de compra.
+- **Exclusividad de documentos del estudio (`SF-18`):** Cuadro Comparativo (`CC-03`) y Anexo Técnico (`AT-02`) siguen restringidos a `recursos_materiales` (`403` para Suficiencia).
+
+**Errores posibles**
+
+- `400 Bad Request` (`ValidationPipe`): `decision` inválido o `justification` excede 2000 caracteres.
+- `400 RejectionJustificationRequiredError`: se intentó rechazar sin justificación o solo con espacios.
+- `403 Forbidden`: usuario inactivo o sin rol `suficiencia_presupuestal`.
+- `404 PurchaseRequestNotFoundError`: la solicitud no existe o aún no es visible para Suficiencia.
+- `409 InvalidStatusTransitionError`: la solicitud ya no está en `PENDIENTE_APROBACION_SUFICIENCIA`.
+- `409 FinalSufficiencyDataIncompleteError`: la solicitud carece de proveedor adjudicado (`awardedProvider === null`) o tiene `totalAmountFinal <= 0`.
+
+### Cambio en etapas (`statusGroup` y `/summary`)
+
+- En las bandejas **`sufficiency`** y **`resources`** (incluyendo `/comparative-charts` y `/technical-annexes`):
+  - `aprobadas` ahora incluye `APRUEBA_SUFICIENCIA`, `APRUEBA_REVISION`, `AUTORIZA_DIRECCION` y `APRUEBA_FISCAL` (`SF-13`).
+  - `en_proceso` queda con `AUTORIZA_SUFICIENCIA` y `EN_REVISION_RECURSOS` en `sufficiency`, y con `PENDIENTE_APROBACION_SUFICIENCIA` en `resources`.
+- En **`mine`** (Solicitante) y **`leader`** (Líder de actividad) no hay cambios: `APRUEBA_SUFICIENCIA`, `APRUEBA_REVISION` y `AUTORIZA_DIRECCION` siguen en `en_proceso` hasta `APRUEBA_FISCAL` (`SF-14`).
+- En todas las bandejas, cualquier `RECHAZA_*` (incluido un rechazo posterior tras `APRUEBA_SUFICIENCIA`) pasa a `rechazadas` (`SF-15`, `SF-16`).
+
+**Qué hacer en el front (`sigmas`):**
+- Agregar `decideFinalAsSufficiency(id, payload)` en `purchaseRequestsService.js` apuntando a `POST /api/v1/purchase-requests/sufficiency/:id/final-decision`.
+- Mostrar la tarjeta de segunda validación en `PurchaseRequestDetail` para la bandeja `sufficiency` cuando el estado sea `PENDIENTE_APROBACION_SUFICIENCIA`, `APRUEBA_SUFICIENCIA` o `RECHAZA_SUFICIENCIA_FINAL` (`SF-17`), incluyendo solicitante, área, modalidad, proveedor adjudicado, estimado vs final, diferencia con alerta visual si `totalAmountFinal > totalAmountEstimated`, desglose fiscal (subtotal, IVA y retenciones si existen) y comparativo estimado vs final por actividad.

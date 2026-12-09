@@ -20,6 +20,13 @@ export const REVIEW_PENDING_STATUSES: readonly RequestStatus[] = [
 ];
 const APPROVED: readonly RequestStatus[] = ['APRUEBA_FISCAL'];
 
+const APPROVED_AFTER_SUFFICIENCY: readonly RequestStatus[] = [
+  'APRUEBA_SUFICIENCIA',
+  'APRUEBA_REVISION',
+  'AUTORIZA_DIRECCION',
+  'APRUEBA_FISCAL',
+];
+
 const REJECTED: readonly RequestStatus[] = [
   'RECHAZA_LIDER',
   'RECHAZA_SUFICIENCIA',
@@ -70,27 +77,18 @@ export const INBOX_STAGES: Record<
       statuses: SUFFICIENCY_PENDING_STATUSES,
     },
     en_proceso: {
-      statuses: [
-        'AUTORIZA_SUFICIENCIA',
-        'EN_REVISION_RECURSOS',
-        'APRUEBA_SUFICIENCIA',
-        'APRUEBA_REVISION',
-        'AUTORIZA_DIRECCION',
-      ],
+      statuses: ['AUTORIZA_SUFICIENCIA', 'EN_REVISION_RECURSOS'],
     },
-    ...terminal,
+    aprobadas: { statuses: APPROVED_AFTER_SUFFICIENCY },
+    rechazadas: { statuses: REJECTED },
   },
   // Recursos materiales: por decidir = le llegó o está haciendo el estudio de mercado.
   resources: {
     por_validar: { statuses: ['AUTORIZA_SUFICIENCIA', 'EN_REVISION_RECURSOS'] },
     en_proceso: {
-      statuses: [
-        'PENDIENTE_APROBACION_SUFICIENCIA',
-        'APRUEBA_SUFICIENCIA',
-        'APRUEBA_REVISION',
-        'AUTORIZA_DIRECCION',
-      ],
+      statuses: ['PENDIENTE_APROBACION_SUFICIENCIA'],
     },
-    ...terminal,
+    aprobadas: { statuses: APPROVED_AFTER_SUFFICIENCY },
+    rechazadas: { statuses: REJECTED },
   },
 };
