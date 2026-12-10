@@ -150,7 +150,6 @@ PORT=3000
 ORIGINS=http://localhost:5173
 CLERK_SECRET_KEY=sk_test_reemplaza_con_tu_clave
 CLERK_WEBHOOK_SIGNING_SECRET=whsec_reemplaza_con_tu_secreto
-ADMIN_CLERK_METADATA_FALLBACK=false
 ```
 
 Estos valores de base de datos coinciden con los de `compose.yaml` (puerto local `3308` mapeado al `3306` del contenedor). Si cambias el usuario, la contraseña, el puerto o la base de datos allí, cámbialos también aquí.
