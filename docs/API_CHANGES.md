@@ -567,14 +567,14 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
     "items": [
       {
         "productItemId": "uuid",
-        "technicalSpecifications": "Descripción técnica (1 a 500 caracteres)",
+        "technicalSpecifications": "Descripción técnica (1 a 5000 caracteres)",
         "unitPrice": 80.78
       }
     ]
   }
   ```
 - **Errores de `/api/v1/technical-annexes`:**
-  - `400 TechnicalAnnexValidationError` (o `Bad Request` de DTO): especificaciones vacías o `> 500` caracteres, `unitPrice < 0` o más de 2 decimales, `resourceScheduleMonth` distinto a `YYYY-MM`, artículos faltantes/repetidos/ajenos.
+  - `400 TechnicalAnnexValidationError` (o `Bad Request` de DTO): especificaciones vacías o `> 5000` caracteres, `unitPrice < 0` o más de 2 decimales, `resourceScheduleMonth` distinto a `YYYY-MM`, artículos faltantes/repetidos/ajenos.
   - `404 TechnicalAnnexNotFoundError`: no existe el `id` solicitado.
   - `409 TechnicalAnnexAlreadyExistsError`: la solicitud ya tiene un anexo técnico guardado.
   - `409 TechnicalAnnexReadOnlyError`: la solicitud ya avanzó más allá de `EN_REVISION_RECURSOS`.
@@ -684,3 +684,17 @@ La respuesta tiene la forma de siempre: `{ "statusCode", "error", "message" }`.
 **Por qué:** se lanzaban, pero el filtro no los atrapaba, así que Nest respondía `500` genérico. En el webhook, Clerk reintentaba el evento sin que el problema se pudiera resolver.
 
 **Qué hacer en el front:** nada obligatorio. Si al iniciar sesión `users/me/sync` responde `409` o `422`, se puede mostrar el `message` en lugar de un error genérico.
+
+---
+
+## ✅ Productos: la descripción y las especificaciones admiten hasta 5000 caracteres
+
+`POST /api/v1/purchase-requests` (`productItems[].description`) y `POST`/`PUT /api/v1/technical-annexes` (`items[].technicalSpecifications`).
+
+**Qué cambió:** el límite pasó de `500` a `5000` caracteres en los dos campos. Las columnas `product_items.description` y `technical_annex_items.technical_specifications` ahora son `VARCHAR(5000)`. Los errores son los mismos: `400` si el texto está vacío o pasa el límite.
+
+**Por qué:** las especificaciones de algunos productos no cabían en 500 caracteres. Las del Anexo Técnico se precargan con la descripción, así que comparten el mismo límite.
+
+**Qué hacer en el front:** usar `5000` como límite de la descripción en Nueva solicitud y de las especificaciones en el Anexo Técnico.
+
+**Base de datos:** se editó la migración `20261027165413_schemas.sql`. Hay que recrear la base local.

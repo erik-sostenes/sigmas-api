@@ -1,3 +1,4 @@
+import { PRODUCT_DESCRIPTION_MAX_LENGTH } from './product-item.model';
 import type { PurchaseType } from './purchase-request.model';
 import { TechnicalAnnexValidationError } from './technical-annex.errors';
 
@@ -7,7 +8,9 @@ export const TECHNICAL_ANNEX_PURCHASE_TYPES: readonly PurchaseType[] = [
   'COMPRA_LICITACION',
 ];
 
-export const TECHNICAL_SPECIFICATIONS_MAX_LENGTH = 500;
+// Las especificaciones se precargan desde la descripción del producto.
+export const TECHNICAL_SPECIFICATIONS_MAX_LENGTH =
+  PRODUCT_DESCRIPTION_MAX_LENGTH;
 export const EDUCATIONAL_PROGRAM_MAX_LENGTH = 150;
 export const PROJECT_CODE_MAX_LENGTH = 100;
 export const PROJECT_NAME_MAX_LENGTH = 255;

@@ -17,6 +17,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
+import { PRODUCT_DESCRIPTION_MAX_LENGTH } from '../../business/product-item.model';
 import {
   PURCHASE_TYPES,
   REQUEST_STATUSES,
@@ -87,8 +88,8 @@ export class CreateProductItemDto {
 
   @IsString({ message: 'productItems.description debe ser texto.' })
   @IsNotEmpty({ message: 'productItems.description es obligatorio.' })
-  @MaxLength(500, {
-    message: 'productItems.description no puede exceder 500 caracteres.',
+  @MaxLength(PRODUCT_DESCRIPTION_MAX_LENGTH, {
+    message: `productItems.description no puede exceder ${PRODUCT_DESCRIPTION_MAX_LENGTH} caracteres.`,
   })
   description: string;
 
