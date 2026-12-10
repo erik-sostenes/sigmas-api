@@ -26,6 +26,9 @@ import {
   UserActivityLeadershipBlockedError,
   UserComponentLeadershipBlockedError,
   UserComponentNotFoundError,
+  ComponentAlreadyHasLeaderError,
+  InvalidUserComponentRoleError,
+  InvalidUserFieldError,
 } from '../../business/user.errors';
 
 @Catch(
@@ -48,6 +51,9 @@ import {
   UserActivityLeadershipBlockedError,
   UserComponentLeadershipBlockedError,
   UserComponentNotFoundError,
+  ComponentAlreadyHasLeaderError,
+  InvalidUserComponentRoleError,
+  InvalidUserFieldError,
 )
 export class UserExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(UserExceptionFilter.name);
@@ -73,7 +79,8 @@ export class UserExceptionFilter implements ExceptionFilter {
       error instanceof UserRoleTransferBlockedError ||
       error instanceof UserActivityLeadershipBlockedError ||
       error instanceof UserComponentLeadershipBlockedError ||
-      error instanceof UserRoleUpdateBlockedError
+      error instanceof UserRoleUpdateBlockedError ||
+      error instanceof ComponentAlreadyHasLeaderError
     ) {
       status = HttpStatus.CONFLICT;
     } else if (
@@ -81,9 +88,12 @@ export class UserExceptionFilter implements ExceptionFilter {
       error instanceof UserRolesNotFoundError ||
       error instanceof UserActivitiesNotFoundError ||
       error instanceof InvalidUserActivitiesRoleError ||
-      error instanceof LeaderUserRequiresActivitiesError
+      error instanceof LeaderUserRequiresActivitiesError ||
+      error instanceof InvalidUserComponentRoleError
     ) {
       status = HttpStatus.UNPROCESSABLE_ENTITY;
+    } else if (error instanceof InvalidUserFieldError) {
+      status = HttpStatus.BAD_REQUEST;
     } else if (
       error instanceof UserNotFoundError ||
       error instanceof UserComponentNotFoundError
