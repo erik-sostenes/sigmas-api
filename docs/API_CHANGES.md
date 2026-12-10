@@ -2,9 +2,9 @@
 
 Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada entrada explica **qué cambió**, **por qué** y **qué tiene que hacer el front**.
 
-- **Rama:** `feat/purchase-requests-flujo-lideres` en `sigmas-api`.
+- **Rama:** todo lo de este documento ya está en `dev` de `sigmas-api`.
 - **Reglas de negocio** (roles, flujo, quién ve qué): [`BUSINESS_RULES.md`](BUSINESS_RULES.md). Léelo primero: todos los cambios de aquí salen de esas reglas.
-- **Leyenda:** ✅ ya está en la rama · 🔜 planeado, el contrato puede cambiar
+- **Leyenda:** ✅ ya está en `dev` · 🔜 planeado, el contrato puede cambiar
 
 ---
 
