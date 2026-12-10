@@ -10,17 +10,21 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 
 ## Resumen para el front
 
-| Endpoint | Estado | Cambio |
-|---|---|---|
-| `POST /api/v1/purchase-requests` | ✅ | El body ya **no lleva `requestedBy`**. Solo puede crear quien tiene el rol `solicitante`. Errores nuevos |
-| `GET /api/v1/purchase-requests` y `/:id` | ✅ | **Eliminados.** También se fueron `scope` e `isRequester` |
-| `GET /api/v1/purchase-requests/{mine,leader,sufficiency,resources}` y `/:id` | ✅ | Rutas nuevas, una por sección. La respuesta trae nombres y claves |
-| `POST .../leader/:id/rows/:rowId/decision` | ✅ | Nuevo. El líder aprueba o rechaza una fila |
-| `POST .../sufficiency/:id/decision` | ✅ | Nuevo. Suficiencia autoriza o rechaza (primera revisión) |
-| `POST .../sufficiency/:id/final-decision` | ✅ | Nuevo. Suficiencia aprueba o rechaza los montos finales (segunda revisión) |
-| `productItems` en todas las respuestas | ✅ | Ahora salen **en el orden en que se capturaron** |
-| Campo `history` en todas las respuestas | ✅ | Quién aprobó o rechazó, cuándo y por qué |
-| Catálogo de estados | ✅ | Se quitó `RECHAZA_RECURSOS` y hay 7 estados nuevos |
+| Endpoint                                                                     | Estado  | Cambio                                                                                                         |
+| ---------------------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------- |
+| `POST /api/v1/purchase-requests`                                             | ✅      | El body ya **no lleva `requestedBy`**. Solo puede crear quien tiene el rol `solicitante`. Errores nuevos       |
+| `GET /api/v1/purchase-requests` y `/:id`                                     | ✅      | **Eliminados.** También se fueron `scope` e `isRequester`                                                      |
+| `GET /api/v1/purchase-requests/{mine,leader,sufficiency,resources}` y `/:id` | ✅      | Rutas nuevas, una por sección. La respuesta trae nombres y claves                                              |
+| `POST .../leader/:id/rows/:rowId/decision`                                   | ✅      | Nuevo. El líder aprueba o rechaza una fila                                                                     |
+| `POST .../sufficiency/:id/decision`                                          | ✅      | Nuevo. Suficiencia autoriza o rechaza (primera revisión)                                                       |
+| `POST .../sufficiency/:id/final-decision`                                    | ✅      | Nuevo. Suficiencia aprueba o rechaza los montos finales (segunda revisión)                                     |
+| `PUT /api/v1/purchase-requests/mine/:id`                                     | 🔜      | Nuevo. El solicitante edita y reenvía una solicitud rechazada antes de `APRUEBA_SUFICIENCIA`                   |
+| `POST /api/v1/purchase-requests/resources/:id/reject`                        | 🔜      | Nuevo. Recursos Materiales rechaza antes de enviar a 2ª validación (elimina Cuadro/Anexo si existen)           |
+| `POST .../sufficiency/:id/final-decision`                                    | 🔜      | Actualización. `RECHAZA_SUFICIENCIA_FINAL` deja de ser terminal, elimina Cuadro/Anexo y regresa al solicitante |
+| `GET /providers/:id`, `POST /providers`, `PATCH /providers/:id`              | 🔜      | Nuevo. Alta rápida (`rfc` + `name`), edición completa y desactivación de proveedores (`recursos_materiales`)   |
+| `productItems` en todas las respuestas                                       | ✅      | Ahora salen **en el orden en que se capturaron**                                                               |
+| Campo `history` en todas las respuestas                                      | ✅ / 🔜 | Quién aprobó, rechazó o reenvió (`REENVIADO`), cuándo y por qué                                                |
+| Catálogo de estados                                                          | ✅ / 🔜 | Hay 7 estados nuevos y se reincorpora `RECHAZA_RECURSOS`                                                       |
 
 ---
 
@@ -40,7 +44,11 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 Los errores de negocio tienen este formato:
 
 ```json
-{ "statusCode": 422, "error": "ActivityWithoutLeaderError", "message": "La actividad 2 no tiene un líder activo asignado; no se puede incluir en la solicitud." }
+{
+  "statusCode": 422,
+  "error": "ActivityWithoutLeaderError",
+  "message": "La actividad 2 no tiene un líder activo asignado; no se puede incluir en la solicitud."
+}
 ```
 
 - Usa **`error`** para decidir qué hacer en el front: es el nombre del error, y es estable.
@@ -48,10 +56,10 @@ Los errores de negocio tienen este formato:
 
 Hay otros dos formatos que no vienen de los errores de negocio:
 
-| Origen | Formato | Ejemplo |
-|---|---|---|
+| Origen                                             | Formato                               | Ejemplo                                                             |
+| -------------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------- |
 | Validación del body o del query (`ValidationPipe`) | `message` es un **arreglo** de textos | `{ "statusCode": 400, "message": ["..."], "error": "Bad Request" }` |
-| Guards (sin rol, usuario no registrado) | `error` es `"Forbidden"` | `{ "statusCode": 403, "message": "...", "error": "Forbidden" }` |
+| Guards (sin rol, usuario no registrado)            | `error` es `"Forbidden"`              | `{ "statusCode": 403, "message": "...", "error": "Forbidden" }`     |
 
 ---
 
@@ -82,8 +90,15 @@ Hay otros dos formatos que no vienen de los errores de negocio:
 - En las respuestas de `GET /api/v1/purchase-requests` y `/:id`, cada elemento de `components` trae un campo nuevo:
 
   ```json
-  { "id": "…", "componentId": 1, "activityId": 1, "fundingSourceId": 1,
-    "estimatedAmount": 500, "finalAmount": 0, "leaderStatus": "PENDIENTE" }
+  {
+    "id": "…",
+    "componentId": 1,
+    "activityId": 1,
+    "fundingSourceId": 1,
+    "estimatedAmount": 500,
+    "finalAmount": 0,
+    "leaderStatus": "PENDIENTE"
+  }
   ```
 
   `leaderStatus` puede valer `PENDIENTE`, `APROBADO` o `RECHAZADO`: es la decisión del líder **sobre esa fila**.
@@ -115,11 +130,27 @@ Hay otros dos formatos que no vienen de los errores de negocio:
   "justification": "…",
   "isoIds": [1, 2],
   "requestComponents": [
-    { "componentId": 5, "activityId": 12, "fundingSourceId": 1, "estimatedAmount": 500 },
-    { "componentId": 4, "activityId": 3,  "fundingSourceId": 1, "estimatedAmount": 200 }
+    {
+      "componentId": 5,
+      "activityId": 12,
+      "fundingSourceId": 1,
+      "estimatedAmount": 500
+    },
+    {
+      "componentId": 4,
+      "activityId": 3,
+      "fundingSourceId": 1,
+      "estimatedAmount": 200
+    }
   ],
   "productItems": [
-    { "budgetItemId": 7, "measurementUnitId": 1, "quantity": 5, "description": "…", "estimatedAmount": 700 }
+    {
+      "budgetItemId": 7,
+      "measurementUnitId": 1,
+      "quantity": 5,
+      "description": "…",
+      "estimatedAmount": 700
+    }
   ]
 }
 ```
@@ -131,18 +162,18 @@ Hay otros dos formatos que no vienen de los errores de negocio:
 
 **Errores**
 
-| HTTP | `error` | Cuándo | Qué mostrar o hacer |
-|---|---|---|---|
-| 400 | `Bad Request` (arreglo en `message`) | Body inválido, o trae `requestedBy` | Errores de cada campo |
-| 400 | `ComponentsAmountMismatchError` | La suma de las filas no coincide con la de los productos | Pedir que se ajuste el reparto |
-| 400 | `DuplicatedRequestComponentError` | Se repite componente + actividad + fuente | Avisar que esa combinación ya está |
-| 400 | `MissingRequestComponentsError` / `MissingProductItemsError` | Falta al menos una fila o un producto | — |
-| 403 | `Forbidden` | El usuario no tiene el rol `solicitante`, o no está registrado o está inactivo | — |
-| 422 | `ActivityWithoutLeaderError` | La actividad **no tiene un líder activo** | La solicitud no se puede crear con esa actividad |
-| 422 | `ActivityNotInComponentError` | La actividad no pertenece al componente elegido, o no existe | Revisar los selects de componente y actividad |
-| 422 | `ComponentReferenceNotFoundError` | El componente o la fuente de financiamiento no existe | — |
-| 422 | `ProductReferenceNotFoundError` | La partida o la unidad de medida no existe | — |
-| 422 | `PurchaseRequestIsosNotFoundError` | Alguna norma ISO no existe | — |
+| HTTP | `error`                                                      | Cuándo                                                                         | Qué mostrar o hacer                              |
+| ---- | ------------------------------------------------------------ | ------------------------------------------------------------------------------ | ------------------------------------------------ |
+| 400  | `Bad Request` (arreglo en `message`)                         | Body inválido, o trae `requestedBy`                                            | Errores de cada campo                            |
+| 400  | `ComponentsAmountMismatchError`                              | La suma de las filas no coincide con la de los productos                       | Pedir que se ajuste el reparto                   |
+| 400  | `DuplicatedRequestComponentError`                            | Se repite componente + actividad + fuente                                      | Avisar que esa combinación ya está               |
+| 400  | `MissingRequestComponentsError` / `MissingProductItemsError` | Falta al menos una fila o un producto                                          | —                                                |
+| 403  | `Forbidden`                                                  | El usuario no tiene el rol `solicitante`, o no está registrado o está inactivo | —                                                |
+| 422  | `ActivityWithoutLeaderError`                                 | La actividad **no tiene un líder activo**                                      | La solicitud no se puede crear con esa actividad |
+| 422  | `ActivityNotInComponentError`                                | La actividad no pertenece al componente elegido, o no existe                   | Revisar los selects de componente y actividad    |
+| 422  | `ComponentReferenceNotFoundError`                            | El componente o la fuente de financiamiento no existe                          | —                                                |
+| 422  | `ProductReferenceNotFoundError`                              | La partida o la unidad de medida no existe                                     | —                                                |
+| 422  | `PurchaseRequestIsosNotFoundError`                           | Alguna norma ISO no existe                                                     | —                                                |
 
 **Qué hacer en el front**
 
@@ -158,12 +189,12 @@ Hay otros dos formatos que no vienen de los errores de negocio:
 
 Se eliminaron `GET /api/v1/purchase-requests` y `GET /api/v1/purchase-requests/:id`, el query param `scope` y el campo `isRequester`. En su lugar hay una ruta por sección:
 
-| Ruta | Rol requerido | Qué solicitudes trae | Qué filas de distribución trae |
-|---|---|---|---|
-| `GET /api/v1/purchase-requests/mine` | `solicitante` | Las que creó el usuario, en cualquier estado | Todas |
-| `GET /api/v1/purchase-requests/leader` | `lider_actividad` | Las que tienen al menos una fila de la que él es líder, en cualquier estado | **Solo las suyas** |
-| `GET /api/v1/purchase-requests/sufficiency` | `suficiencia_presupuestal` | Desde `APRUEBA_LIDER` en adelante (no ve `SOLICITADO` ni `RECHAZA_LIDER`) | Todas |
-| `GET /api/v1/purchase-requests/resources` | `recursos_materiales` | Desde `AUTORIZA_SUFICIENCIA` en adelante (no ve `RECHAZA_SUFICIENCIA`, pero sí `RECHAZA_SUFICIENCIA_FINAL`) | Todas |
+| Ruta                                        | Rol requerido              | Qué solicitudes trae                                                                                        | Qué filas de distribución trae |
+| ------------------------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| `GET /api/v1/purchase-requests/mine`        | `solicitante`              | Las que creó el usuario, en cualquier estado                                                                | Todas                          |
+| `GET /api/v1/purchase-requests/leader`      | `lider_actividad`          | Las que tienen al menos una fila de la que él es líder, en cualquier estado                                 | **Solo las suyas**             |
+| `GET /api/v1/purchase-requests/sufficiency` | `suficiencia_presupuestal` | Desde `APRUEBA_LIDER` en adelante (no ve `SOLICITADO` ni `RECHAZA_LIDER`)                                   | Todas                          |
+| `GET /api/v1/purchase-requests/resources`   | `recursos_materiales`      | Desde `AUTORIZA_SUFICIENCIA` en adelante (no ve `RECHAZA_SUFICIENCIA`, pero sí `RECHAZA_SUFICIENCIA_FINAL`) | Todas                          |
 
 - Cada ruta tiene su detalle: `/mine/:id`, `/leader/:id`, `/sufficiency/:id` y `/resources/:id`.
 - **Los productos siempre vienen completos**, también para el líder.
@@ -176,12 +207,12 @@ Se eliminaron `GET /api/v1/purchase-requests` y `GET /api/v1/purchase-requests/:
 
 **Query params** (todos opcionales; solo reducen lo que la sección ya permite ver)
 
-| Param | Rutas | Descripción |
-|---|---|---|
-| `page` | todas | Por defecto 1 |
-| `limit` | todas | Por defecto 10, máximo 100 |
-| `status` | todas | Estado de la solicitud |
-| `search` | todas | Busca por folio (`requestNumber`). Máximo 20 caracteres |
+| Param          | Rutas          | Descripción                                                              |
+| -------------- | -------------- | ------------------------------------------------------------------------ |
+| `page`         | todas          | Por defecto 1                                                            |
+| `limit`        | todas          | Por defecto 10, máximo 100                                               |
+| `status`       | todas          | Estado de la solicitud                                                   |
+| `search`       | todas          | Busca por folio (`requestNumber`). Máximo 20 caracteres                  |
 | `leaderStatus` | solo `/leader` | `PENDIENTE`, `APROBADO` o `RECHAZADO`: estado **de las filas del líder** |
 
 Para la bandeja de **"pendientes por decidir"** del líder, usa `GET /leader?status=SOLICITADO&leaderStatus=PENDIENTE`. Hay que mandar los dos filtros: con `leaderStatus=PENDIENTE` solo, también salen solicitudes que otro líder ya rechazó, porque ahí su fila se queda en `PENDIENTE`.
@@ -190,7 +221,7 @@ Para la bandeja de **"pendientes por decidir"** del líder, usa `GET /leader?sta
 
 ```json
 {
-  "data": [ /* PurchaseRequestView[] */ ],
+  "data": [/* PurchaseRequestView[] */],
   "meta": { "page": 1, "limit": 10, "total": 6, "totalPages": 1 }
 }
 ```
@@ -207,20 +238,33 @@ Para la bandeja de **"pendientes por decidir"** del líder, usa `GET /leader?sta
   "totalAmountEstimated": 100,
   "totalAmountFinal": 0,
   "requester": {
-    "id": "uuid", "title": "Ing.", "firstName": "…", "lastName": "…", "email": "…",
+    "id": "uuid",
+    "title": "Ing.",
+    "firstName": "…",
+    "lastName": "…",
+    "email": "…",
     "department": { "id": 21, "name": "ARQUITECTURA" }
   },
-  "isos": [ { "id": 1, "name": "ISO 9001:2015 Gestión de la Calidad" } ],
+  "isos": [{ "id": 1, "name": "ISO 9001:2015 Gestión de la Calidad" }],
   "components": [
     {
       "id": "uuid de la fila",
-      "component":          { "id": 1, "code": "01",   "name": "…" },
-      "activity":           { "id": 1, "code": "01",   "name": "…" },
-      "administrativeUnit": { "id": 1, "code": "1000", "name": "Dirección Académica" },
-      "fundingSource":      { "id": 1, "code": "11",   "name": "Recurso Fiscal" },
+      "component": { "id": 1, "code": "01", "name": "…" },
+      "activity": { "id": 1, "code": "01", "name": "…" },
+      "administrativeUnit": {
+        "id": 1,
+        "code": "1000",
+        "name": "Dirección Académica"
+      },
+      "fundingSource": { "id": 1, "code": "11", "name": "Recurso Fiscal" },
       "estimatedAmount": 100,
       "finalAmount": 0,
-      "leader": { "id": "uuid", "title": "L.C.", "firstName": "…", "lastName": "…" },
+      "leader": {
+        "id": "uuid",
+        "title": "L.C.",
+        "firstName": "…",
+        "lastName": "…"
+      },
       "leaderStatus": "APROBADO",
       "leaderDecidedAt": "2026-11-23T08:01:06.000Z"
     }
@@ -228,7 +272,11 @@ Para la bandeja de **"pendientes por decidir"** del líder, usa `GET /leader?sta
   "productItems": [
     {
       "id": "uuid",
-      "budgetItem": { "id": 1, "code": "200000", "name": "MATERIALES Y SUMINISTROS" },
+      "budgetItem": {
+        "id": 1,
+        "code": "200000",
+        "name": "MATERIALES Y SUMINISTROS"
+      },
       "measurementUnit": { "id": 1, "name": "Bulto" },
       "quantity": 2,
       "description": "…",
@@ -251,11 +299,11 @@ Cambios respecto a la respuesta anterior:
 
 **Errores**
 
-| HTTP | `error` | Cuándo |
-|---|---|---|
-| 400 | `Bad Request` | Query param inválido, o un `:id` que no es un UUID |
-| 403 | `Forbidden` | El usuario no tiene el rol de esa sección, o no está registrado o está inactivo |
-| 404 | `PurchaseRequestNotFoundError` | La solicitud no existe **o no entra en esa sección**. No se distinguen, para no revelar qué solicitudes existen |
+| HTTP | `error`                        | Cuándo                                                                                                          |
+| ---- | ------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| 400  | `Bad Request`                  | Query param inválido, o un `:id` que no es un UUID                                                              |
+| 403  | `Forbidden`                    | El usuario no tiene el rol de esa sección, o no está registrado o está inactivo                                 |
+| 404  | `PurchaseRequestNotFoundError` | La solicitud no existe **o no entra en esa sección**. No se distinguen, para no revelar qué solicitudes existen |
 
 **Qué hacer en el front**
 
@@ -311,16 +359,16 @@ Cambios respecto a la respuesta anterior:
 
 ### Errores
 
-| HTTP | `error` | Cuándo | Qué hacer en el front |
-|---|---|---|---|
-| 400 | `Bad Request` | `decision` inválida, `justification` muy larga, o un id que no es UUID | — |
-| 400 | `RejectionJustificationRequiredError` | Rechazo sin justificación | Pedir la justificación |
-| 403 | `Forbidden` | El usuario no tiene el rol | — |
-| 404 | `PurchaseRequestNotFoundError` | La solicitud no existe, o suficiencia todavía no la ve | Regresar a la bandeja |
-| 404 | `RequestComponentNotFoundError` | La fila no existe o no es del líder | Regresar a la bandeja |
-| 409 | `LeaderRowAlreadyDecidedError` | Esa fila ya se había decidido | Refrescar el detalle |
-| 409 | `RequestNotAwaitingLeadersError` | Otro líder ya rechazó, o la solicitud ya pasó de etapa | Refrescar y mostrar el estado actual |
-| 409 | `InvalidStatusTransitionError` | Suficiencia ya decidió, o la solicitud no está en `APRUEBA_LIDER` | Refrescar y mostrar el estado actual |
+| HTTP | `error`                               | Cuándo                                                                 | Qué hacer en el front                |
+| ---- | ------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------ |
+| 400  | `Bad Request`                         | `decision` inválida, `justification` muy larga, o un id que no es UUID | —                                    |
+| 400  | `RejectionJustificationRequiredError` | Rechazo sin justificación                                              | Pedir la justificación               |
+| 403  | `Forbidden`                           | El usuario no tiene el rol                                             | —                                    |
+| 404  | `PurchaseRequestNotFoundError`        | La solicitud no existe, o suficiencia todavía no la ve                 | Regresar a la bandeja                |
+| 404  | `RequestComponentNotFoundError`       | La fila no existe o no es del líder                                    | Regresar a la bandeja                |
+| 409  | `LeaderRowAlreadyDecidedError`        | Esa fila ya se había decidido                                          | Refrescar el detalle                 |
+| 409  | `RequestNotAwaitingLeadersError`      | Otro líder ya rechazó, o la solicitud ya pasó de etapa                 | Refrescar y mostrar el estado actual |
+| 409  | `InvalidStatusTransitionError`        | Suficiencia ya decidió, o la solicitud no está en `APRUEBA_LIDER`      | Refrescar y mostrar el estado actual |
 
 Los **409** significan "esto ya cambió mientras lo veías". Lo correcto es refrescar el detalle y mostrar el estado nuevo, no mostrar un error genérico.
 
@@ -369,14 +417,14 @@ Los **409** significan "esto ya cambió mientras lo veías". Lo correcto es refr
 ]
 ```
 
-| Campo | Significado |
-|---|---|
-| `decision` | `APROBADO` o `RECHAZADO`. Para suficiencia, `AUTORIZA` se guarda como `APROBADO` y `RECHAZA` como `RECHAZADO` |
-| `statusBefore` / `statusAfter` | Estado de la solicitud antes y después. `statusAfter: null` significa que la decisión **no cambió el estado**: por ejemplo, un líder aprobó pero faltan otros |
-| `justification` | Obligatoria en los rechazos y opcional en las aprobaciones |
-| `user` | Quién registró la decisión en el sistema |
-| `requestComponentId` / `activity` | Solo en decisiones de líder: qué fila y qué actividad. En las demás vienen en `null` |
-| `signerName` | 🔜 Para las firmas físicas (Director General, Recursos Financieros). Por ahora siempre `null` |
+| Campo                             | Significado                                                                                                                                                   |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `decision`                        | `APROBADO` o `RECHAZADO`. Para suficiencia, `AUTORIZA` se guarda como `APROBADO` y `RECHAZA` como `RECHAZADO`                                                 |
+| `statusBefore` / `statusAfter`    | Estado de la solicitud antes y después. `statusAfter: null` significa que la decisión **no cambió el estado**: por ejemplo, un líder aprobó pero faltan otros |
+| `justification`                   | Obligatoria en los rechazos y opcional en las aprobaciones                                                                                                    |
+| `user`                            | Quién registró la decisión en el sistema                                                                                                                      |
+| `requestComponentId` / `activity` | Solo en decisiones de líder: qué fila y qué actividad. En las demás vienen en `null`                                                                          |
+| `signerName`                      | 🔜 Para las firmas físicas (Director General, Recursos Financieros). Por ahora siempre `null`                                                                 |
 
 **Por qué**
 
@@ -425,17 +473,25 @@ Son dos bugs de `user.mariadb.repository.ts`. Ninguno cambia contratos, pero con
 2. Ruta nueva por bandeja: **`GET /api/v1/purchase-requests/{inbox}/summary`**. Pide el mismo rol que su bandeja y regresa el total y cuántas hay en cada etapa:
 
 ```json
-{ "total": 6, "byGroup": { "por_validar": 1, "en_proceso": 2, "aprobadas": 1, "rechazadas": 2 } }
+{
+  "total": 6,
+  "byGroup": {
+    "por_validar": 1,
+    "en_proceso": 2,
+    "aprobadas": 1,
+    "rechazadas": 2
+  }
+}
 ```
 
 **Qué incluye cada etapa:** depende de la bandeja. `por_validar` es **lo que le toca a quien consulta**. La tabla completa está en `BUSINESS_RULES.md`, sección 6. En resumen:
 
-| Bandeja | `por_validar` |
-|---|---|
-| `/mine` | Ningún líder ha decidido |
-| `/leader` | Le queda una fila suya pendiente |
+| Bandeja        | `por_validar`                                        |
+| -------------- | ---------------------------------------------------- |
+| `/mine`        | Ningún líder ha decidido                             |
+| `/leader`      | Le queda una fila suya pendiente                     |
 | `/sufficiency` | `APRUEBA_LIDER` o `PENDIENTE_APROBACION_SUFICIENCIA` |
-| `/resources` | `AUTORIZA_SUFICIENCIA` o `EN_REVISION_RECURSOS` |
+| `/resources`   | `AUTORIZA_SUFICIENCIA` o `EN_REVISION_RECURSOS`      |
 
 `aprobadas` (`APRUEBA_FISCAL`) y `rechazadas` (`RECHAZA_*`) son iguales en todas.
 
@@ -453,11 +509,11 @@ Son dos bugs de `user.mariadb.repository.ts`. Ninguno cambia contratos, pero con
 
 Query param opcional **`withLeader=true`**:
 
-| Ruta | Con `withLeader=true` |
-|---|---|
-| `GET /api/v1/components` | Solo componentes con al menos una actividad con **líder activo** |
-| `GET /api/v1/activities` | Solo actividades con líder activo |
-| `GET /api/v1/activities/component/:componentId` | Solo actividades de ese componente con líder activo |
+| Ruta                                            | Con `withLeader=true`                                            |
+| ----------------------------------------------- | ---------------------------------------------------------------- |
+| `GET /api/v1/components`                        | Solo componentes con al menos una actividad con **líder activo** |
+| `GET /api/v1/activities`                        | Solo actividades con líder activo                                |
+| `GET /api/v1/activities/component/:componentId` | Solo actividades de ese componente con líder activo              |
 
 - Sin el parámetro, o con `withLeader=false`, responden igual que antes. El admin las sigue usando así.
 - **No exponen quién es el líder.**
@@ -493,18 +549,18 @@ Cada solicitud ahora incluye:
 
 ### Nuevos endpoints exclusivos de `recursos_materiales`
 
-| Método y ruta | Propósito | Notas |
-|---|---|---|
-| `GET /api/v1/providers?active=true&search=...` | Catálogo de proveedores activos | Ordenados alfabéticamente por nombre; busca por nombre o RFC |
-| `PATCH /api/v1/purchase-requests/resources/:id/purchase-type` | Asignar o cambiar modalidad | Body `{ purchaseType }`. Pasa `AUTORIZA_SUFICIENCIA` → `EN_REVISION_RECURSOS`. Bloqueado (`409 ComparativeChartLocksRequestError`) si ya tiene cuadro comparativo |
-| `POST /api/v1/purchase-requests/resources/:id/segment` | Segmentar renglones en subfolio | Body `{ productItemIds }`. Crea subfolio en `AUTORIZA_SUFICIENCIA` con `purchase_type = NULL` y copia todas las actividades conservando su `estimatedAmount` original. Bloqueado si tiene cuadro comparativo (`409`) |
-| `PATCH /api/v1/purchase-requests/resources/:id/counter-purchase` | Capturar proveedor e importe en mostrador | Body `{ awardedProviderId, totalAmountFinal }`. Solo en `EN_REVISION_RECURSOS` con `COMPRA_MOSTRADOR` |
-| `POST /api/v1/purchase-requests/resources/:id/send-to-sufficiency` | Enviar a 2ª validación de Suficiencia | Body `{ componentFinalAmounts? }`. Pasa a `PENDIENTE_APROBACION_SUFICIENCIA`, fija `product_items.final_amount`, `awarded_provider_id`, desglose fiscal y `total_amount_final` |
-| `GET /api/v1/comparative-charts` | Bandeja de cuadros comparativos | Filtros `status`, `statusGroup`, `search`, `page`, `limit`. Regresa `data`, `meta` y `summary` |
-| `GET /api/v1/comparative-charts/:id` | Detalle completo de cuadro comparativo | Incluye `request` (`PurchaseRequestView`) y `columns` (3 proveedores con cotizaciones y evaluaciones) |
-| `POST /api/v1/comparative-charts` | Guardar cuadro comparativo completo | Sin borradores parciales (`CC-04`). Mantiene la solicitud en `EN_REVISION_RECURSOS` (`CC-06`) |
-| `PUT /api/v1/comparative-charts/:id` | Actualizar cuadro comparativo | Solo permitido en `EN_REVISION_RECURSOS` (`CC-05`). En otro estado responde `409 ComparativeChartReadOnlyError` |
-| `DELETE /api/v1/comparative-charts/:id` | Eliminar cuadro comparativo | Solo permitido en `EN_REVISION_RECURSOS` (`CC-05`). Desbloquea segmentación y cambio de modalidad (`CC-32`) |
+| Método y ruta                                                      | Propósito                                 | Notas                                                                                                                                                                                                                |
+| ------------------------------------------------------------------ | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/v1/providers?active=true&search=...`                     | Catálogo de proveedores activos           | Ordenados alfabéticamente por nombre; busca por nombre o RFC                                                                                                                                                         |
+| `PATCH /api/v1/purchase-requests/resources/:id/purchase-type`      | Asignar o cambiar modalidad               | Body `{ purchaseType }`. Pasa `AUTORIZA_SUFICIENCIA` → `EN_REVISION_RECURSOS`. Bloqueado (`409 ComparativeChartLocksRequestError`) si ya tiene cuadro comparativo                                                    |
+| `POST /api/v1/purchase-requests/resources/:id/segment`             | Segmentar renglones en subfolio           | Body `{ productItemIds }`. Crea subfolio en `AUTORIZA_SUFICIENCIA` con `purchase_type = NULL` y copia todas las actividades conservando su `estimatedAmount` original. Bloqueado si tiene cuadro comparativo (`409`) |
+| `PATCH /api/v1/purchase-requests/resources/:id/counter-purchase`   | Capturar proveedor e importe en mostrador | Body `{ awardedProviderId, totalAmountFinal }`. Solo en `EN_REVISION_RECURSOS` con `COMPRA_MOSTRADOR`                                                                                                                |
+| `POST /api/v1/purchase-requests/resources/:id/send-to-sufficiency` | Enviar a 2ª validación de Suficiencia     | Body `{ componentFinalAmounts? }`. Pasa a `PENDIENTE_APROBACION_SUFICIENCIA`, fija `product_items.final_amount`, `awarded_provider_id`, desglose fiscal y `total_amount_final`                                       |
+| `GET /api/v1/comparative-charts`                                   | Bandeja de cuadros comparativos           | Filtros `status`, `statusGroup`, `search`, `page`, `limit`. Regresa `data`, `meta` y `summary`                                                                                                                       |
+| `GET /api/v1/comparative-charts/:id`                               | Detalle completo de cuadro comparativo    | Incluye `request` (`PurchaseRequestView`) y `columns` (3 proveedores con cotizaciones y evaluaciones)                                                                                                                |
+| `POST /api/v1/comparative-charts`                                  | Guardar cuadro comparativo completo       | Sin borradores parciales (`CC-04`). Mantiene la solicitud en `EN_REVISION_RECURSOS` (`CC-06`)                                                                                                                        |
+| `PUT /api/v1/comparative-charts/:id`                               | Actualizar cuadro comparativo             | Solo permitido en `EN_REVISION_RECURSOS` (`CC-05`). En otro estado responde `409 ComparativeChartReadOnlyError`                                                                                                      |
+| `DELETE /api/v1/comparative-charts/:id`                            | Eliminar cuadro comparativo               | Solo permitido en `EN_REVISION_RECURSOS` (`CC-05`). Desbloquea segmentación y cambio de modalidad (`CC-32`)                                                                                                          |
 
 ---
 
@@ -521,19 +577,21 @@ Cada solicitud ahora incluye:
 
 La obligatoriedad antes de pasar a `PENDIENTE_APROBACION_SUFICIENCIA` queda por modalidad:
 
-| Modalidad | Documento obligatorio | Cómo se obtienen proveedor y montos finales |
-|---|---|---|
-| `COMPRA_MOSTRADOR` | Captura previa de mostrador | Proveedor e importe final ya guardados (`CounterPurchaseIncompleteError` si falta) |
-| `COMPRA_ADJ_DIRECTA` | **Cuadro Comparativo** (Anexo Técnico opcional) | Del Cuadro Comparativo (`ComparativeChartRequiredError` si falta) |
+| Modalidad                                 | Documento obligatorio                           | Cómo se obtienen proveedor y montos finales                                                                                                                                                           |
+| ----------------------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `COMPRA_MOSTRADOR`                        | Captura previa de mostrador                     | Proveedor e importe final ya guardados (`CounterPurchaseIncompleteError` si falta)                                                                                                                    |
+| `COMPRA_ADJ_DIRECTA`                      | **Cuadro Comparativo** (Anexo Técnico opcional) | Del Cuadro Comparativo (`ComparativeChartRequiredError` si falta)                                                                                                                                     |
 | `COMPRA_INVITACION` / `COMPRA_LICITACION` | **Anexo Técnico** (Cuadro Comparativo opcional) | Si tiene Cuadro Comparativo, se toman de ahí (`CC-26`, `CC-27`). Si **no** tiene Cuadro Comparativo, el body debe enviar `awardedProviderId`, `finalSubtotal` (`> 0`) y `finalIva` (`>= 0`) (`AT-06`) |
 
 - **Body actualizado (todos opcionales según modalidad):**
   ```json
   {
     "awardedProviderId": 12,
-    "finalSubtotal": 10101.90,
-    "finalIva": 1616.30,
-    "componentFinalAmounts": [{ "requestComponentId": "uuid", "finalAmount": 11718.20 }]
+    "finalSubtotal": 10101.9,
+    "finalIva": 1616.3,
+    "componentFinalAmounts": [
+      { "requestComponentId": "uuid", "finalAmount": 11718.2 }
+    ]
   }
   ```
 - **Comportamiento cuando Invitación/Licitación envía sin Cuadro Comparativo (`AT-06`):**
@@ -548,13 +606,13 @@ La obligatoriedad antes de pasar a `PENDIENTE_APROBACION_SUFICIENCIA` queda por 
 
 Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualquier otro rol):
 
-| Método y ruta | Propósito | Notas |
-|---|---|---|
-| `GET /api/v1/technical-annexes` | Bandeja `"Anexo técnico"` | Query `status`, `statusGroup`, `search`, `page`, `limit`. Regresa `{ data, meta, summary }`. Cada resumen incluye `educationalProgram`, `projectCode`, `projectName`, `resourceScheduleMonth`, `resourceScheduleMonthLabel` (`"ago-26"`), `itemsCount`, `requester` y datos del folio |
-| `GET /api/v1/technical-annexes/:id` | Detalle completo y datos para vista previa `.xlsx` | Incluye `request` (`PurchaseRequestView`), `items` ordenados por `position` y `previewRows` (arreglo de 15 columnas por partida listas para la vista previa/exportación Excel, sin `Subtotal`, `IVA`, `Total` ni firmas) |
-| `POST /api/v1/technical-annexes` | Guardar anexo técnico completo | Solo en `EN_REVISION_RECURSOS` con modalidad en `{COMPRA_ADJ_DIRECTA, COMPRA_INVITACION, COMPRA_LICITACION}` y **1 sola fila** en `components` (sin `VARIOS`). Mantiene el estado en `EN_REVISION_RECURSOS` (`AT-04`) |
-| `PUT /api/v1/technical-annexes/:id` | Actualizar anexo técnico completo | Solo permitido en `EN_REVISION_RECURSOS` (`AT-03`). En otro estado responde `409 TechnicalAnnexReadOnlyError` |
-| `DELETE /api/v1/technical-annexes/:id` | Eliminar anexo técnico | Solo permitido en `EN_REVISION_RECURSOS` (`AT-03`). Desbloquea segmentación y cambio de modalidad (`AT-08`) |
+| Método y ruta                          | Propósito                                          | Notas                                                                                                                                                                                                                                                                                 |
+| -------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/v1/technical-annexes`        | Bandeja `"Anexo técnico"`                          | Query `status`, `statusGroup`, `search`, `page`, `limit`. Regresa `{ data, meta, summary }`. Cada resumen incluye `educationalProgram`, `projectCode`, `projectName`, `resourceScheduleMonth`, `resourceScheduleMonthLabel` (`"ago-26"`), `itemsCount`, `requester` y datos del folio |
+| `GET /api/v1/technical-annexes/:id`    | Detalle completo y datos para vista previa `.xlsx` | Incluye `request` (`PurchaseRequestView`), `items` ordenados por `position` y `previewRows` (arreglo de 15 columnas por partida listas para la vista previa/exportación Excel, sin `Subtotal`, `IVA`, `Total` ni firmas)                                                              |
+| `POST /api/v1/technical-annexes`       | Guardar anexo técnico completo                     | Solo en `EN_REVISION_RECURSOS` con modalidad en `{COMPRA_ADJ_DIRECTA, COMPRA_INVITACION, COMPRA_LICITACION}` y **1 sola fila** en `components` (sin `VARIOS`). Mantiene el estado en `EN_REVISION_RECURSOS` (`AT-04`)                                                                 |
+| `PUT /api/v1/technical-annexes/:id`    | Actualizar anexo técnico completo                  | Solo permitido en `EN_REVISION_RECURSOS` (`AT-03`). En otro estado responde `409 TechnicalAnnexReadOnlyError`                                                                                                                                                                         |
+| `DELETE /api/v1/technical-annexes/:id` | Eliminar anexo técnico                             | Solo permitido en `EN_REVISION_RECURSOS` (`AT-03`). Desbloquea segmentación y cambio de modalidad (`AT-08`)                                                                                                                                                                           |
 
 - **Body para `POST` (y `PUT` sin `purchaseRequestId`):**
   ```json
@@ -582,6 +640,7 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
   - `409 TechnicalAnnexRequestInvalidError`: la solicitud no existe, no ha llegado a Recursos Materiales o su modalidad no admite anexo técnico.
 
 **Qué hacer en el front (`sigmas`):**
+
 - Agregar la bandeja `"Anexo técnico"` consumiendo `GET /api/v1/technical-annexes`.
 - Construir la captura/edición/vista previa `.xlsx` (15 columnas usando `previewRows`, sin totales ni firmas) consumiendo `GET /:id`, `POST`, `PUT /:id` y `DELETE /:id`; precargar `educationalProgram` con `request.requester.department.name` y cada `technicalSpecifications` con `productItems[].description`.
 - En el modal/botón de enviar a 2ª revisión de Suficiencia: para `COMPRA_INVITACION` y `COMPRA_LICITACION`, validar `request.technicalAnnex !== null`; si `request.comparativeChart === null`, solicitar `awardedProviderId`, `finalSubtotal` (`> 0`) y `finalIva` (`>= 0`, mostrando el cálculo `finalSubtotal + finalIva`).
@@ -632,9 +691,9 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
 - En todas las bandejas, cualquier `RECHAZA_*` (incluido un rechazo posterior tras `APRUEBA_SUFICIENCIA`) pasa a `rechazadas` (`SF-15`, `SF-16`).
 
 **Qué hacer en el front (`sigmas`):**
+
 - Agregar `decideFinalAsSufficiency(id, payload)` en `purchaseRequestsService.js` apuntando a `POST /api/v1/purchase-requests/sufficiency/:id/final-decision`.
 - Mostrar la tarjeta de segunda validación en `PurchaseRequestDetail` para la bandeja `sufficiency` cuando el estado sea `PENDIENTE_APROBACION_SUFICIENCIA`, `APRUEBA_SUFICIENCIA` o `RECHAZA_SUFICIENCIA_FINAL` (`SF-17`), incluyendo solicitante, área, modalidad, proveedor adjudicado, estimado vs final, diferencia con alerta visual si `totalAmountFinal > totalAmountEstimated`, desglose fiscal (subtotal, IVA y retenciones si existen) y comparativo estimado vs final por actividad.
-
 
 ---
 
@@ -645,7 +704,6 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
 **Por qué:** así estaba en `main` (despliegue). El revert `4ff125a` lo regresó en `dev` a `localhost` fijo.
 
 **Qué hacer en el front (`sigmas`):** quitar `CLERK_INVITATION_REDIRECT_URL` del `README.md` y aclarar que el primer origen de `ORIGINS` debe ser la URL del front.
-
 
 ---
 
@@ -685,8 +743,6 @@ La respuesta tiene la forma de siempre: `{ "statusCode", "error", "message" }`.
 
 **Qué hacer en el front:** nada obligatorio. Si al iniciar sesión `users/me/sync` responde `409` o `422`, se puede mostrar el `message` en lugar de un error genérico.
 
----
-
 ## ✅ Productos: la descripción y las especificaciones admiten hasta 5000 caracteres
 
 `POST /api/v1/purchase-requests` (`productItems[].description`) y `POST`/`PUT /api/v1/technical-annexes` (`items[].technicalSpecifications`).
@@ -698,3 +754,104 @@ La respuesta tiene la forma de siempre: `{ "statusCode", "error", "message" }`.
 **Qué hacer en el front:** usar `5000` como límite de la descripción en Nueva solicitud y de las especificaciones en el Anexo Técnico.
 
 **Base de datos:** se editó la migración `20261027165413_schemas.sql`. Hay que recrear la base local.
+
+## 🔜 Fase 9: Devolución y edición de rechazos, rechazo de Recursos Materiales y gestión de Proveedores
+
+### Cambios en esquema de base de datos (entorno de desarrollo)
+
+- Se actualiza directamente el único archivo [`db/migrations/20261027165413_schemas.sql`](../db/migrations/20261027165413_schemas.sql) (sin crear migraciones nuevas; en desarrollo se vuelve a levantar la BD desde cero):
+  - Se agrega `'RECHAZA_RECURSOS'` a los `ENUM` de `purchase_requests.status`, `purchase_request_history.status_before` y `purchase_request_history.status_after`.
+  - Se agrega `'REENVIADO'` al `ENUM` de `purchase_request_history.decision` (`'APROBADO'`, `'RECHAZADO'`, `'REENVIADO'`).
+  - `purchase_request_history.request_component_id` cambia de `ON DELETE CASCADE` a `ON DELETE SET NULL` para conservar los rechazos previos de líderes cuando el solicitante edita las filas de distribución.
+  - La tabla `providers` **no** sufre cambios de columnas ni estructura.
+
+### 1. Rechazo por Recursos Materiales (`POST /api/v1/purchase-requests/resources/:id/reject`)
+
+- Exclusivo para usuarios activos con rol `recursos_materiales` (`403 Forbidden` para otros roles).
+- Válido únicamente **antes de enviar a segunda revisión de Suficiencia**: cuando la solicitud está en `AUTORIZA_SUFICIENCIA` o `EN_REVISION_RECURSOS`.
+- Regresa el `PurchaseRequestView` actualizado con `status: "RECHAZA_RECURSOS"`.
+
+**Body**
+
+```json
+{
+  "justification": "Motivo obligatorio del rechazo (1 a 2000 caracteres)"
+}
+```
+
+**Comportamiento al confirmar:**
+
+- Cambia el estatus a `RECHAZA_RECURSOS` dentro de una transacción con bloqueo de fila.
+- Si existe un Cuadro Comparativo y/o Anexo Técnico guardado para esa solicitud, los **elimina al momento** junto con `purchase_type = NULL`, `awarded_provider_id = NULL`, montos finales en `0.00` (`finalSubtotal`, `finalIva`, `finalRetentionIva`, `finalRetentionIsr`, `totalAmountFinal` y `finalAmount` en filas y productos).
+- Inserta el registro en `purchase_request_history` (`decision: "RECHAZADO"`, `justification` obligatoria).
+- Si la solicitud estaba segmentada (`565`, `565-1`), afecta únicamente al folio o subfolio rechazado; los demás continúan su ciclo de vida independiente.
+
+**Errores posibles:**
+
+- `400 Bad Request` / `400 RejectionJustificationRequiredError`: justificación vacía o excede 2000 caracteres.
+- `403 Forbidden`: usuario inactivo o sin rol `recursos_materiales`.
+- `404 PurchaseRequestNotFoundError`: la solicitud no existe o aún no es visible para Recursos Materiales.
+- `409 InvalidStatusTransitionError`: la solicitud ya se envió a `PENDIENTE_APROBACION_SUFICIENCIA`, fue aprobada en 2ª Suficiencia (`APRUEBA_SUFICIENCIA`) o está en otro estado no válido.
+
+### 2. Actualización en 2ª validación de Suficiencia (`POST /api/v1/purchase-requests/sufficiency/:id/final-decision`)
+
+- Cuando Suficiencia rechaza (`decision: "RECHAZA"`), `RECHAZA_SUFICIENCIA_FINAL` deja de ser terminal:
+  - Elimina al momento el Cuadro Comparativo y/o Anexo Técnico guardados para ese folio y limpia `purchase_type`, `awarded_provider_id` y montos finales a `0.00`.
+  - Devuelve la solicitud al solicitante para que vea la justificación, la edite y la reenvíe.
+- Una vez que Suficiencia aprueba (`APRUEBA_SUFICIENCIA`), la solicitud queda bloqueada para ediciones o devoluciones hacia atrás.
+
+### 3. Edición y reenvío por el solicitante (`PUT /api/v1/purchase-requests/mine/:id`)
+
+- Exclusivo para usuarios activos con rol `solicitante` y dueños de la solicitud (`requestedBy === viewer.userId`; de lo contrario responde `404 PurchaseRequestNotFoundError`).
+- Permitido únicamente cuando la solicitud está en uno de los 4 rechazos previos a `APRUEBA_SUFICIENCIA`:
+  - `RECHAZA_LIDER`
+  - `RECHAZA_SUFICIENCIA`
+  - `RECHAZA_RECURSOS`
+  - `RECHAZA_SUFICIENCIA_FINAL`
+- **Body:** exactamente el mismo contrato que `POST /api/v1/purchase-requests` (`justification`, `isoIds`, `requestComponents`, `productItems`).
+- **Respuesta (`200 OK`):** regresa el `PurchaseRequestView` actualizado en estado `SOLICITADO`.
+
+**Reglas y validaciones:**
+
+- Aplica exactamente las mismas validaciones de creación (al menos 1 norma ISO, al menos 1 fila de distribución, al menos 1 producto, actividad perteneciente al componente y con líder activo actual, sin combinaciones duplicadas y suma de importes de `requestComponents` igual a suma de `productItems` con tolerancia de `$0.01`).
+- En folios o subfolios segmentados (`565`, `565-1`), la edición aplica de forma independiente a ese folio y la suma de actividades debe cuadrar con los productos propios de ese folio/subfolio.
+- Reemplaza ISOs, `request_components` (todas reiniciadas a `leaderStatus: "PENDIENTE"`, `leaderDecidedAt: null`, `finalAmount: 0` y asignadas al líder activo actual de cada actividad) y `product_items` (con `finalAmount: 0`).
+- Conserva intacto el historial previo (`ON DELETE SET NULL` en `request_component_id`) y agrega un nuevo evento en `history` con `decision: "REENVIADO"`, `statusBefore: <RECHAZA_*>`, `statusAfter: "SOLICITADO"`, `justification: null` y el usuario solicitante.
+- Al volver a `SOLICITADO`, la solicitud sale de la pestaña `Rechazadas` y reinicia el flujo completo (`Líderes → 1ª Suficiencia → Recursos Materiales → 2ª Suficiencia`).
+
+**Errores posibles:**
+
+- `400 Bad Request` / `422 InvalidPurchaseRequestError`: validaciones de campos o importes descuadrados.
+- `403 Forbidden`: usuario sin rol `solicitante`.
+- `404 PurchaseRequestNotFoundError`: la solicitud no existe o pertenece a otro solicitante.
+- `409 InvalidStatusTransitionError`: la solicitud no está en alguno de los 4 estados de rechazo editables.
+- `422 ActivityWithoutLeaderError` / `ActivityNotInComponentError`: alguna actividad ya no tiene líder activo o no pertenece al componente.
+
+### 4. Gestión de Proveedores (`/api/v1/providers`, exclusivo `recursos_materiales`)
+
+Todas las rutas de `/api/v1/providers` exigen usuario activo con rol `recursos_materiales` (`403 Forbidden` para otros roles). No se agregan columnas nuevas a `providers`.
+
+| Método y ruta                 | Propósito                                   | Body / Query                                                                                                                       | Respuesta                                                                                                                   |
+| ----------------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/v1/providers`       | Listar proveedores (ya existente, ampliado) | Query opcional: `active` (`true` \| `false`; sin filtro o `all` según bandeja), `search` (nombre o RFC)                            | `200`, `Provider[]` con campos completos (`id`, `rfc`, `name`, `isActive`, `phone`, `email`, `bank`, `clabe`, `taxAddress`) |
+| `GET /api/v1/providers/:id`   | Detalle de un proveedor                     | —                                                                                                                                  | `200`, `Provider`                                                                                                           |
+| `POST /api/v1/providers`      | Alta rápida (`rfc` + `name`) o completa     | `rfc` (12–13 chars, se normaliza a mayúsculas), `name` (obligatorio) y opcionales: `phone`, `email`, `bank`, `clabe`, `taxAddress` | `201`, `Provider` creado con `isActive: true`                                                                               |
+| `PATCH /api/v1/providers/:id` | Completar, editar o desactivar/reactivar    | Cualquier subconjunto de `rfc`, `name`, `isActive`, `phone`, `email`, `bank`, `clabe`, `taxAddress`                                | `200`, `Provider` actualizado                                                                                               |
+
+- **Sin borrado físico:** para dar de baja un proveedor se envía `PATCH /api/v1/providers/:id` con `{ "isActive": false }` (preservando la integridad referencial de compras y cuadros comparativos históricos).
+- **Errores posibles:** `400 Bad Request` (RFC con longitud distinta a 12–13 caracteres o formato inválido, campos inválidos), `403 Forbidden`, `404 ProviderNotFoundError`, `409 ProviderRfcAlreadyExistsError` (RFC duplicado).
+
+### Qué hacer en el front (`sigmas`)
+
+- **Esquemas e historial (`src/features/solicitudes/schemas/purchaseRequest.js`, `RequestHistory.jsx`):**
+  - Reincorporar `RECHAZA_RECURSOS` en `REQUEST_STATUSES` y actualizar `tests/purchaseRequests.test.mjs` (donde hoy se espera que `RECHAZA_RECURSOS` falle).
+  - Aceptar `decision: 'REENVIADO'` en el esquema de `history` y mostrarlo en la línea de tiempo (`Editó y reenvió...`).
+- **Rechazo en Recursos Materiales:**
+  - Agregar botón **"Rechazar solicitud"** para `recursos_materiales` en detalle (`ResourcesWorkflowSection.jsx`), `ComparativeChartPage.jsx` y `TechnicalAnnexPage.jsx` mientras el estado sea `AUTORIZA_SUFICIENCIA` o `EN_REVISION_RECURSOS`.
+  - Si la solicitud tiene Cuadro Comparativo o Anexo Técnico guardado, el modal de rechazo debe mostrar una **advertencia clara** indicando que dicho documento se eliminará al confirmar el rechazo.
+- **Edición y reenvío por solicitante:**
+  - Actualizar los textos de confirmación de rechazo de líderes y ambas suficiencias (ya no son definitivos).
+  - En `PurchaseRequestDetail.jsx`, para el solicitante en cualquiera de los 4 estados de rechazo (`RECHAZA_LIDER`, `RECHAZA_SUFICIENCIA`, `RECHAZA_RECURSOS`, `RECHAZA_SUFICIENCIA_FINAL`), mostrar el botón **"Editar y reenviar solicitud"** hacia la vista de edición en `NewRequest.jsx`, mostrando arriba la justificación del rechazo y consumiendo `PUT /api/v1/purchase-requests/mine/:id`.
+- **Proveedores:**
+  - Agregar botón **`Nuevo proveedor`** junto al selector de proveedor en Compra de mostrador, Cuadro comparativo y el modal de Invitación/Licitación sin Cuadro Comparativo; al crear con RFC y Nombre vía `POST /api/v1/providers`, recargar la lista sin perder el avance capturado y seleccionar al nuevo proveedor.
+  - Agregar bandeja **"Proveedores"** en el menú de Recursos Materiales para listar, buscar, filtrar activos/inactivos, identificar registros incompletos, completar/editar sus campos y desactivar/reactivar vía `PATCH /api/v1/providers/:id`.
