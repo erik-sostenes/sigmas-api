@@ -271,7 +271,9 @@ El usuario se crea en MariaDB **a partir de la invitación guardada en la tabla 
   | No hay invitación para ese correo (p. ej. el super admin creado en Clerk) | `200` `{ "success": true, "ignored": true, "reason": "No hay invitación pendiente" }` |
   | El usuario ya existía | `200` `{ "success": true, "message": "El usuario ya existe. Evento procesado idempotentemente." }` |
   | Una actividad ya tiene otro líder | `409 Conflict` (`ActivityAlreadyHasLeaderError`) y `rollback` completo |
-  | El componente ya tiene otro líder | `rollback` completo. Hoy `ComponentAlreadyHasLeaderError` no está mapeado en `UserExceptionFilter`, así que responde `500` (pendiente de corregir) |
+  | El componente ya tiene otro líder | `409 Conflict` (`ComponentAlreadyHasLeaderError`) y `rollback` completo |
+  | El rol y el componente no coinciden | `422` (`InvalidUserComponentRoleError`) |
+  | Algún campo del usuario no es válido | `400` (`InvalidUserFieldError`) |
 - **Transacción**: el usuario, sus roles y sus actividades se guardan en una transacción con bloqueo de filas (`FOR UPDATE`). Al terminar, **se borra la invitación**. Por eso un reintento del mismo evento ya no encuentra invitación y se ignora.
 
 ### 3.2 Sincronización al iniciar sesión (`POST /api/v1/users/me/sync`)

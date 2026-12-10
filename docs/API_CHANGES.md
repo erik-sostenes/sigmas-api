@@ -666,3 +666,21 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
 **Por qué:** si Clerk fallaba después de guardar la invitación, esta reservaba el componente y las actividades, bloqueaba el correo, y al cancelarla podía quedar viva en Clerk.
 
 **Qué hacer en el front:** en la tabla de invitaciones, marcar en rojo las que tengan `clerkInvitationId: null` ("Envío sin confirmar") y agregar el botón **Reintentar**, que llama a `POST /invitations/:id/retry`.
+
+---
+
+## ✅ Usuarios: tres errores que respondían 500 ahora tienen su código
+
+`POST /api/v1/user/webhook/clerk`, `POST /api/v1/users/me/sync` y los demás endpoints de `/api/v1/users` (todos usan `UserExceptionFilter`).
+
+**Qué cambió**
+
+- `409 ComponentAlreadyHasLeaderError`: al dar de alta al usuario, el componente de su invitación ya tiene otro líder. Igual que `ActivityAlreadyHasLeaderError` con las actividades.
+- `422 InvalidUserComponentRoleError`: el rol y el componente no coinciden (hay rol de líder de componente sin componente, o al revés).
+- `400 InvalidUserFieldError`: algún campo del usuario no es válido.
+
+La respuesta tiene la forma de siempre: `{ "statusCode", "error", "message" }`.
+
+**Por qué:** se lanzaban, pero el filtro no los atrapaba, así que Nest respondía `500` genérico. En el webhook, Clerk reintentaba el evento sin que el problema se pudiera resolver.
+
+**Qué hacer en el front:** nada obligatorio. Si al iniciar sesión `users/me/sync` responde `409` o `422`, se puede mostrar el `message` en lugar de un error genérico.
