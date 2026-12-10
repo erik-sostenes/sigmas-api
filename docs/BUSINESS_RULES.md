@@ -1,6 +1,6 @@
 ﻿# Reglas de negocio: solicitudes de compra (SIGMAS)
 
-Última actualización: 8 de diciembre de 2026
+Última actualización: 10 de diciembre de 2026
 
 Este documento es la **fuente de verdad** de las reglas de negocio. Si algo del código o de otro documento lo contradice, gana este archivo.
 
@@ -65,7 +65,7 @@ Cada fila tiene componente, actividad, fuente de financiamiento ("presupuesto a 
 - Se puede repetir la misma actividad con otra fuente de financiamiento.
   - Ejemplo: la actividad 0401 con una fila Estatal y otra Federal.
   - `UNIQUE (purchase_request_id, component_id, activity_id, funding_source_id)`.
-- Cada fila guarda **fijo** a su líder (`leader_id`) en el momento de crear la solicitud. Ver [sección 5](#5-aprobación-de-líderes).
+- Cada fila guarda a su líder (`leader_id`) en el momento de crear la solicitud. Si después se releva al líder de la actividad, solo sus filas **pendientes** pasan al nuevo. Ver [sección 5.1](#51-aprobación-de-líderes).
 - El solicitante reparte el total entre las filas. Ejemplo: actividad A $500, actividad B $200, actividad C el resto.
 
 **Productos** (`product_items`)
@@ -187,7 +187,13 @@ Lo posterior (`Revisa`, Director General, Recursos Financieros, Orden de compra 
 
 ### 5.1 Aprobación de líderes
 
-- Cada fila de distribución tiene `leader_id`, que **se fija al crear la solicitud** con el líder de la actividad en ese momento. Así el histórico no cambia aunque después se reasigne la actividad.
+- Cada fila de distribución tiene `leader_id`, que se guarda al crear la solicitud con el líder de la actividad en ese momento.
+- **Relevo de líder** (decisión del equipo; `PATCH /api/v1/users/activities/:activityId/leader`, solo super admin):
+  - Las filas **pendientes** de esa actividad, en solicitudes que siguen en `SOLICITADO`, pasan al nuevo líder.
+  - Las filas que el líder anterior **ya decidió** conservan su `leader_id`. Así el historial no cambia.
+  - No se puede dejar una actividad **sin líder** si tiene filas pendientes: hay que nombrar a otro.
+  - El nuevo líder tiene que ser una cuenta activa con el rol `lider_actividad`.
+  - Si el líder anterior se queda sin actividades, pierde el rol `lider_actividad`, siempre que conserve otro rol.
 - Cada fila tiene `leader_status`: `PENDIENTE` → `APROBADO` | `RECHAZADO`.
 - **El líder aprueba o rechaza fila por fila**, y solo las filas donde él es el `leader_id`.
 - Si **cualquier** fila se rechaza:
@@ -595,15 +601,16 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
    - Endpoints ya implementados para esto (ver `API_CHANGES.md`):
      - `GET /api/v1/providers` y filtros `unclassified` / `purchaseTypes` en `/resources`,
      - clasificar/cambiar tipo, segmentar en subfolios, capturar Mostrador, CRUD de Cuadro Comparativo y envío a segunda validación (`PENDIENTE_APROBACION_SUFICIENCIA`).
-   - Pendiente de implementación: generación de archivos `.xlsx` en el servidor (Cuadro Comparativo en pausa por ahora y Anexo Técnico), módulo completo de BD/API/UI del **Anexo técnico**, y ajuste al envío a `PENDIENTE_APROBACION_SUFICIENCIA` para exigir Anexo Técnico en `COMPRA_INVITACION` / `COMPRA_LICITACION` (con captura `proveedor + subtotal + IVA` cuando no exista Cuadro Comparativo).
+   - Ya implementado: módulo completo de BD/API/UI del **Anexo técnico** (`/api/v1/technical-annexes`) y el envío a `PENDIENTE_APROBACION_SUFICIENCIA` que exige Anexo Técnico en `COMPRA_INVITACION` / `COMPRA_LICITACION` (con captura `proveedor + subtotal + IVA` cuando no exista Cuadro Comparativo).
+   - Pendiente de implementación: generación de archivos `.xlsx` **en el servidor** (Cuadro Comparativo y Anexo Técnico). Hoy la vista previa y la descarga se arman en el front; se decidió moverlas al backend.
 2. **Catálogo de proveedores y evaluación trimestral:** estructura de datos del catálogo de proveedores (datos generales, clasificación `Críticos` / `Únicos` / `Menores`, datos bancarios y fiscales) y el *Reporte de Evaluación a Proveedores* trimestral (rangos 8–10 Confiable / 5–7 No confiable).
 3. **Orden de compra (página 2 de la Solicitud de Materiales y/o Servicios):** flujo posterior a `APRUEBA_SUFICIENCIA` (captura de datos bancarios y fiscales del proveedor, fecha de pedido, factura y recepción a entera satisfacción).
 4. **Solicitudes con varios componentes, actividades o fuentes de financiamiento:**
    - **Acuerdo conceptual:** el solicitante distribuye manualmente los montos estimados entre filas; después del estudio de mercado, Recursos Materiales distribuye los montos reales entre las actividades y la suma de esas distribuciones es el total final que aprueba Suficiencia en segunda revisión. Al generar/imprimir la Solicitud con varias filas, la cabecera muestra `VARIOS` en componente, actividad, fuente de financiamiento y sus claves (sin guardar estados ni registros nuevos) y el firmante del líder muestra el primer registro guardado.
    - **Pendiente de definir e implementar:** terminar de detallar las reglas completas de este flujo multi-actividad. Mientras tanto, **el front solo captura una fila** (decisión del 22 de noviembre de 2026).
 5. Definir la generación de documentos oficiales (Solicitud de Materiales y/o Servicios y Orden de compra) en su etapa correspondiente (en `APRUEBA_SUFICIENCIA` no se generan archivos todavía).
-6. Admin:
-   - Ver qué actividades y componentes ya tienen líder, y quién es.
-   - Revocar roles.
-   - Qué pasa si se reasigna un líder mientras hay solicitudes en curso (por ahora: no se permite).
+6. ✅ Admin (resuelto):
+   - Ver qué actividades y componentes ya tienen líder, y quién es: el front lo arma con `GET /api/v1/users` y `GET /api/v1/invitations` (`utils/ocupantes.js`) y lo muestra en el formulario de invitación y en los diálogos de liderazgo.
+   - Revocar roles: `DELETE /api/v1/users/:id/roles/:roleCode`.
+   - Reasignar un líder con solicitudes en curso: se permite con el relevo de líder (ver [sección 5.1](#51-aprobación-de-líderes)).
 7. Líder que nunca responde (timeouts).
