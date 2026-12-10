@@ -223,7 +223,7 @@ CREATE TABLE IF NOT EXISTS product_items (
     budget_item_id INT UNSIGNED NOT NULL,
     measurement_unit_id INT UNSIGNED NOT NULL,
     quantity DECIMAL(10,2) NOT NULL,
-    description VARCHAR(500) NOT NULL,
+    description VARCHAR(5000) NOT NULL,
     estimated_amount DECIMAL(12,2) NOT NULL,
     final_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
     position SMALLINT UNSIGNED NOT NULL, -- orden en que lo capturó el solicitante (0, 1, 2…)
@@ -379,7 +379,7 @@ CREATE TABLE IF NOT EXISTS technical_annex_items (
     id CHAR(36) PRIMARY KEY DEFAULT (UUID()),
     technical_annex_id CHAR(36) NOT NULL,
     product_item_id CHAR(36) NOT NULL,
-    technical_specifications VARCHAR(500) NOT NULL,
+    technical_specifications VARCHAR(5000) NOT NULL,
     unit_price DECIMAL(12,2) NOT NULL,
     amount DECIMAL(12,2) NOT NULL,
     UNIQUE KEY uq_tai_annex_product (technical_annex_id, product_item_id),

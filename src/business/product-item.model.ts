@@ -7,6 +7,8 @@ import {
 
 export type ProductItemID = string;
 
+export const PRODUCT_DESCRIPTION_MAX_LENGTH = 5000;
+
 export type ProductItemProps = {
   id?: ProductItemID;
   purchaseRequestId?: PurchaseRequestID;
