@@ -1,6 +1,7 @@
 import { Transform, Type } from 'class-transformer';
 import {
   IsBoolean,
+  IsDefined,
   IsEmail,
   IsNotEmpty,
   IsOptional,
@@ -28,72 +29,72 @@ export class ProviderQueryDto {
 }
 
 export class ProviderTaxAddressDto {
-  @IsOptional()
+  @IsNotEmpty({ message: 'tipo_vialidad es obligatorio.' })
   @IsString({ message: 'tipo_vialidad debe ser texto.' })
   @MaxLength(60)
-  tipo_vialidad?: string | null;
+  tipo_vialidad: string;
 
-  @IsOptional()
+  @IsNotEmpty({ message: 'calle es obligatorio.' })
   @IsString({ message: 'calle debe ser texto.' })
   @MaxLength(150)
-  calle?: string | null;
+  calle: string;
 
-  @IsOptional()
+  @IsNotEmpty({ message: 'numero_exterior es obligatorio.' })
   @IsString({ message: 'numero_exterior debe ser texto.' })
   @MaxLength(40)
-  numero_exterior?: string | null;
+  numero_exterior: string;
 
-  @IsOptional()
+  @IsNotEmpty({ message: 'numero_interior es obligatorio.' })
   @IsString({ message: 'numero_interior debe ser texto.' })
   @MaxLength(40)
-  numero_interior?: string | null;
+  numero_interior: string;
 
-  @IsOptional()
+  @IsNotEmpty({ message: 'tipo_asentamiento es obligatorio.' })
   @IsString({ message: 'tipo_asentamiento debe ser texto.' })
   @MaxLength(60)
-  tipo_asentamiento?: string | null;
+  tipo_asentamiento: string;
 
-  @IsOptional()
+  @IsNotEmpty({ message: 'colonia es obligatorio.' })
   @IsString({ message: 'colonia debe ser texto.' })
   @MaxLength(120)
-  colonia?: string | null;
+  colonia: string;
 
-  @IsOptional()
+  @IsNotEmpty({ message: 'clave_localidad es obligatorio.' })
   @IsString({ message: 'clave_localidad debe ser texto.' })
   @MaxLength(20)
-  clave_localidad?: string | null;
+  clave_localidad: string;
 
-  @IsOptional()
+  @IsNotEmpty({ message: 'localidad es obligatorio.' })
   @IsString({ message: 'localidad debe ser texto.' })
   @MaxLength(120)
-  localidad?: string | null;
+  localidad: string;
 
-  @IsOptional()
+  @IsNotEmpty({ message: 'clave_municipio es obligatorio.' })
   @IsString({ message: 'clave_municipio debe ser texto.' })
   @MaxLength(20)
-  clave_municipio?: string | null;
+  clave_municipio: string;
 
-  @IsOptional()
+  @IsNotEmpty({ message: 'municipio es obligatorio.' })
   @IsString({ message: 'municipio debe ser texto.' })
   @MaxLength(120)
-  municipio?: string | null;
+  municipio: string;
 
-  @IsOptional()
+  @IsNotEmpty({ message: 'clave_entidad_federativa es obligatorio.' })
   @IsString({ message: 'clave_entidad_federativa debe ser texto.' })
   @MaxLength(20)
-  clave_entidad_federativa?: string | null;
+  clave_entidad_federativa: string;
 
-  @IsOptional()
+  @IsNotEmpty({ message: 'entidad_federativa es obligatorio.' })
   @IsString({ message: 'entidad_federativa debe ser texto.' })
   @MaxLength(120)
-  entidad_federativa?: string | null;
+  entidad_federativa: string;
 
-  @IsOptional()
+  @IsNotEmpty({ message: 'codigo_postal es obligatorio.' })
   @IsString({ message: 'codigo_postal debe ser texto.' })
-  @Matches(/^[0-9]{0,5}$/, {
+  @Matches(/^[0-9]{1,5}$/, {
     message: 'codigo_postal solo admite números, máximo 5 dígitos.',
   })
-  codigo_postal?: string | null;
+  codigo_postal: string;
 }
 
 export class CreateProviderDto {
@@ -128,10 +129,10 @@ export class CreateProviderDto {
   @MaxLength(25, { message: 'clabe no puede exceder 25 caracteres.' })
   clabe?: string | null;
 
-  @IsOptional()
+  @IsDefined({ message: 'taxAddress es obligatorio.' })
   @ValidateNested()
   @Type(() => ProviderTaxAddressDto)
-  taxAddress?: ProviderTaxAddressDto | null;
+  taxAddress: ProviderTaxAddressDto;
 }
 
 export class UpdateProviderDto {
@@ -173,5 +174,5 @@ export class UpdateProviderDto {
   @IsOptional()
   @ValidateNested()
   @Type(() => ProviderTaxAddressDto)
-  taxAddress?: ProviderTaxAddressDto | null;
+  taxAddress?: ProviderTaxAddressDto;
 }
