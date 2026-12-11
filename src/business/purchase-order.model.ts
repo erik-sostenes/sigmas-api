@@ -2,9 +2,9 @@ import type { PurchaseType, RequestStatus } from './purchase-request.model';
 import { formatMoney, roundMoney } from './money';
 import { PurchaseOrderValidationError } from './purchase-order.errors';
 
-// La Orden de compra se genera cuando Suficiencia aprueba la segunda validación.
+// La Orden de compra se genera cuando Servicios Administrativos la autoriza.
 export const PURCHASE_ORDER_REQUEST_STATUS: RequestStatus =
-  'APRUEBA_SUFICIENCIA';
+  'AUTORIZA_ORDEN_COMPRA';
 export const DELIVERY_ADDRESS_MAX_LENGTH = 500;
 
 // De dónde sale el precio unitario de cada renglón:

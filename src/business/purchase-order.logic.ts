@@ -30,7 +30,7 @@ export function assertOrderable(
   }
   if (data.status !== PURCHASE_ORDER_REQUEST_STATUS) {
     throw new PurchaseOrderRequestInvalidError(
-      'La orden de compra se genera cuando Suficiencia aprueba la segunda validación.',
+      'La orden de compra se genera cuando Servicios Administrativos la autoriza.',
     );
   }
   if (!data.provider) {
