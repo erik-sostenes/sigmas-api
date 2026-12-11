@@ -51,12 +51,16 @@ export class ComparativeChartController {
   }
 
   @Get(':id')
+  @RequireRole(ROLE.RECURSOS_MATERIALES, ROLE.SERVICIOS_ADMINISTRATIVOS)
   @HttpCode(HttpStatus.OK)
   async getById(
     @CurrentViewer() viewer: Viewer,
     @Param('id', new ParseUUIDPipe()) id: string,
   ): Promise<ComparativeChartDetailView> {
-    return await this.comparativeChartLogic.getById(id, viewer.userId);
+    const inbox = viewer.roleCodes.includes(ROLE.RECURSOS_MATERIALES)
+      ? 'resources'
+      : 'review';
+    return await this.comparativeChartLogic.getById(id, viewer.userId, inbox);
   }
 
   @Post()

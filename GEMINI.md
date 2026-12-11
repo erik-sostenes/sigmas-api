@@ -13,7 +13,8 @@ Reglas de trabajo para el agente en el backend de SIGMAS. Complementa a `CLAUDE.
 
 ## Autorización, pruebas y datos
 
-- Pide visto bueno antes de ejecutar pruebas o comandos que creen o borren datos reales, reinicien la base de datos o envíen invitaciones/correos.
+- **No crees archivos de prueba (`.spec`, `.test`) ni ejecutes tests.**
+- Pide visto bueno antes de ejecutar comandos que creen o borren datos reales, reinicien la base de datos o envíen invitaciones/correos.
 - Nunca guardes claves, contraseñas ni tokens en el código; usa variables de entorno.
 - No uses valores fijos (hardcodeados) en la lógica de negocio: usa catálogos, constantes o variables de entorno.
 - No ocultes errores en silencio; propágalos usando los patrones de error del proyecto y cuida siempre la validación de entradas, permisos por rol/Clerk y consultas parametrizadas (prevención de inyección SQL).
@@ -40,7 +41,7 @@ Reglas de trabajo para el agente en el backend de SIGMAS. Complementa a `CLAUDE.
 
 ## Validación antes de cerrar
 
-- Ejecuta `pnpm lint` y `pnpm build` después de tus cambios y confirma que pasen sin errores.
-- Nunca desactives reglas de `oxlint`, debilites validaciones ni saltes pruebas solo para forzar que pase un chequeo. Si algo ya fallaba antes de tus cambios, repórtalo aparte.
+- Ejecuta `pnpm lint` y `pnpm build` después de tus cambios y confirma que pasen sin errores (no ejecutes suites de tests).
+- Nunca desactives reglas de `oxlint` ni debilites validaciones solo para forzar que pase un chequeo. Si algo ya fallaba antes de tus cambios, repórtalo aparte.
 - Verifica que los contratos modificados coincidan con `docs/API_CHANGES.md` y `docs/BUSINESS_RULES.md`.
 - Al finalizar, informa qué se hizo y verificó, cómo comprobarlo, qué resultado esperar y qué queda pendiente.

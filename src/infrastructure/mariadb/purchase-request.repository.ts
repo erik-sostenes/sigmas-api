@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
+  EDITABLE_REJECTION_STATUSES,
   PurchaseRequest,
   type PurchaseRequestID,
   type PurchaseRequestProps,
@@ -72,6 +73,7 @@ type DatabasePurchaseRequestRow = {
   segment_number: number;
   folio: string;
   requested_by: string;
+  department_id?: number | null;
   status: RequestStatus;
   purchase_type: PurchaseType | null;
   awarded_provider_id: number | null;
@@ -128,6 +130,9 @@ type DatabaseInboxRow = {
   awarded_provider_id: number | null;
   awarded_provider_rfc: string | null;
   awarded_provider_name: string | null;
+  awarded_provider_bank: string | null;
+  awarded_provider_clabe: string | null;
+  awarded_provider_email: string | null;
   comparative_chart_id: string | null;
   comparative_chart_highest_score: number | null;
   comparative_chart_total_amount: string | number | null;
@@ -154,15 +159,11 @@ type DatabaseInboxRow = {
 const RESOURCES_VISIBLE_STATUSES: readonly RequestStatus[] = [
   'AUTORIZA_SUFICIENCIA',
   'EN_REVISION_RECURSOS',
+  'RECHAZA_RECURSOS',
   'PENDIENTE_APROBACION_SUFICIENCIA',
   'APRUEBA_SUFICIENCIA',
   'RECHAZA_SUFICIENCIA_FINAL',
-  'APRUEBA_REVISION',
-  'RECHAZA_REVISION',
-  'AUTORIZA_DIRECCION',
-  'RECHAZA_DIRECCION',
-  'APRUEBA_FISCAL',
-  'RECHAZA_FISCAL',
+  'FINALIZADA',
 ];
 
 const roundMoney = (value: number): number =>
@@ -200,6 +201,97 @@ export class PurchaseRequestRepository
       }
 
       return id;
+    });
+  }
+
+  async resubmitWithLock(
+    id: PurchaseRequestID,
+    requesterId: string,
+    request: PurchaseRequest,
+  ): Promise<boolean> {
+    return this.withTransaction(async (tx) => {
+      const requestRows = (await this.executeOn(
+        tx,
+        `SELECT id, requested_by, status
+         FROM purchase_requests
+         WHERE id = ?
+         FOR UPDATE`,
+        [id],
+      )) as Array<{ id: string; requested_by: string; status: RequestStatus }>;
+
+      const existing = requestRows[0];
+      if (!existing || existing.requested_by !== requesterId) {
+        return false;
+      }
+
+      if (!EDITABLE_REJECTION_STATUSES.includes(existing.status)) {
+        throw new InvalidStatusTransitionError(existing.status, 'SOLICITADO');
+      }
+
+      await this.executeOn(
+        tx,
+        'DELETE FROM comparative_charts WHERE purchase_request_id = ?',
+        [id],
+      );
+      await this.executeOn(
+        tx,
+        'DELETE FROM technical_annexes WHERE purchase_request_id = ?',
+        [id],
+      );
+
+      await this.executeOn(
+        tx,
+        `UPDATE purchase_requests
+         SET status = 'SOLICITADO',
+             purchase_type = NULL,
+             awarded_provider_id = NULL,
+             justification = ?,
+             total_amount_estimated = ?,
+             final_subtotal = 0.00,
+             final_iva = 0.00,
+             final_retention_iva = 0.00,
+             final_retention_isr = 0.00,
+             total_amount_final = 0.00
+         WHERE id = ?`,
+        [request.justification, request.totalAmountEstimated, id],
+      );
+
+      await this.executeOn(
+        tx,
+        'DELETE FROM purchase_request_isos WHERE purchase_request_id = ?',
+        [id],
+      );
+      await this.insertPurchaseRequestIsos(tx, id, request.isoIds);
+
+      // ON DELETE SET NULL conserva las decisiones previas de líderes en el historial.
+      await this.executeOn(
+        tx,
+        'DELETE FROM request_components WHERE purchase_request_id = ?',
+        [id],
+      );
+      for (const component of request.requestComponents) {
+        await this.insertRequestComponent(tx, id, component);
+      }
+
+      await this.executeOn(
+        tx,
+        'DELETE FROM product_items WHERE purchase_request_id = ?',
+        [id],
+      );
+      for (const [position, item] of request.productItems.entries()) {
+        await this.insertProductItem(tx, id, item, position);
+      }
+
+      await this.executeOn(
+        tx,
+        `INSERT INTO purchase_request_history
+           (purchase_request_id, request_component_id, status_before, status_after,
+            decision, user_id, justification)
+         VALUES (?, NULL, ?, 'SOLICITADO', 'REENVIADO', ?, NULL)`,
+        [id, existing.status, requesterId],
+      );
+
+      return true;
     });
   }
 
@@ -404,6 +496,13 @@ export class PurchaseRequestRepository
         [request.status, id],
       );
 
+      if (
+        request.status === 'RECHAZA_RECURSOS' ||
+        request.status === 'RECHAZA_SUFICIENCIA_FINAL'
+      ) {
+        await this.clearMarketStudyOnRejection(tx, id);
+      }
+
       for (const row of request.requestComponents) {
         await this.executeOn(
           tx,
@@ -605,16 +704,17 @@ export class PurchaseRequestRepository
         tx,
         `INSERT INTO purchase_requests
            (parent_request_id, request_number, segment_number, requested_by,
-            status, purchase_type, awarded_provider_id, justification,
+            department_id, status, purchase_type, awarded_provider_id, justification,
             total_amount_estimated, final_subtotal, final_iva,
             final_retention_iva, final_retention_isr, total_amount_final)
-         VALUES (?, ?, ?, ?, 'AUTORIZA_SUFICIENCIA', NULL, NULL, ?, ?, 0.00, 0.00, 0.00, 0.00, 0.00)
+         VALUES (?, ?, ?, ?, ?, 'AUTORIZA_SUFICIENCIA', NULL, NULL, ?, ?, 0.00, 0.00, 0.00, 0.00, 0.00)
          RETURNING id`,
         [
           rootParentId,
           row.request_number,
           nextSegment,
           row.requested_by,
+          row.department_id ?? null,
           row.justification,
           derivedEstimated,
         ],
@@ -1057,6 +1157,45 @@ export class PurchaseRequestRepository
     });
   }
 
+  private async clearMarketStudyOnRejection(
+    tx: Tx,
+    id: PurchaseRequestID,
+  ): Promise<void> {
+    await this.executeOn(
+      tx,
+      'DELETE FROM comparative_charts WHERE purchase_request_id = ?',
+      [id],
+    );
+    await this.executeOn(
+      tx,
+      'DELETE FROM technical_annexes WHERE purchase_request_id = ?',
+      [id],
+    );
+    await this.executeOn(
+      tx,
+      'UPDATE request_components SET final_amount = 0.00 WHERE purchase_request_id = ?',
+      [id],
+    );
+    await this.executeOn(
+      tx,
+      'UPDATE product_items SET final_amount = 0.00 WHERE purchase_request_id = ?',
+      [id],
+    );
+    await this.executeOn(
+      tx,
+      `UPDATE purchase_requests
+       SET purchase_type = NULL,
+           awarded_provider_id = NULL,
+           final_subtotal = 0.00,
+           final_iva = 0.00,
+           final_retention_iva = 0.00,
+           final_retention_isr = 0.00,
+           total_amount_final = 0.00
+       WHERE id = ?`,
+      [id],
+    );
+  }
+
   private async lockRoleForPendingStatus(
     tx: Tx,
     status: RequestStatus,
@@ -1181,6 +1320,9 @@ export class PurchaseRequestRepository
          ap.id AS awarded_provider_id,
          ap.rfc AS awarded_provider_rfc,
          ap.name AS awarded_provider_name,
+         ap.bank AS awarded_provider_bank,
+         ap.clabe AS awarded_provider_clabe,
+         ap.email AS awarded_provider_email,
          cc.id AS comparative_chart_id,
          cc.highest_score AS comparative_chart_highest_score,
          ccp.total AS comparative_chart_total_amount,
@@ -1283,6 +1425,9 @@ export class PurchaseRequestRepository
             id: Number(row.awarded_provider_id),
             rfc: row.awarded_provider_rfc,
             name: row.awarded_provider_name,
+            bank: row.awarded_provider_bank ?? null,
+            clabe: row.awarded_provider_clabe ?? null,
+            email: row.awarded_provider_email ?? null,
           }
           : null,
       justification: row.justification,

@@ -44,7 +44,7 @@ export interface PaginatedComparativeCharts {
 export interface ComparativeChartColumnView {
   id: string;
   position: 1 | 2 | 3;
-  provider: Provider;
+  provider: Pick<Provider, 'id' | 'rfc' | 'name' | 'isActive'>;
   subtotal: number;
   iva: number;
   retentionIva: number;
@@ -118,6 +118,7 @@ export abstract class ComparativeChartLogicI {
   abstract getById(
     id: string,
     viewerId: string,
+    inbox?: 'resources' | 'review',
   ): Promise<ComparativeChartDetailView>;
   abstract create(
     viewerId: string,
@@ -138,6 +139,7 @@ export abstract class ComparativeChartRepositoryI {
   abstract findById(
     id: string,
     viewerId: string,
+    inbox?: 'resources' | 'review',
   ): Promise<ComparativeChartDetailView | null>;
   abstract createWithLock(
     viewerId: string,

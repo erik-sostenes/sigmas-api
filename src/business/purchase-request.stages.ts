@@ -18,22 +18,22 @@ export const SUFFICIENCY_PENDING_STATUSES: readonly RequestStatus[] = [
 export const REVIEW_PENDING_STATUSES: readonly RequestStatus[] = [
   'APRUEBA_SUFICIENCIA',
 ];
-const APPROVED: readonly RequestStatus[] = ['APRUEBA_FISCAL'];
+export const REVIEW_VISIBLE_STATUSES: readonly RequestStatus[] = [
+  'APRUEBA_SUFICIENCIA',
+  'FINALIZADA',
+];
+const APPROVED: readonly RequestStatus[] = ['FINALIZADA'];
 
 const APPROVED_AFTER_SUFFICIENCY: readonly RequestStatus[] = [
   'APRUEBA_SUFICIENCIA',
-  'APRUEBA_REVISION',
-  'AUTORIZA_DIRECCION',
-  'APRUEBA_FISCAL',
+  'FINALIZADA',
 ];
 
 const REJECTED: readonly RequestStatus[] = [
   'RECHAZA_LIDER',
   'RECHAZA_SUFICIENCIA',
+  'RECHAZA_RECURSOS',
   'RECHAZA_SUFICIENCIA_FINAL',
-  'RECHAZA_REVISION',
-  'RECHAZA_DIRECCION',
-  'RECHAZA_FISCAL',
 ];
 
 // No terminales después de que todos los líderes aprobaron.
@@ -43,8 +43,6 @@ const AFTER_LEADERS: readonly RequestStatus[] = [
   'EN_REVISION_RECURSOS',
   'PENDIENTE_APROBACION_SUFICIENCIA',
   'APRUEBA_SUFICIENCIA',
-  'APRUEBA_REVISION',
-  'AUTORIZA_DIRECCION',
 ];
 
 const terminal = {
@@ -90,5 +88,12 @@ export const INBOX_STAGES: Record<
     },
     aprobadas: { statuses: APPROVED_AFTER_SUFFICIENCY },
     rechazadas: { statuses: REJECTED },
+  },
+  // Servicios administrativos: por finalizar = APRUEBA_SUFICIENCIA; finalizadas = FINALIZADA.
+  review: {
+    por_validar: { statuses: REVIEW_PENDING_STATUSES },
+    en_proceso: { statuses: [] },
+    aprobadas: { statuses: APPROVED },
+    rechazadas: { statuses: [] },
   },
 };

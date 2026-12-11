@@ -28,17 +28,20 @@ export const REQUEST_STATUSES = [
   'AUTORIZA_SUFICIENCIA',
   'RECHAZA_SUFICIENCIA',
   'EN_REVISION_RECURSOS',
+  'RECHAZA_RECURSOS',
   'PENDIENTE_APROBACION_SUFICIENCIA',
   'APRUEBA_SUFICIENCIA',
   'RECHAZA_SUFICIENCIA_FINAL',
-  'APRUEBA_REVISION',
-  'RECHAZA_REVISION',
-  'AUTORIZA_DIRECCION',
-  'RECHAZA_DIRECCION',
-  'APRUEBA_FISCAL',
-  'RECHAZA_FISCAL',
+  'FINALIZADA',
 ] as const;
 export type RequestStatus = (typeof REQUEST_STATUSES)[number];
+
+export const EDITABLE_REJECTION_STATUSES: readonly RequestStatus[] = [
+  'RECHAZA_LIDER',
+  'RECHAZA_SUFICIENCIA',
+  'RECHAZA_RECURSOS',
+  'RECHAZA_SUFICIENCIA_FINAL',
+];
 
 export const PURCHASE_TYPES = [
   'COMPRA_MOSTRADOR',
@@ -98,22 +101,21 @@ const ALLOWED_STATUS_TRANSITIONS: Record<
 > = {
   SOLICITADO: ['APRUEBA_LIDER', 'RECHAZA_LIDER'],
   APRUEBA_LIDER: ['AUTORIZA_SUFICIENCIA', 'RECHAZA_SUFICIENCIA'],
-  AUTORIZA_SUFICIENCIA: ['EN_REVISION_RECURSOS'],
-  EN_REVISION_RECURSOS: ['PENDIENTE_APROBACION_SUFICIENCIA'],
+  AUTORIZA_SUFICIENCIA: ['EN_REVISION_RECURSOS', 'RECHAZA_RECURSOS'],
+  EN_REVISION_RECURSOS: [
+    'PENDIENTE_APROBACION_SUFICIENCIA',
+    'RECHAZA_RECURSOS',
+  ],
   PENDIENTE_APROBACION_SUFICIENCIA: [
     'APRUEBA_SUFICIENCIA',
     'RECHAZA_SUFICIENCIA_FINAL',
   ],
-  APRUEBA_SUFICIENCIA: ['APRUEBA_REVISION', 'RECHAZA_REVISION'],
-  APRUEBA_REVISION: ['AUTORIZA_DIRECCION', 'RECHAZA_DIRECCION'],
-  AUTORIZA_DIRECCION: ['APRUEBA_FISCAL', 'RECHAZA_FISCAL'],
-  RECHAZA_LIDER: [],
-  RECHAZA_SUFICIENCIA: [],
-  RECHAZA_SUFICIENCIA_FINAL: [],
-  RECHAZA_REVISION: [],
-  RECHAZA_DIRECCION: [],
-  APRUEBA_FISCAL: [],
-  RECHAZA_FISCAL: [],
+  APRUEBA_SUFICIENCIA: ['FINALIZADA'],
+  RECHAZA_LIDER: ['SOLICITADO'],
+  RECHAZA_SUFICIENCIA: ['SOLICITADO'],
+  RECHAZA_RECURSOS: ['SOLICITADO'],
+  RECHAZA_SUFICIENCIA_FINAL: ['SOLICITADO'],
+  FINALIZADA: [],
 };
 
 const assertJustification = (justification?: string): void => {
@@ -502,6 +504,22 @@ export class PurchaseRequest {
     }
     assertJustification(justification);
     this.changeStatus('RECHAZA_SUFICIENCIA_FINAL');
+  }
+  rejectByResources(justification?: string): void {
+    if (
+      this._status !== 'AUTORIZA_SUFICIENCIA' &&
+      this._status !== 'EN_REVISION_RECURSOS'
+    ) {
+      throw new InvalidStatusTransitionError(this._status, 'RECHAZA_RECURSOS');
+    }
+    assertJustification(justification);
+    this.changeStatus('RECHAZA_RECURSOS');
+  }
+  finalizeByReview(): void {
+    if (this._status !== 'APRUEBA_SUFICIENCIA') {
+      throw new InvalidStatusTransitionError(this._status, 'FINALIZADA');
+    }
+    this.changeStatus('FINALIZADA');
   }
 
   // ==========================================

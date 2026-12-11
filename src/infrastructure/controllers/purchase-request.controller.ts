@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
   UseFilters,
   UseGuards,
@@ -37,6 +38,8 @@ import {
   SendToSufficiencyDto,
   SufficiencyDecisionDto,
   FinalSufficiencyDecisionDto,
+  ResourcesRejectDto,
+  FinalizeReviewDto,
 } from './purchase-request.dto';
 import { PurchaseRequestExceptionFilter } from './domain-exception.filter';
 import { ClerkAuthGuard } from './guards/clerk-auth.guard';
@@ -108,6 +111,18 @@ export class PurchaseRequestController {
       viewer.userId,
       id,
     );
+  }
+
+  @Put('mine/:id')
+  @RequireRole(ROLE.SOLICITANTE)
+  @HttpCode(HttpStatus.OK)
+  async resubmitMine(
+    @CurrentViewer() viewer: Viewer,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: CreatePurchaseRequestDto,
+  ): Promise<PurchaseRequestView> {
+    const request = this.buildDomainRequest(viewer.userId, dto);
+    return await this.purchaseRequestLogic.resubmit(id, viewer.userId, request);
   }
 
   // ==========================================
@@ -361,6 +376,79 @@ export class PurchaseRequestController {
     });
   }
 
+  @Post('resources/:id/reject')
+  @RequireRole(ROLE.RECURSOS_MATERIALES)
+  @HttpCode(HttpStatus.OK)
+  async rejectAsResources(
+    @CurrentViewer() viewer: Viewer,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: ResourcesRejectDto,
+  ): Promise<PurchaseRequestView> {
+    return await this.purchaseRequestLogic.rejectAsResources({
+      purchaseRequestId: id,
+      userId: viewer.userId,
+      justification: dto.justification,
+    });
+  }
+
+  // ==========================================
+  // Servicios administrativos ("Revisa"): desde APRUEBA_SUFICIENCIA
+  // ==========================================
+
+  @Get('review')
+  @RequireRole(ROLE.SERVICIOS_ADMINISTRATIVOS)
+  @HttpCode(HttpStatus.OK)
+  async listReview(
+    @CurrentViewer() viewer: Viewer,
+    @Query() query: InboxQueryDto,
+  ): Promise<PaginatedPurchaseRequests> {
+    return await this.purchaseRequestLogic.listInbox(
+      'review',
+      viewer.userId,
+      toInboxFilters(query),
+    );
+  }
+
+  // Antes de 'review/:id': si no, 'summary' se interpretaría como id.
+  @Get('review/summary')
+  @RequireRole(ROLE.SERVICIOS_ADMINISTRATIVOS)
+  @HttpCode(HttpStatus.OK)
+  async summaryReview(@CurrentViewer() viewer: Viewer): Promise<InboxSummary> {
+    return await this.purchaseRequestLogic.getInboxSummary(
+      'review',
+      viewer.userId,
+    );
+  }
+
+  @Get('review/:id')
+  @RequireRole(ROLE.SERVICIOS_ADMINISTRATIVOS)
+  @HttpCode(HttpStatus.OK)
+  async getReview(
+    @CurrentViewer() viewer: Viewer,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ): Promise<PurchaseRequestView> {
+    return await this.purchaseRequestLogic.getInboxItem(
+      'review',
+      viewer.userId,
+      id,
+    );
+  }
+
+  @Post('review/:id/finalize')
+  @RequireRole(ROLE.SERVICIOS_ADMINISTRATIVOS)
+  @HttpCode(HttpStatus.OK)
+  async finalizeReview(
+    @CurrentViewer() viewer: Viewer,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: FinalizeReviewDto,
+  ): Promise<PurchaseRequestView> {
+    return await this.purchaseRequestLogic.finalizeAsReview({
+      purchaseRequestId: id,
+      userId: viewer.userId,
+      justification: dto?.justification,
+    });
+  }
+
   // ==========================================
   // Crear: el solicitante sale del token, nunca del body
   // ==========================================
@@ -372,6 +460,16 @@ export class PurchaseRequestController {
     @CurrentViewer() viewer: Viewer,
     @Body() dto: CreatePurchaseRequestDto,
   ): Promise<{ id: string }> {
+    const request = this.buildDomainRequest(viewer.userId, dto);
+    const id = await this.purchaseRequestLogic.create(request);
+
+    return { id };
+  }
+
+  private buildDomainRequest(
+    requesterId: string,
+    dto: CreatePurchaseRequestDto,
+  ): PurchaseRequest {
     const components = (dto.requestComponents ?? []).map((c) =>
       RequestComponent.create({
         componentId: c.componentId,
@@ -391,16 +489,12 @@ export class PurchaseRequestController {
       }),
     );
 
-    const request = PurchaseRequest.create({
-      requestedBy: viewer.userId,
+    return PurchaseRequest.create({
+      requestedBy: requesterId,
       justification: dto.justification,
       isoIds: dto.isoIds,
       requestComponents: components,
       productItems: items,
     });
-
-    const id = await this.purchaseRequestLogic.create(request);
-
-    return { id };
   }
 }

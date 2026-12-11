@@ -10,7 +10,13 @@ import type { ComponentLeaderStatus } from './request-component.model';
 // Bandejas: una por sección del front (docs/BUSINESS_RULES.md, sección 6)
 // ==========================================
 
-export const INBOXES = ['mine', 'leader', 'sufficiency', 'resources'] as const;
+export const INBOXES = [
+  'mine',
+  'leader',
+  'sufficiency',
+  'resources',
+  'review',
+] as const;
 export type Inbox = (typeof INBOXES)[number];
 
 // Qué solicitudes entran a una bandeja. El repositorio solo traduce esto a SQL.
@@ -67,10 +73,12 @@ export interface PurchaseRequestProductItemView {
   finalAmount: number;
 }
 
-// Una decisión registrada (aprobación o rechazo). Lo ven todas las bandejas.
+export type HistoryDecision = 'APROBADO' | 'RECHAZADO' | 'REENVIADO';
+
+// Una decisión o reenvío registrado. Lo ven todas las bandejas.
 export interface PurchaseRequestHistoryView {
   id: string;
-  decision: 'APROBADO' | 'RECHAZADO';
+  decision: HistoryDecision;
   statusBefore: RequestStatus;
   // null si la decisión no cambió el estado (p. ej. un líder aprueba y faltan otros)
   statusAfter: RequestStatus | null;
@@ -107,7 +115,14 @@ export interface PurchaseRequestView {
   // Etapa según la bandeja que consulta: "por_validar" es lo que le toca a ese usuario.
   statusGroup: StatusGroup;
   purchaseType: PurchaseType | null;
-  awardedProvider: { id: number; rfc: string; name: string } | null;
+  awardedProvider: {
+    id: number;
+    rfc: string;
+    name: string;
+    bank: string | null;
+    clabe: string | null;
+    email: string | null;
+  } | null;
   justification: string;
   totalAmountEstimated: number;
   finalSubtotal: number;
@@ -235,13 +250,19 @@ export interface FinalSufficiencyDecisionInput {
   justification?: string;
 }
 
+export interface ResourcesRejectInput {
+  purchaseRequestId: PurchaseRequestID;
+  userId: string;
+  justification?: string;
+}
+
 // Registro de purchase_request_history. Nunca se borra.
 export interface HistoryEntry {
   requestComponentId?: string;
   statusBefore: RequestStatus;
   // null si la decisión no cambió el estado de la solicitud
   statusAfter: RequestStatus | null;
-  decision: LeaderDecision;
+  decision: HistoryDecision;
   userId: string;
   justification?: string;
 }
@@ -284,9 +305,20 @@ export interface SendToSufficiencyInput {
   componentFinalAmounts?: ComponentFinalAmountInput[];
 }
 
+export interface FinalizeReviewInput {
+  purchaseRequestId: PurchaseRequestID;
+  userId: string;
+  justification?: string;
+}
+
 // left ports
 export abstract class PurchaseRequestLogicI {
   abstract create(request: PurchaseRequest): Promise<PurchaseRequestID>;
+  abstract resubmit(
+    id: PurchaseRequestID,
+    requesterId: string,
+    request: PurchaseRequest,
+  ): Promise<PurchaseRequestView>;
   abstract listInbox(
     inbox: Inbox,
     viewerId: string,
@@ -322,11 +354,22 @@ export abstract class PurchaseRequestLogicI {
   abstract sendToSufficiency(
     input: SendToSufficiencyInput,
   ): Promise<PurchaseRequestView>;
+  abstract rejectAsResources(
+    input: ResourcesRejectInput,
+  ): Promise<PurchaseRequestView>;
+  abstract finalizeAsReview(
+    input: FinalizeReviewInput,
+  ): Promise<PurchaseRequestView>;
 }
 
 // right ports
 export abstract class PurchaseRequestRepositoryI {
   abstract save(request: PurchaseRequest): Promise<PurchaseRequestID>;
+  abstract resubmitWithLock(
+    id: PurchaseRequestID,
+    requesterId: string,
+    request: PurchaseRequest,
+  ): Promise<boolean>;
   abstract listInbox(
     query: ListInboxRepoQuery,
   ): Promise<PaginatedPurchaseRequests>;
