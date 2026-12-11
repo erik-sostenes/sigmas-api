@@ -18,14 +18,14 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 | `POST .../leader/:id/rows/:rowId/decision`                                   | ✅      | Nuevo. El líder aprueba o rechaza una fila                                                                     |
 | `POST .../sufficiency/:id/decision`                                          | ✅      | Nuevo. Suficiencia autoriza o rechaza (primera revisión)                                                       |
 | `POST .../sufficiency/:id/final-decision`                                    | ✅      | Nuevo. Suficiencia aprueba o rechaza los montos finales (segunda revisión)                                     |
-| `PUT /api/v1/purchase-requests/mine/:id`                                     | 🔜      | Nuevo. El solicitante edita y reenvía una solicitud rechazada antes de `APRUEBA_SUFICIENCIA`                   |
-| `POST /api/v1/purchase-requests/resources/:id/reject`                        | 🔜      | Nuevo. Recursos Materiales rechaza antes de enviar a 2ª validación (elimina Cuadro/Anexo si existen)           |
-| `POST .../sufficiency/:id/final-decision`                                    | 🔜      | Actualización. `RECHAZA_SUFICIENCIA_FINAL` deja de ser terminal, elimina Cuadro/Anexo y regresa al solicitante |
-| `GET /providers/:id`, `POST /providers`, `PATCH /providers/:id`              | 🔜      | Nuevo. Alta desde bandeja, detalle, edición completa y desactivación de proveedores (`recursos_materiales`)     |
-| `GET .../review`, `/:id`, `/summary` y `POST .../review/:id/finalize`        | 🔜      | Nuevo. Bandeja de Servicios Administrativos (`Por finalizar` / `Finalizadas`) y acción `Finalizar` → `FINALIZADA` |
+| `PUT /api/v1/purchase-requests/mine/:id`                                     | ✅      | Nuevo. El solicitante edita y reenvía una solicitud rechazada antes de `APRUEBA_SUFICIENCIA`                   |
+| `POST /api/v1/purchase-requests/resources/:id/reject`                        | ✅      | Nuevo. Recursos Materiales rechaza antes de enviar a 2ª validación (elimina Cuadro/Anexo si existen)           |
+| `POST .../sufficiency/:id/final-decision`                                    | ✅      | Actualización. `RECHAZA_SUFICIENCIA_FINAL` deja de ser terminal, elimina Cuadro/Anexo y regresa al solicitante |
+| `GET /providers/:id`, `POST /providers`, `PATCH /providers/:id`              | ✅      | Nuevo. Alta desde bandeja, detalle, edición completa y desactivación de proveedores (`recursos_materiales`)     |
+| `GET .../review`, `/:id`, `/summary` y `POST .../review/:id/finalize`        | ✅      | Nuevo. Bandeja de Servicios Administrativos (`Por finalizar` / `Finalizadas`) y acción `Finalizar` → `FINALIZADA` |
 | `productItems` en todas las respuestas                                       | ✅      | Ahora salen **en el orden en que se capturaron**                                                               |
-| Campo `history` en todas las respuestas                                      | ✅ / 🔜 | Quién aprobó, rechazó o reenvió (`REENVIADO`), cuándo y por qué                                                |
-| Catálogo de estados                                                          | ✅ / 🔜 | Se reincorpora `RECHAZA_RECURSOS` y se reemplazan los 6 estados posteriores por `FINALIZADA`                   |
+| Campo `history` en todas las respuestas                                      | ✅      | Quién aprobó, rechazó o reenvió (`REENVIADO`), cuándo y por qué                                                |
+| Catálogo de estados                                                          | ✅      | Se reincorpora `RECHAZA_RECURSOS` y se reemplazan los 6 estados posteriores por `FINALIZADA`                   |
 
 ---
 
@@ -756,7 +756,7 @@ La respuesta tiene la forma de siempre: `{ "statusCode", "error", "message" }`.
 
 **Base de datos:** se editó la migración `20261027165413_schemas.sql`. Hay que recrear la base local.
 
-## 🔜 Fase 9: Devolución y edición de rechazos, rechazo de Recursos Materiales, Proveedores y cierre en Servicios Administrativos
+## ✅ Fase 9: Devolución y edición de rechazos, rechazo de Recursos Materiales, Proveedores y cierre en Servicios Administrativos
 
 ### Cambios en esquema de base de datos (entorno de desarrollo)
 
