@@ -834,7 +834,7 @@ La respuesta tiene la forma de siempre: `{ "statusCode", "error", "message" }`.
 
 ### 4. Gestión de Proveedores (`/api/v1/providers`, exclusivo `recursos_materiales`)
 
-Todas las rutas de `/api/v1/providers` exigen usuario activo con rol `recursos_materiales` (`403 Forbidden` para otros roles). No se agregan columnas nuevas a `providers`. Los proveedores nuevos se registran desde la bandeja `"Proveedores"` (sin alta rápida desde las pantallas de compra).
+Todas las rutas de `/api/v1/providers` exigen usuario activo con rol `recursos_materiales` (`403 Forbidden` para otros roles). Los proveedores nuevos se registran desde la bandeja `"Proveedores"` (sin alta rápida desde las pantallas de compra).
 
 | Método y ruta                 | Propósito                                   | Body / Query                                                                                                                       | Respuesta                                                                                                                   |
 | ----------------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
@@ -843,6 +843,7 @@ Todas las rutas de `/api/v1/providers` exigen usuario activo con rol `recursos_m
 | `POST /api/v1/providers`      | Alta de proveedor                           | `rfc` (12–13 chars, se normaliza a mayúsculas), `name` (obligatorio) y opcionales: `phone`, `email`, `bank`, `clabe`, `taxAddress` | `201`, `Provider` creado con `isActive: true`                                                                               |
 | `PATCH /api/v1/providers/:id` | Completar, editar o desactivar/reactivar    | Cualquier subconjunto de `rfc`, `name`, `isActive`, `phone`, `email`, `bank`, `clabe`, `taxAddress`                                | `200`, `Provider` actualizado                                                                                               |
 
+- **Domicilio fiscal (`taxAddress`):** el objeto conserva sus llaves (`tipo_vialidad`, `calle`, …, `codigo_postal`); desde el 11-dic se guarda en columnas `tax_*` de `providers` en lugar de JSON, sin cambio de contrato para el front. `codigo_postal` solo admite números, máximo 5 dígitos (`400` si no cumple). En `PATCH`, enviar `taxAddress` reemplaza el domicilio completo.
 - **Sin borrado físico:** para dar de baja un proveedor se envía `PATCH /api/v1/providers/:id` con `{ "isActive": false }` (preservando la integridad referencial de compras y cuadros comparativos históricos).
 - **Errores posibles:** `400 Bad Request` (RFC con longitud distinta a 12–13 caracteres o formato inválido, campos inválidos), `403 Forbidden`, `404 ProviderNotFoundError`, `409 ProviderRfcAlreadyExistsError` (RFC duplicado).
 
