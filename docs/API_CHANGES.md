@@ -22,7 +22,8 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 | `POST /api/v1/purchase-requests/resources/:id/reject`                        | ✅      | Nuevo. Recursos Materiales rechaza antes de enviar a 2ª validación (elimina Cuadro/Anexo si existen)           |
 | `POST .../sufficiency/:id/final-decision`                                    | ✅      | Actualización. `RECHAZA_SUFICIENCIA_FINAL` deja de ser terminal, elimina Cuadro/Anexo y regresa al solicitante |
 | `GET /providers/:id`, `POST /providers`, `PATCH /providers/:id`              | ✅      | Nuevo. Alta desde bandeja, detalle, edición completa y desactivación de proveedores (`recursos_materiales`)     |
-| `GET .../review`, `/:id`, `/summary` y `POST .../review/:id/finalize`        | ✅      | Nuevo. Bandeja de Servicios Administrativos (`Por finalizar` / `Finalizadas`) y acción `Finalizar` → `FINALIZADA` |
+| `GET .../review`, `/:id`, `/summary` y `POST .../review/:id/finalize`        | ✅      | Nuevo. Bandeja de Servicios Administrativos (`Por autorizar` / `En proceso` / `Finalizadas`) y acción `Finalizar` → `FINALIZADA` |
+| `POST .../review/:id/authorize-purchase-order`                               | ✅      | Nuevo (11-dic). Autoriza la orden de compra → `AUTORIZA_ORDEN_COMPRA`; `hasPurchaseOrder` en la vista |
 | `productItems` en todas las respuestas                                       | ✅      | Ahora salen **en el orden en que se capturaron**                                                               |
 | Campo `history` en todas las respuestas                                      | ✅      | Quién aprobó, rechazó o reenvió (`REENVIADO`), cuándo y por qué                                                |
 | Catálogo de estados                                                          | ✅      | Se reincorpora `RECHAZA_RECURSOS` y se reemplazan los 6 estados posteriores por `FINALIZADA`                   |
@@ -851,11 +852,14 @@ Todas las rutas de `/api/v1/providers` exigen usuario activo con rol `recursos_m
 
 #### Bandeja `review` (exclusiva `servicios_administrativos`)
 
-- `GET /api/v1/purchase-requests/review`: lista paginada (`status`, `statusGroup`, `search`, `page`, `limit`). Muestra únicamente solicitudes desde `APRUEBA_SUFICIENCIA` (`por_validar` → `"Por finalizar"`) y `FINALIZADA` (`aprobadas` → `"Finalizadas"`).
+- `GET /api/v1/purchase-requests/review`: lista paginada (`status`, `statusGroup`, `search`, `page`, `limit`). Muestra únicamente solicitudes desde `APRUEBA_SUFICIENCIA` (`por_validar` → `"Por autorizar"`), `AUTORIZA_ORDEN_COMPRA` (`en_proceso`) y `FINALIZADA` (`aprobadas` → `"Finalizadas"`).
 - `GET /api/v1/purchase-requests/review/summary`: conteos por etapa (`por_validar`, `en_proceso`, `aprobadas`, `rechazadas`).
 - `GET /api/v1/purchase-requests/review/:id`: regresa el `PurchaseRequestView` completo (montos estimados y finales, `comparativeChart`, `technicalAnnex`, `awardedProvider` e historial).
-- `POST /api/v1/purchase-requests/review/:id/finalize`: acción única **"Finalizar"**. Sin body obligatorio (no bloquea por datos opcionales del proveedor). Transiciona `APRUEBA_SUFICIENCIA` → `FINALIZADA`, inserta en historial `decision: "APROBADO"` y regresa el `PurchaseRequestView` actualizado (`200 OK`).
-  - **Errores posibles:** `403 Forbidden` (sin rol `servicios_administrativos`), `404 PurchaseRequestNotFoundError` (no existe o aún no es visible), `409 InvalidStatusTransitionError` (ya no está en `APRUEBA_SUFICIENCIA`).
+- `POST /api/v1/purchase-requests/review/:id/authorize-purchase-order` (11-dic): acción **"Autorizar orden de compra"**. Body opcional `{ justification }`. Transiciona `APRUEBA_SUFICIENCIA` → `AUTORIZA_ORDEN_COMPRA`, inserta en historial `decision: "APROBADO"` y regresa el `PurchaseRequestView` (`200 OK`).
+  - **Errores posibles:** `403`, `404 PurchaseRequestNotFoundError`, `409 InvalidStatusTransitionError` (no está en `APRUEBA_SUFICIENCIA`).
+- `POST /api/v1/purchase-requests/review/:id/finalize`: acción **"Finalizar"**. Sin body obligatorio (no bloquea por datos opcionales del proveedor). Transiciona `AUTORIZA_ORDEN_COMPRA` → `FINALIZADA`, inserta en historial `decision: "APROBADO"` y regresa el `PurchaseRequestView` actualizado (`200 OK`).
+  - **Errores posibles:** `403 Forbidden` (sin rol `servicios_administrativos`), `404 PurchaseRequestNotFoundError` (no existe o aún no es visible), `409 InvalidStatusTransitionError` (no está en `AUTORIZA_ORDEN_COMPRA`), `409 PurchaseOrderRequiredError` (Recursos Materiales aún no genera la orden).
+- `PurchaseRequestView.hasPurchaseOrder` (`boolean`, todas las bandejas): `true` si ya existe la orden de compra. El front lo usa para deshabilitar "Finalizar".
 
 #### Consulta en solo lectura de Cuadro Comparativo y Anexo Técnico
 
@@ -913,7 +917,7 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
 | `GET /api/v1/purchase-orders/request/:purchaseRequestId` | Orden de la solicitud o borrador para generarla | Regresa `{ order, draft }`: si ya existe, `order` trae la orden y `draft` es `null`; si no, `order` es `null` y `draft` trae lo necesario para el diálogo |
 | `GET /api/v1/purchase-orders/:id` | Detalle de una orden | `404` si no existe |
 | `GET /api/v1/purchase-orders/:id/xlsx` | Excel de la orden | Nombre del archivo: `orden-de-compra-{folio}.xlsx` |
-| `POST /api/v1/purchase-orders` | Generar y guardar la orden | `201` con la orden. Solo en `APRUEBA_SUFICIENCIA`. Una orden por solicitud |
+| `POST /api/v1/purchase-orders` | Generar y guardar la orden | `201` con la orden. Solo en `AUTORIZA_ORDEN_COMPRA`. Una orden por solicitud |
 
 - **`draft`:** `purchaseRequestId`, `procedureNumber` (folio), `purchaseType`, `priceSource`, `provider` (`id`, `name`, `rfc`, `address`, `phone`, `email`), `deliveryAddress` (la de la última orden o `null`), `deliveryDate` (la del Cuadro o `null`), `lines` (con `suggestedUnitPrice`, que puede ser `null`) y los montos aprobados `subtotal`, `iva`, `retentionIva`, `retentionIsr` y `total`.
 - **`priceSource`** dice qué se captura:
@@ -941,11 +945,11 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
   - `400 PurchaseOrderValidationError` (o `Bad Request` de DTO): falta el domicilio o la fecha, falta un precio, importes negativos o con más de 2 decimales, o los importes no cuadran con lo aprobado (el mensaje dice cuánto suma y cuánto se aprobó).
   - `404 PurchaseOrderNotFoundError`: no existe la orden.
   - `409 PurchaseOrderAlreadyExistsError`: la solicitud ya tiene orden.
-  - `409 PurchaseOrderRequestInvalidError`: la solicitud no existe, no está en `APRUEBA_SUFICIENCIA` o no tiene proveedor adjudicado.
+  - `409 PurchaseOrderRequestInvalidError`: la solicitud no existe, no está en `AUTORIZA_ORDEN_COMPRA` o no tiene proveedor adjudicado.
 
 **Base de datos:** tablas nuevas `purchase_orders` (una por solicitud) y `purchase_order_items`, en la misma migración. Hay que recrear la base.
 
 **Qué hacer en el front (`sigmas`):**
 - `shared/api/http.js` acepta `responseType: 'blob'` y regresa `{ blob, filename }`; `shared/utils/descargarArchivo.js` lo descarga.
 - Cuadro Comparativo: botón de descarga en la vista previa (`ExcelPreviewDialog.jsx`), deshabilitado mientras haya cambios sin guardar.
-- Orden de compra (`src/features/orden-compra/`): tarjeta en el detalle de Recursos Materiales cuando la solicitud está en `APRUEBA_SUFICIENCIA`. Abre un diálogo con la vista previa del Excel donde solo se editan los campos que pide `priceSource`, y bloquea "Generar" mientras los importes no cuadren.
+- Orden de compra (`src/features/orden-compra/`): tarjeta en el detalle de Recursos Materiales cuando la solicitud está en `AUTORIZA_ORDEN_COMPRA` (generar) o `FINALIZADA` (consultar y descargar). Abre un diálogo con la vista previa del Excel donde solo se editan los campos que pide `priceSource`, y bloquea "Generar" mientras los importes no cuadren.
