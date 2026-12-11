@@ -44,7 +44,7 @@ export interface PaginatedComparativeCharts {
 export interface ComparativeChartColumnView {
   id: string;
   position: 1 | 2 | 3;
-  provider: Provider;
+  provider: Pick<Provider, 'id' | 'rfc' | 'name' | 'isActive'>;
   subtotal: number;
   iva: number;
   retentionIva: number;
