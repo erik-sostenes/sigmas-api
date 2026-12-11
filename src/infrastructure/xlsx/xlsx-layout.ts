@@ -1,0 +1,215 @@
+import ExcelJS from 'exceljs';
+
+// Piezas comunes de los formatos oficiales que se descargan en Excel.
+// Los formatos salen sin logos, títulos ni firmas: se dejan bloques marcados
+// para que Recursos Materiales los pegue, así un cambio de logo o de firmante
+// no requiere tocar el sistema.
+
+export const XLSX_MIME_TYPE =
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+export const HEADER_PLACEHOLDER_TEXT =
+  'Pegar aquí el encabezado institucional (logos y títulos)';
+export const SIGNATURES_PLACEHOLDER_TEXT = 'Pegar aquí las firmas';
+
+const MONEY_FORMAT = '"$"#,##0.00';
+const PLACEHOLDER_ROWS = 5;
+const FONT: Partial<ExcelJS.Font> = { name: 'Arial', size: 9 };
+const HEADER_FILL: ExcelJS.Fill = {
+  type: 'pattern',
+  pattern: 'solid',
+  fgColor: { argb: 'FFD9D9D9' },
+};
+const PLACEHOLDER_FILL: ExcelJS.Fill = {
+  type: 'pattern',
+  pattern: 'solid',
+  fgColor: { argb: 'FFF2F2F2' },
+};
+const PLACEHOLDER_FONT_COLOR = 'FF7F7F7F';
+const LINE_HEIGHT = 12;
+const MAX_ROW_HEIGHT = 409;
+
+function border(style: ExcelJS.BorderStyle): Partial<ExcelJS.Borders> {
+  return {
+    top: { style },
+    left: { style },
+    bottom: { style },
+    right: { style },
+  };
+}
+
+export interface CellOptions {
+  row: number;
+  col: number;
+  // Última fila y columna si la celda va combinada.
+  toRow?: number;
+  toCol?: number;
+  value: ExcelJS.CellValue;
+  bold?: boolean;
+  money?: boolean;
+  header?: boolean;
+  bordered?: boolean;
+  horizontal?: ExcelJS.Alignment['horizontal'];
+}
+
+export function createSheet(
+  title: string,
+  columnWidths: number[],
+): { workbook: ExcelJS.Workbook; sheet: ExcelJS.Worksheet } {
+  const workbook = new ExcelJS.Workbook();
+  const sheet = workbook.addWorksheet(title, {
+    pageSetup: {
+      orientation: 'landscape',
+      fitToPage: true,
+      fitToWidth: 1,
+      fitToHeight: 0,
+      horizontalCentered: true,
+      margins: {
+        left: 0.4,
+        right: 0.4,
+        top: 0.4,
+        bottom: 0.4,
+        header: 0.2,
+        footer: 0.2,
+      },
+    },
+  });
+  sheet.columns = columnWidths.map((width) => ({
+    width,
+    style: { font: FONT },
+  }));
+  return { workbook, sheet };
+}
+
+export function setCell(sheet: ExcelJS.Worksheet, options: CellOptions): void {
+  const toRow = options.toRow ?? options.row;
+  const toCol = options.toCol ?? options.col;
+  if (toRow !== options.row || toCol !== options.col) {
+    sheet.mergeCells(options.row, options.col, toRow, toCol);
+  }
+
+  const cell = sheet.getCell(options.row, options.col);
+  cell.value = options.value;
+  cell.font = { ...FONT, bold: options.bold || options.header };
+  cell.alignment = {
+    vertical: 'middle',
+    horizontal: options.header ? 'center' : options.horizontal,
+    wrapText: true,
+  };
+  if (options.money) cell.numFmt = MONEY_FORMAT;
+
+  // En celdas combinadas, el borde y el fondo se aplican a cada celda del rango.
+  for (let r = options.row; r <= toRow; r++) {
+    for (let c = options.col; c <= toCol; c++) {
+      const target = sheet.getCell(r, c);
+      if (options.bordered || options.header) target.border = border('thin');
+      if (options.header) target.fill = HEADER_FILL;
+    }
+  }
+}
+
+// Texto con partes en negritas, con la fuente del formato.
+export function richText(
+  parts: { text: string; bold?: boolean }[],
+): ExcelJS.CellRichTextValue {
+  return {
+    richText: parts.map(({ text, bold }) => ({
+      text,
+      font: { ...FONT, bold },
+    })),
+  };
+}
+
+// Texto con la etiqueta en negritas, por ejemplo "FECHA: 17/07/2026".
+export function labeled(
+  label: string,
+  value: string,
+): ExcelJS.CellRichTextValue {
+  return richText([{ text: `${label} `, bold: true }, { text: value }]);
+}
+
+// Texto plano de una celda, para estimar el alto de su fila.
+export function plainText(value: string | ExcelJS.CellRichTextValue): string {
+  return typeof value === 'string'
+    ? value
+    : value.richText.map((part) => part.text).join('');
+}
+
+// Bloque vacío y marcado para pegar el encabezado o las firmas.
+// Devuelve la primera fila libre después del bloque.
+export function addPlaceholder(
+  sheet: ExcelJS.Worksheet,
+  startRow: number,
+  text: string,
+): number {
+  const endRow = startRow + PLACEHOLDER_ROWS - 1;
+  const lastCol = sheet.columns.length;
+  sheet.mergeCells(startRow, 1, endRow, lastCol);
+
+  const cell = sheet.getCell(startRow, 1);
+  cell.value = text;
+  cell.font = {
+    ...FONT,
+    italic: true,
+    color: { argb: PLACEHOLDER_FONT_COLOR },
+  };
+  cell.alignment = { vertical: 'middle', horizontal: 'center' };
+  for (let r = startRow; r <= endRow; r++) {
+    for (let c = 1; c <= lastCol; c++) {
+      const target = sheet.getCell(r, c);
+      target.border = border('dashed');
+      target.fill = PLACEHOLDER_FILL;
+    }
+  }
+  return endRow + 1;
+}
+
+// Excel no ajusta solo el alto de las filas con texto largo: se estima cuántas
+// líneas ocupa cada texto según el ancho de su columna, cortando por palabras.
+function countLines(text: string, width: number): number {
+  // En Arial 9 cabe más o menos un carácter por unidad de ancho de columna.
+  const capacity = Math.max(1, Math.floor(width));
+  return text.split('\n').reduce((total, paragraph) => {
+    let lines = 1;
+    let used = 0;
+    for (const word of paragraph.split(' ')) {
+      const needed = used === 0 ? word.length : used + 1 + word.length;
+      if (needed <= capacity) {
+        used = needed;
+        continue;
+      }
+      // La palabra pasa a otra línea; si es muy larga, ocupa varias.
+      if (used > 0) lines++;
+      lines += Math.floor((word.length - 1) / capacity);
+      used = ((word.length - 1) % capacity) + 1;
+    }
+    return total + lines;
+  }, 0);
+}
+
+export function fitRowHeight(
+  sheet: ExcelJS.Worksheet,
+  row: number,
+  texts: { text: string; width: number }[],
+): void {
+  const lines = Math.max(
+    1,
+    ...texts.map(({ text, width }) => countLines(text, width)),
+  );
+  sheet.getRow(row).height = Math.min(MAX_ROW_HEIGHT, lines * LINE_HEIGHT + 4);
+}
+
+// 'YYYY-MM-DD' → 'DD/MM/YYYY'. Sin fecha devuelve texto vacío.
+export function formatDate(isoDate: string | null): string {
+  if (!isoDate) return '';
+  const [year, month, day] = isoDate.slice(0, 10).split('-');
+  return `${day}/${month}/${year}`;
+}
+
+export async function toBuffer(workbook: ExcelJS.Workbook): Promise<Buffer> {
+  return Buffer.from(await workbook.xlsx.writeBuffer());
+}
+
+export function attachmentDisposition(filename: string): string {
+  return `attachment; filename="${filename}"`;
+}
