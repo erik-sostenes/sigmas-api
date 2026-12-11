@@ -67,10 +67,12 @@ export interface PurchaseRequestProductItemView {
   finalAmount: number;
 }
 
-// Una decisión registrada (aprobación o rechazo). Lo ven todas las bandejas.
+export type HistoryDecision = 'APROBADO' | 'RECHAZADO' | 'REENVIADO';
+
+// Una decisión o reenvío registrado. Lo ven todas las bandejas.
 export interface PurchaseRequestHistoryView {
   id: string;
-  decision: 'APROBADO' | 'RECHAZADO';
+  decision: HistoryDecision;
   statusBefore: RequestStatus;
   // null si la decisión no cambió el estado (p. ej. un líder aprueba y faltan otros)
   statusAfter: RequestStatus | null;
@@ -241,7 +243,7 @@ export interface HistoryEntry {
   statusBefore: RequestStatus;
   // null si la decisión no cambió el estado de la solicitud
   statusAfter: RequestStatus | null;
-  decision: LeaderDecision;
+  decision: HistoryDecision;
   userId: string;
   justification?: string;
 }
