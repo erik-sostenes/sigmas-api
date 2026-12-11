@@ -138,6 +138,7 @@ type DatabaseInboxRow = {
   comparative_chart_total_amount: string | number | null;
   comparative_chart_awarded_provider_name: string | null;
   comparative_chart_updated_at: Date | null;
+  has_purchase_order: number | boolean;
   technical_annex_id: string | null;
   technical_annex_updated_at: Date | null;
   created_at: Date;
@@ -1331,6 +1332,8 @@ export class PurchaseRequestRepository
          cc.updated_at AS comparative_chart_updated_at,
          ta.id AS technical_annex_id,
          ta.updated_at AS technical_annex_updated_at,
+         EXISTS (SELECT 1 FROM purchase_orders po
+                 WHERE po.purchase_request_id = pr.id) AS has_purchase_order,
          u.id AS requester_id,
          u.title AS requester_title,
          u.first_name AS requester_first_name,
@@ -1457,6 +1460,7 @@ export class PurchaseRequestRepository
               updatedAt: row.technical_annex_updated_at,
             }
           : null,
+      hasPurchaseOrder: Boolean(Number(row.has_purchase_order)),
       requester: {
         id: row.requester_id,
         title: row.requester_title ?? null,

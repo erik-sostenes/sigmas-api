@@ -132,6 +132,8 @@ export interface PurchaseRequestView {
   totalAmountFinal: number;
   comparativeChart: ComparativeChartSummaryView | null;
   technicalAnnex: TechnicalAnnexSummaryView | null;
+  // Recursos Materiales ya generó la orden de compra (requisito para finalizar).
+  hasPurchaseOrder: boolean;
   requester: PurchaseRequestRequesterView;
   isos: { id: number; name: string }[];
   components: PurchaseRequestComponentView[];
@@ -311,6 +313,8 @@ export interface FinalizeReviewInput {
   justification?: string;
 }
 
+export type AuthorizePurchaseOrderInput = FinalizeReviewInput;
+
 // left ports
 export abstract class PurchaseRequestLogicI {
   abstract create(request: PurchaseRequest): Promise<PurchaseRequestID>;
@@ -356,6 +360,9 @@ export abstract class PurchaseRequestLogicI {
   ): Promise<PurchaseRequestView>;
   abstract rejectAsResources(
     input: ResourcesRejectInput,
+  ): Promise<PurchaseRequestView>;
+  abstract authorizePurchaseOrderAsReview(
+    input: AuthorizePurchaseOrderInput,
   ): Promise<PurchaseRequestView>;
   abstract finalizeAsReview(
     input: FinalizeReviewInput,

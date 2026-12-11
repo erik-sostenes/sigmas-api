@@ -6,6 +6,7 @@ import {
 } from './purchase-request.model';
 import {
   type AssignPurchaseTypeInput,
+  type AuthorizePurchaseOrderInput,
   type FinalizeReviewInput,
   type Inbox,
   type InboxFilters,
@@ -24,7 +25,10 @@ import {
   PurchaseRequestLogicI,
   PurchaseRequestRepositoryI,
 } from './purchase-request.ports';
-import { PurchaseRequestNotFoundError } from './purchase-request.errors';
+import {
+  PurchaseOrderRequiredError,
+  PurchaseRequestNotFoundError,
+} from './purchase-request.errors';
 import { INBOX_STAGES, REVIEW_VISIBLE_STATUSES } from './purchase-request.stages';
 
 // Cada área ve las solicitudes desde que le llegan y las conserva como histórico.
@@ -344,8 +348,39 @@ export class PurchaseRequestLogic implements PurchaseRequestLogicI {
     );
   }
 
+  async authorizePurchaseOrderAsReview(
+    input: AuthorizePurchaseOrderInput,
+  ): Promise<PurchaseRequestView> {
+    return await this.decideAsReview(input, (request) =>
+      request.authorizePurchaseOrderByReview(),
+    );
+  }
+
+  // Solo se finaliza cuando Recursos Materiales ya generó la orden de compra.
   async finalizeAsReview(
     input: FinalizeReviewInput,
+  ): Promise<PurchaseRequestView> {
+    const current = await this.getInboxItem(
+      'review',
+      input.userId,
+      input.purchaseRequestId,
+    );
+    if (
+      current.status === 'AUTORIZA_ORDEN_COMPRA' &&
+      !current.hasPurchaseOrder
+    ) {
+      throw new PurchaseOrderRequiredError();
+    }
+    return await this.decideAsReview(input, (request) =>
+      request.finalizeByReview(),
+    );
+  }
+
+  // Decisión de Servicios Administrativos: cambia el estado y lo registra en
+  // el historial como APROBADO.
+  private async decideAsReview(
+    input: FinalizeReviewInput,
+    decide: (request: PurchaseRequest) => void,
   ): Promise<PurchaseRequestView> {
     const found = await this.purchaseRequestRepository.updateWithLock(
       input.purchaseRequestId,
@@ -355,7 +390,7 @@ export class PurchaseRequestLogic implements PurchaseRequestLogicI {
         }
 
         const statusBefore = request.status;
-        request.finalizeByReview();
+        decide(request);
         return {
           statusBefore,
           statusAfter: request.status,

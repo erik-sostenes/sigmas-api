@@ -392,7 +392,7 @@ export class PurchaseRequestController {
   }
 
   // ==========================================
-  // Servicios administrativos ("Revisa"): desde APRUEBA_SUFICIENCIA
+  // Servicios administrativos ("Revisa"): autoriza la orden y finaliza
   // ==========================================
 
   @Get('review')
@@ -432,6 +432,21 @@ export class PurchaseRequestController {
       viewer.userId,
       id,
     );
+  }
+
+  @Post('review/:id/authorize-purchase-order')
+  @RequireRole(ROLE.SERVICIOS_ADMINISTRATIVOS)
+  @HttpCode(HttpStatus.OK)
+  async authorizePurchaseOrder(
+    @CurrentViewer() viewer: Viewer,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: FinalizeReviewDto,
+  ): Promise<PurchaseRequestView> {
+    return await this.purchaseRequestLogic.authorizePurchaseOrderAsReview({
+      purchaseRequestId: id,
+      userId: viewer.userId,
+      justification: dto?.justification,
+    });
   }
 
   @Post('review/:id/finalize')
