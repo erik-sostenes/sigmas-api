@@ -69,6 +69,22 @@ export class PurchaseRequestLogic implements PurchaseRequestLogicI {
     return id;
   }
 
+  async resubmit(
+    id: PurchaseRequestID,
+    requesterId: string,
+    request: PurchaseRequest,
+  ): Promise<PurchaseRequestView> {
+    const found = await this.purchaseRequestRepository.resubmitWithLock(
+      id,
+      requesterId,
+      request,
+    );
+    if (!found) {
+      throw new PurchaseRequestNotFoundError(id);
+    }
+    return await this.getInboxItem('mine', requesterId, id);
+  }
+
   async listInbox(
     inbox: Inbox,
     viewerId: string,

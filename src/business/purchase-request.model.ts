@@ -36,6 +36,13 @@ export const REQUEST_STATUSES = [
 ] as const;
 export type RequestStatus = (typeof REQUEST_STATUSES)[number];
 
+export const EDITABLE_REJECTION_STATUSES: readonly RequestStatus[] = [
+  'RECHAZA_LIDER',
+  'RECHAZA_SUFICIENCIA',
+  'RECHAZA_RECURSOS',
+  'RECHAZA_SUFICIENCIA_FINAL',
+];
+
 export const PURCHASE_TYPES = [
   'COMPRA_MOSTRADOR',
   'COMPRA_ADJ_DIRECTA',

@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
+  EDITABLE_REJECTION_STATUSES,
   PurchaseRequest,
   type PurchaseRequestID,
   type PurchaseRequestProps,
@@ -72,6 +73,7 @@ type DatabasePurchaseRequestRow = {
   segment_number: number;
   folio: string;
   requested_by: string;
+  department_id?: number | null;
   status: RequestStatus;
   purchase_type: PurchaseType | null;
   awarded_provider_id: number | null;
@@ -196,6 +198,97 @@ export class PurchaseRequestRepository
       }
 
       return id;
+    });
+  }
+
+  async resubmitWithLock(
+    id: PurchaseRequestID,
+    requesterId: string,
+    request: PurchaseRequest,
+  ): Promise<boolean> {
+    return this.withTransaction(async (tx) => {
+      const requestRows = (await this.executeOn(
+        tx,
+        `SELECT id, requested_by, status
+         FROM purchase_requests
+         WHERE id = ?
+         FOR UPDATE`,
+        [id],
+      )) as Array<{ id: string; requested_by: string; status: RequestStatus }>;
+
+      const existing = requestRows[0];
+      if (!existing || existing.requested_by !== requesterId) {
+        return false;
+      }
+
+      if (!EDITABLE_REJECTION_STATUSES.includes(existing.status)) {
+        throw new InvalidStatusTransitionError(existing.status, 'SOLICITADO');
+      }
+
+      await this.executeOn(
+        tx,
+        'DELETE FROM comparative_charts WHERE purchase_request_id = ?',
+        [id],
+      );
+      await this.executeOn(
+        tx,
+        'DELETE FROM technical_annexes WHERE purchase_request_id = ?',
+        [id],
+      );
+
+      await this.executeOn(
+        tx,
+        `UPDATE purchase_requests
+         SET status = 'SOLICITADO',
+             purchase_type = NULL,
+             awarded_provider_id = NULL,
+             justification = ?,
+             total_amount_estimated = ?,
+             final_subtotal = 0.00,
+             final_iva = 0.00,
+             final_retention_iva = 0.00,
+             final_retention_isr = 0.00,
+             total_amount_final = 0.00
+         WHERE id = ?`,
+        [request.justification, request.totalAmountEstimated, id],
+      );
+
+      await this.executeOn(
+        tx,
+        'DELETE FROM purchase_request_isos WHERE purchase_request_id = ?',
+        [id],
+      );
+      await this.insertPurchaseRequestIsos(tx, id, request.isoIds);
+
+      // ON DELETE SET NULL conserva las decisiones previas de líderes en el historial.
+      await this.executeOn(
+        tx,
+        'DELETE FROM request_components WHERE purchase_request_id = ?',
+        [id],
+      );
+      for (const component of request.requestComponents) {
+        await this.insertRequestComponent(tx, id, component);
+      }
+
+      await this.executeOn(
+        tx,
+        'DELETE FROM product_items WHERE purchase_request_id = ?',
+        [id],
+      );
+      for (const [position, item] of request.productItems.entries()) {
+        await this.insertProductItem(tx, id, item, position);
+      }
+
+      await this.executeOn(
+        tx,
+        `INSERT INTO purchase_request_history
+           (purchase_request_id, request_component_id, status_before, status_after,
+            decision, user_id, justification)
+         VALUES (?, NULL, ?, 'SOLICITADO', 'REENVIADO', ?, NULL)`,
+        [id, existing.status, requesterId],
+      );
+
+      return true;
     });
   }
 
@@ -608,16 +701,17 @@ export class PurchaseRequestRepository
         tx,
         `INSERT INTO purchase_requests
            (parent_request_id, request_number, segment_number, requested_by,
-            status, purchase_type, awarded_provider_id, justification,
+            department_id, status, purchase_type, awarded_provider_id, justification,
             total_amount_estimated, final_subtotal, final_iva,
             final_retention_iva, final_retention_isr, total_amount_final)
-         VALUES (?, ?, ?, ?, 'AUTORIZA_SUFICIENCIA', NULL, NULL, ?, ?, 0.00, 0.00, 0.00, 0.00, 0.00)
+         VALUES (?, ?, ?, ?, ?, 'AUTORIZA_SUFICIENCIA', NULL, NULL, ?, ?, 0.00, 0.00, 0.00, 0.00, 0.00)
          RETURNING id`,
         [
           rootParentId,
           row.request_number,
           nextSegment,
           row.requested_by,
+          row.department_id ?? null,
           row.justification,
           derivedEstimated,
         ],

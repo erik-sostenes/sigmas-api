@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
   UseFilters,
   UseGuards,
@@ -109,6 +110,18 @@ export class PurchaseRequestController {
       viewer.userId,
       id,
     );
+  }
+
+  @Put('mine/:id')
+  @RequireRole(ROLE.SOLICITANTE)
+  @HttpCode(HttpStatus.OK)
+  async resubmitMine(
+    @CurrentViewer() viewer: Viewer,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: CreatePurchaseRequestDto,
+  ): Promise<PurchaseRequestView> {
+    const request = this.buildDomainRequest(viewer.userId, dto);
+    return await this.purchaseRequestLogic.resubmit(id, viewer.userId, request);
   }
 
   // ==========================================
@@ -388,6 +401,16 @@ export class PurchaseRequestController {
     @CurrentViewer() viewer: Viewer,
     @Body() dto: CreatePurchaseRequestDto,
   ): Promise<{ id: string }> {
+    const request = this.buildDomainRequest(viewer.userId, dto);
+    const id = await this.purchaseRequestLogic.create(request);
+
+    return { id };
+  }
+
+  private buildDomainRequest(
+    requesterId: string,
+    dto: CreatePurchaseRequestDto,
+  ): PurchaseRequest {
     const components = (dto.requestComponents ?? []).map((c) =>
       RequestComponent.create({
         componentId: c.componentId,
@@ -407,16 +430,12 @@ export class PurchaseRequestController {
       }),
     );
 
-    const request = PurchaseRequest.create({
-      requestedBy: viewer.userId,
+    return PurchaseRequest.create({
+      requestedBy: requesterId,
       justification: dto.justification,
       isoIds: dto.isoIds,
       requestComponents: components,
       productItems: items,
     });
-
-    const id = await this.purchaseRequestLogic.create(request);
-
-    return { id };
   }
 }

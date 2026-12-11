@@ -295,6 +295,11 @@ export interface SendToSufficiencyInput {
 // left ports
 export abstract class PurchaseRequestLogicI {
   abstract create(request: PurchaseRequest): Promise<PurchaseRequestID>;
+  abstract resubmit(
+    id: PurchaseRequestID,
+    requesterId: string,
+    request: PurchaseRequest,
+  ): Promise<PurchaseRequestView>;
   abstract listInbox(
     inbox: Inbox,
     viewerId: string,
@@ -338,6 +343,11 @@ export abstract class PurchaseRequestLogicI {
 // right ports
 export abstract class PurchaseRequestRepositoryI {
   abstract save(request: PurchaseRequest): Promise<PurchaseRequestID>;
+  abstract resubmitWithLock(
+    id: PurchaseRequestID,
+    requesterId: string,
+    request: PurchaseRequest,
+  ): Promise<boolean>;
   abstract listInbox(
     query: ListInboxRepoQuery,
   ): Promise<PaginatedPurchaseRequests>;
