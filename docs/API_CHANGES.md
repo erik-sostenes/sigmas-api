@@ -21,10 +21,11 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 | `PUT /api/v1/purchase-requests/mine/:id`                                     | 🔜      | Nuevo. El solicitante edita y reenvía una solicitud rechazada antes de `APRUEBA_SUFICIENCIA`                   |
 | `POST /api/v1/purchase-requests/resources/:id/reject`                        | 🔜      | Nuevo. Recursos Materiales rechaza antes de enviar a 2ª validación (elimina Cuadro/Anexo si existen)           |
 | `POST .../sufficiency/:id/final-decision`                                    | 🔜      | Actualización. `RECHAZA_SUFICIENCIA_FINAL` deja de ser terminal, elimina Cuadro/Anexo y regresa al solicitante |
-| `GET /providers/:id`, `POST /providers`, `PATCH /providers/:id`              | 🔜      | Nuevo. Alta rápida (`rfc` + `name`), edición completa y desactivación de proveedores (`recursos_materiales`)   |
+| `GET /providers/:id`, `POST /providers`, `PATCH /providers/:id`              | 🔜      | Nuevo. Alta desde bandeja, detalle, edición completa y desactivación de proveedores (`recursos_materiales`)     |
+| `GET .../review`, `/:id`, `/summary` y `POST .../review/:id/finalize`        | 🔜      | Nuevo. Bandeja de Servicios Administrativos (`Por finalizar` / `Finalizadas`) y acción `Finalizar` → `FINALIZADA` |
 | `productItems` en todas las respuestas                                       | ✅      | Ahora salen **en el orden en que se capturaron**                                                               |
 | Campo `history` en todas las respuestas                                      | ✅ / 🔜 | Quién aprobó, rechazó o reenvió (`REENVIADO`), cuándo y por qué                                                |
-| Catálogo de estados                                                          | ✅ / 🔜 | Hay 7 estados nuevos y se reincorpora `RECHAZA_RECURSOS`                                                       |
+| Catálogo de estados                                                          | ✅ / 🔜 | Se reincorpora `RECHAZA_RECURSOS` y se reemplazan los 6 estados posteriores por `FINALIZADA`                   |
 
 ---
 
@@ -755,12 +756,14 @@ La respuesta tiene la forma de siempre: `{ "statusCode", "error", "message" }`.
 
 **Base de datos:** se editó la migración `20261027165413_schemas.sql`. Hay que recrear la base local.
 
-## 🔜 Fase 9: Devolución y edición de rechazos, rechazo de Recursos Materiales y gestión de Proveedores
+## 🔜 Fase 9: Devolución y edición de rechazos, rechazo de Recursos Materiales, Proveedores y cierre en Servicios Administrativos
 
 ### Cambios en esquema de base de datos (entorno de desarrollo)
 
 - Se actualiza directamente el único archivo [`db/migrations/20261027165413_schemas.sql`](../db/migrations/20261027165413_schemas.sql) (sin crear migraciones nuevas; en desarrollo se vuelve a levantar la BD desde cero):
-  - Se agrega `'RECHAZA_RECURSOS'` a los `ENUM` de `purchase_requests.status`, `purchase_request_history.status_before` y `purchase_request_history.status_after`.
+  - En los `ENUM` de `purchase_requests.status`, `purchase_request_history.status_before` y `purchase_request_history.status_after`:
+    - Se agrega `'RECHAZA_RECURSOS'` y `'FINALIZADA'`.
+    - Se eliminan los 6 estados sin uso posteriores a `APRUEBA_SUFICIENCIA`: `'APRUEBA_REVISION'`, `'RECHAZA_REVISION'`, `'AUTORIZA_DIRECCION'`, `'RECHAZA_DIRECCION'`, `'APRUEBA_FISCAL'` y `'RECHAZA_FISCAL'`.
   - Se agrega `'REENVIADO'` al `ENUM` de `purchase_request_history.decision` (`'APROBADO'`, `'RECHAZADO'`, `'REENVIADO'`).
   - `purchase_request_history.request_component_id` cambia de `ON DELETE CASCADE` a `ON DELETE SET NULL` para conservar los rechazos previos de líderes cuando el solicitante edita las filas de distribución.
   - La tabla `providers` **no** sufre cambios de columnas ni estructura.
@@ -829,22 +832,44 @@ La respuesta tiene la forma de siempre: `{ "statusCode", "error", "message" }`.
 
 ### 4. Gestión de Proveedores (`/api/v1/providers`, exclusivo `recursos_materiales`)
 
-Todas las rutas de `/api/v1/providers` exigen usuario activo con rol `recursos_materiales` (`403 Forbidden` para otros roles). No se agregan columnas nuevas a `providers`.
+Todas las rutas de `/api/v1/providers` exigen usuario activo con rol `recursos_materiales` (`403 Forbidden` para otros roles). No se agregan columnas nuevas a `providers`. Los proveedores nuevos se registran desde la bandeja `"Proveedores"` (sin alta rápida desde las pantallas de compra).
 
 | Método y ruta                 | Propósito                                   | Body / Query                                                                                                                       | Respuesta                                                                                                                   |
 | ----------------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | `GET /api/v1/providers`       | Listar proveedores (ya existente, ampliado) | Query opcional: `active` (`true` \| `false`; sin filtro o `all` según bandeja), `search` (nombre o RFC)                            | `200`, `Provider[]` con campos completos (`id`, `rfc`, `name`, `isActive`, `phone`, `email`, `bank`, `clabe`, `taxAddress`) |
 | `GET /api/v1/providers/:id`   | Detalle de un proveedor                     | —                                                                                                                                  | `200`, `Provider`                                                                                                           |
-| `POST /api/v1/providers`      | Alta rápida (`rfc` + `name`) o completa     | `rfc` (12–13 chars, se normaliza a mayúsculas), `name` (obligatorio) y opcionales: `phone`, `email`, `bank`, `clabe`, `taxAddress` | `201`, `Provider` creado con `isActive: true`                                                                               |
+| `POST /api/v1/providers`      | Alta de proveedor                           | `rfc` (12–13 chars, se normaliza a mayúsculas), `name` (obligatorio) y opcionales: `phone`, `email`, `bank`, `clabe`, `taxAddress` | `201`, `Provider` creado con `isActive: true`                                                                               |
 | `PATCH /api/v1/providers/:id` | Completar, editar o desactivar/reactivar    | Cualquier subconjunto de `rfc`, `name`, `isActive`, `phone`, `email`, `bank`, `clabe`, `taxAddress`                                | `200`, `Provider` actualizado                                                                                               |
 
 - **Sin borrado físico:** para dar de baja un proveedor se envía `PATCH /api/v1/providers/:id` con `{ "isActive": false }` (preservando la integridad referencial de compras y cuadros comparativos históricos).
 - **Errores posibles:** `400 Bad Request` (RFC con longitud distinta a 12–13 caracteres o formato inválido, campos inválidos), `403 Forbidden`, `404 ProviderNotFoundError`, `409 ProviderRfcAlreadyExistsError` (RFC duplicado).
 
+### 5. Servicios Administrativos ("Revisa") y vista previa del reverso de solicitud
+
+#### Bandeja `review` (exclusiva `servicios_administrativos`)
+
+- `GET /api/v1/purchase-requests/review`: lista paginada (`status`, `statusGroup`, `search`, `page`, `limit`). Muestra únicamente solicitudes desde `APRUEBA_SUFICIENCIA` (`por_validar` → `"Por finalizar"`) y `FINALIZADA` (`aprobadas` → `"Finalizadas"`).
+- `GET /api/v1/purchase-requests/review/summary`: conteos por etapa (`por_validar`, `en_proceso`, `aprobadas`, `rechazadas`).
+- `GET /api/v1/purchase-requests/review/:id`: regresa el `PurchaseRequestView` completo (montos estimados y finales, `comparativeChart`, `technicalAnnex`, `awardedProvider` e historial).
+- `POST /api/v1/purchase-requests/review/:id/finalize`: acción única **"Finalizar"**. Sin body obligatorio (no bloquea por datos opcionales del proveedor). Transiciona `APRUEBA_SUFICIENCIA` → `FINALIZADA`, inserta en historial `decision: "APROBADO"` y regresa el `PurchaseRequestView` actualizado (`200 OK`).
+  - **Errores posibles:** `403 Forbidden` (sin rol `servicios_administrativos`), `404 PurchaseRequestNotFoundError` (no existe o aún no es visible), `409 InvalidStatusTransitionError` (ya no está en `APRUEBA_SUFICIENCIA`).
+
+#### Consulta en solo lectura de Cuadro Comparativo y Anexo Técnico
+
+- `GET /api/v1/comparative-charts/:id` y `GET /api/v1/technical-annexes/:id` ahora permiten acceso **`GET` de solo lectura** a usuarios activos con rol `servicios_administrativos` cuando la solicitud esté en `APRUEBA_SUFICIENCIA` o `FINALIZADA`.
+- El listado en bandejas (`GET /comparative-charts`, `GET /technical-annexes`), creación, edición y eliminación continúan exclusivos de `recursos_materiales`.
+
+#### Campos de `awardedProvider` en `PurchaseRequestView` (para vista previa del reverso)
+
+- `PurchaseRequestView.awardedProvider` se amplía con los datos bancarios y de contacto existentes en `providers`:
+  `{ id, rfc, name, bank, clabe, email }` (`bank`, `clabe` y `email` como `string | null`).
+- Por ahora la generación `.xlsx` en el servidor queda pendiente; el front arma la vista previa de **"Imprimir reverso de solicitud"** (`formato-pagina2-solicitud`) con estos datos cuando `status === 'FINALIZADA'`.
+
 ### Qué hacer en el front (`sigmas`)
 
-- **Esquemas e historial (`src/features/solicitudes/schemas/purchaseRequest.js`, `RequestHistory.jsx`):**
-  - Reincorporar `RECHAZA_RECURSOS` en `REQUEST_STATUSES` y actualizar `tests/purchaseRequests.test.mjs` (donde hoy se espera que `RECHAZA_RECURSOS` falle).
+- **Esquemas, etapas e historial (`src/features/solicitudes/schemas/purchaseRequest.js`, `RequestHistory.jsx`):**
+  - Reincorporar `RECHAZA_RECURSOS`, agregar `FINALIZADA` y eliminar los 6 estados viejos (`APRUEBA_REVISION`, `RECHAZA_REVISION`, `AUTORIZA_DIRECCION`, `RECHAZA_DIRECCION`, `APRUEBA_FISCAL`, `RECHAZA_FISCAL`) en `REQUEST_STATUSES`; actualizar `tests/purchaseRequests.test.mjs`.
+  - Ampliar `awardedProvider` en `purchaseRequestSchema` con `bank`, `clabe` y `email` (`nullable()`).
   - Aceptar `decision: 'REENVIADO'` en el esquema de `history` y mostrarlo en la línea de tiempo (`Editó y reenvió...`).
 - **Rechazo en Recursos Materiales:**
   - Agregar botón **"Rechazar solicitud"** para `recursos_materiales` en detalle (`ResourcesWorkflowSection.jsx`), `ComparativeChartPage.jsx` y `TechnicalAnnexPage.jsx` mientras el estado sea `AUTORIZA_SUFICIENCIA` o `EN_REVISION_RECURSOS`.
@@ -852,6 +877,9 @@ Todas las rutas de `/api/v1/providers` exigen usuario activo con rol `recursos_m
 - **Edición y reenvío por solicitante:**
   - Actualizar los textos de confirmación de rechazo de líderes y ambas suficiencias (ya no son definitivos).
   - En `PurchaseRequestDetail.jsx`, para el solicitante en cualquiera de los 4 estados de rechazo (`RECHAZA_LIDER`, `RECHAZA_SUFICIENCIA`, `RECHAZA_RECURSOS`, `RECHAZA_SUFICIENCIA_FINAL`), mostrar el botón **"Editar y reenviar solicitud"** hacia la vista de edición en `NewRequest.jsx`, mostrando arriba la justificación del rechazo y consumiendo `PUT /api/v1/purchase-requests/mine/:id`.
-- **Proveedores:**
-  - Agregar botón **`Nuevo proveedor`** junto al selector de proveedor en Compra de mostrador, Cuadro comparativo y el modal de Invitación/Licitación sin Cuadro Comparativo; al crear con RFC y Nombre vía `POST /api/v1/providers`, recargar la lista sin perder el avance capturado y seleccionar al nuevo proveedor.
-  - Agregar bandeja **"Proveedores"** en el menú de Recursos Materiales para listar, buscar, filtrar activos/inactivos, identificar registros incompletos, completar/editar sus campos y desactivar/reactivar vía `PATCH /api/v1/providers/:id`.
+- **Proveedores (solo bandeja):**
+  - Agregar la bandeja **"Proveedores"** en el menú de Recursos Materiales para listar, buscar, filtrar activos/inactivos, dar de alta nuevos proveedores, editar/completar sus campos y desactivar/reactivar vía `GET`/`POST`/`PATCH /api/v1/providers`. (No se agrega botón rápido en las pantallas de compra).
+- **Servicios Administrativos (`servicios_administrativos`) y reverso de solicitud:**
+  - Habilitar la bandeja de `servicios_administrativos` (`inbox: 'review'`) con las vistas **"Por finalizar"** (`APRUEBA_SUFICIENCIA`) y **"Finalizadas"** (`FINALIZADA`).
+  - Mostrar el detalle completo (montos estimados y reales, más el acceso en solo lectura al Cuadro Comparativo / Anexo Técnico desde el detalle) y únicamente el botón **"Finalizar"** (`POST /api/v1/purchase-requests/review/:id/finalize`).
+  - En el detalle del **solicitante** (`inbox === 'mine'`) cuando `status === 'FINALIZADA'`, mostrar el botón **"Imprimir reverso de solicitud"** para abrir la vista previa del formato página 2 (`formato-pagina2-solicitud`) precargada con `awardedProvider.name`, `totalAmountFinal` + cantidad con letra, `awardedProvider.bank`, `awardedProvider.clabe` y `awardedProvider.email`.
