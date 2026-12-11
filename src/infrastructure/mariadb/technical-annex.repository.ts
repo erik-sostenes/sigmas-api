@@ -2,7 +2,10 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Pool } from 'mariadb';
 import { MARIADB_POOL } from './mariadb.connection';
 import { MariaDBRepository, type Tx } from './mariadb.repository';
-import { INBOX_STAGES } from '../../business/purchase-request.stages';
+import {
+  INBOX_STAGES,
+  REVIEW_VISIBLE_STATUSES,
+} from '../../business/purchase-request.stages';
 import type {
   PurchaseType,
   RequestStatus,
@@ -43,15 +46,11 @@ import {
 const RESOURCES_VISIBLE_STATUSES: readonly RequestStatus[] = [
   'AUTORIZA_SUFICIENCIA',
   'EN_REVISION_RECURSOS',
+  'RECHAZA_RECURSOS',
   'PENDIENTE_APROBACION_SUFICIENCIA',
   'APRUEBA_SUFICIENCIA',
   'RECHAZA_SUFICIENCIA_FINAL',
-  'APRUEBA_REVISION',
-  'RECHAZA_REVISION',
-  'AUTORIZA_DIRECCION',
-  'RECHAZA_DIRECCION',
-  'APRUEBA_FISCAL',
-  'RECHAZA_FISCAL',
+  'FINALIZADA',
 ];
 
 type AnnexRow = {
@@ -251,6 +250,7 @@ export class TechnicalAnnexRepository
   async findById(
     id: string,
     viewerId: string,
+    inbox: 'resources' | 'review' = 'resources',
   ): Promise<TechnicalAnnexDetailView | null> {
     const annexRows = (await this.execute(
       `SELECT id, purchase_request_id,
@@ -268,8 +268,14 @@ export class TechnicalAnnexRepository
     const request = await this.purchaseRequestRepository.findInboxItem({
       id: annex.purchase_request_id,
       viewerId,
-      visibility: { kind: 'statuses', statuses: RESOURCES_VISIBLE_STATUSES },
-      stages: INBOX_STAGES.resources,
+      visibility: {
+        kind: 'statuses',
+        statuses:
+          inbox === 'review'
+            ? REVIEW_VISIBLE_STATUSES
+            : RESOURCES_VISIBLE_STATUSES,
+      },
+      stages: inbox === 'review' ? INBOX_STAGES.review : INBOX_STAGES.resources,
     });
     if (!request) return null;
 

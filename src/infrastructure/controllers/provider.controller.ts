@@ -1,37 +1,32 @@
 import {
+  Body,
   Controller,
   Get,
   HttpCode,
   HttpStatus,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
   Query,
+  UseFilters,
   UseGuards,
 } from '@nestjs/common';
-import { Transform } from 'class-transformer';
-import { IsBoolean, IsOptional, IsString, MaxLength } from 'class-validator';
 import type { Provider } from '../../business/provider.model';
 import { ProviderLogicI } from '../../business/provider.ports';
 import { ROLE } from '../../business/role-codes';
 import { ClerkAuthGuard } from './guards/clerk-auth.guard';
 import { RequireRole, RolesGuard } from './guards/roles.guard';
-
-export class ProviderQueryDto {
-  @IsOptional()
-  @Transform(({ value }) => {
-    if (value === 'true' || value === true) return true;
-    if (value === 'false' || value === false) return false;
-    return value;
-  })
-  @IsBoolean({ message: 'active debe ser true o false.' })
-  active?: boolean = true;
-
-  @IsOptional()
-  @IsString({ message: 'search debe ser texto.' })
-  @MaxLength(100, { message: 'search no puede exceder 100 caracteres.' })
-  search?: string;
-}
+import {
+  CreateProviderDto,
+  ProviderQueryDto,
+  UpdateProviderDto,
+} from './provider.dto';
+import { ProviderExceptionFilter } from './provider-exception.filter';
 
 @Controller('api/v1/providers')
 @UseGuards(ClerkAuthGuard, RolesGuard)
+@UseFilters(ProviderExceptionFilter)
 @RequireRole(ROLE.RECURSOS_MATERIALES)
 export class ProviderController {
   constructor(private readonly providerLogic: ProviderLogicI) {}
@@ -42,6 +37,46 @@ export class ProviderController {
     return await this.providerLogic.getProviders({
       activeOnly: query.active !== false,
       search: query.search,
+    });
+  }
+
+  @Get(':id')
+  @HttpCode(HttpStatus.OK)
+  async getProviderById(
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<Provider> {
+    return await this.providerLogic.getProviderById(id);
+  }
+
+  @Post()
+  @HttpCode(HttpStatus.CREATED)
+  async createProvider(@Body() dto: CreateProviderDto): Promise<Provider> {
+    return await this.providerLogic.createProvider({
+      rfc: dto.rfc,
+      name: dto.name,
+      phone: dto.phone,
+      email: dto.email,
+      bank: dto.bank,
+      clabe: dto.clabe,
+      taxAddress: dto.taxAddress,
+    });
+  }
+
+  @Patch(':id')
+  @HttpCode(HttpStatus.OK)
+  async updateProvider(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateProviderDto,
+  ): Promise<Provider> {
+    return await this.providerLogic.updateProvider(id, {
+      rfc: dto.rfc,
+      name: dto.name,
+      isActive: dto.isActive,
+      phone: dto.phone,
+      email: dto.email,
+      bank: dto.bank,
+      clabe: dto.clabe,
+      taxAddress: dto.taxAddress,
     });
   }
 }

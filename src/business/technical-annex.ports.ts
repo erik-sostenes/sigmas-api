@@ -123,6 +123,7 @@ export abstract class TechnicalAnnexLogicI {
   abstract getById(
     id: string,
     viewerId: string,
+    inbox?: 'resources' | 'review',
   ): Promise<TechnicalAnnexDetailView>;
   abstract create(
     viewerId: string,
@@ -143,6 +144,7 @@ export abstract class TechnicalAnnexRepositoryI {
   abstract findById(
     id: string,
     viewerId: string,
+    inbox?: 'resources' | 'review',
   ): Promise<TechnicalAnnexDetailView | null>;
   abstract createWithLock(
     viewerId: string,

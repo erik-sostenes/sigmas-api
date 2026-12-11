@@ -13,9 +13,9 @@ import { ViewerRepositoryI } from '../../../business/viewer.ports';
 
 const REQUIRED_ROLE_KEY = 'requiredRole';
 
-// Rol que necesita la ruta (o el controller completo) para entrar.
-export const RequireRole = (role: RoleCode) =>
-  SetMetadata(REQUIRED_ROLE_KEY, role);
+// Rol(es) permitido(s) en la ruta (o el controller completo) para entrar.
+export const RequireRole = (...roles: RoleCode[]) =>
+  SetMetadata(REQUIRED_ROLE_KEY, roles);
 
 // Inyecta el Viewer que dejó RolesGuard en la request.
 export const CurrentViewer = createParamDecorator(
@@ -44,11 +44,15 @@ export class RolesGuard implements CanActivate {
       );
     }
 
-    const requiredRole = this.reflector.getAllAndOverride<
-      RoleCode | undefined
+    const requiredRoles = this.reflector.getAllAndOverride<
+      RoleCode[] | undefined
     >(REQUIRED_ROLE_KEY, [context.getHandler(), context.getClass()]);
 
-    if (requiredRole && !viewer.roleCodes.includes(requiredRole)) {
+    if (
+      requiredRoles &&
+      requiredRoles.length > 0 &&
+      !requiredRoles.some((role) => viewer.roleCodes.includes(role))
+    ) {
       throw new ForbiddenException(
         'No tienes el rol necesario para esta sección.',
       );

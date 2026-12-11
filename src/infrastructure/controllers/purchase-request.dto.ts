@@ -214,6 +214,15 @@ export class FinalSufficiencyDecisionDto {
   justification?: string;
 }
 
+export class ResourcesRejectDto {
+  @IsOptional()
+  @IsString({ message: 'justification debe ser texto.' })
+  @MaxLength(2000, {
+    message: 'justification no puede exceder 2000 caracteres.',
+  })
+  justification?: string;
+}
+
 export class ResourcesInboxQueryDto extends InboxQueryDto {
   @IsOptional()
   @Transform(({ value }) => {
@@ -323,4 +332,13 @@ export class SendToSufficiencyDto {
   @ValidateNested({ each: true })
   @Type(() => ComponentFinalAmountDto)
   componentFinalAmounts?: ComponentFinalAmountDto[];
+}
+
+export class FinalizeReviewDto {
+  @IsOptional()
+  @IsString({ message: 'justification debe ser texto.' })
+  @MaxLength(2000, {
+    message: 'justification no puede exceder 2000 caracteres.',
+  })
+  justification?: string;
 }

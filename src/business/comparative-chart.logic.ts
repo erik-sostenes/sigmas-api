@@ -35,8 +35,13 @@ export class ComparativeChartLogic implements ComparativeChartLogicI {
   async getById(
     id: string,
     viewerId: string,
+    inbox: 'resources' | 'review' = 'resources',
   ): Promise<ComparativeChartDetailView> {
-    const chart = await this.comparativeChartRepository.findById(id, viewerId);
+    const chart = await this.comparativeChartRepository.findById(
+      id,
+      viewerId,
+      inbox,
+    );
     if (!chart) {
       throw new ComparativeChartNotFoundError(id);
     }

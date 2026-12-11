@@ -1,6 +1,117 @@
+import { InvalidProviderFieldError } from './provider.errors';
+
+export const TAX_ADDRESS_KEYS = [
+  'tipo_vialidad',
+  'calle',
+  'numero_exterior',
+  'numero_interior',
+  'tipo_asentamiento',
+  'colonia',
+  'clave_localidad',
+  'localidad',
+  'clave_municipio',
+  'municipio',
+  'clave_entidad_federativa',
+  'entidad_federativa',
+  'codigo_postal',
+] as const;
+
+export type TaxAddressKey = (typeof TAX_ADDRESS_KEYS)[number];
+export type ProviderTaxAddress = Partial<Record<TaxAddressKey, string | null>>;
+
 export interface Provider {
   id: number;
   rfc: string;
   name: string;
   isActive: boolean;
+  phone: string | null;
+  email: string | null;
+  bank: string | null;
+  clabe: string | null;
+  taxAddress: ProviderTaxAddress | null;
+}
+
+export interface CreateProviderInput {
+  rfc: string;
+  name: string;
+  phone?: string | null;
+  email?: string | null;
+  bank?: string | null;
+  clabe?: string | null;
+  taxAddress?: ProviderTaxAddress | null;
+}
+
+export interface UpdateProviderInput {
+  rfc?: string;
+  name?: string;
+  isActive?: boolean;
+  phone?: string | null;
+  email?: string | null;
+  bank?: string | null;
+  clabe?: string | null;
+  taxAddress?: ProviderTaxAddress | null;
+}
+
+export function normalizeRfc(raw: string): string {
+  const normalized = raw.trim().toUpperCase();
+  if (!/^[A-ZÑ&0-9]{12,13}$/.test(normalized)) {
+    throw new InvalidProviderFieldError(
+      'rfc',
+      'debe tener 12 o 13 caracteres alfanuméricos sin espacios',
+    );
+  }
+  return normalized;
+}
+
+export function normalizeRequiredName(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    throw new InvalidProviderFieldError('name', 'es obligatorio');
+  }
+  if (trimmed.length > 255) {
+    throw new InvalidProviderFieldError(
+      'name',
+      'no puede exceder 255 caracteres',
+    );
+  }
+  return trimmed;
+}
+
+export function normalizeOptionalText(
+  raw: string | null | undefined,
+  maxLength: number,
+  field: string,
+): string | null | undefined {
+  if (raw === undefined) return undefined;
+  if (raw === null) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (trimmed.length > maxLength) {
+    throw new InvalidProviderFieldError(
+      field,
+      `no puede exceder ${maxLength} caracteres`,
+    );
+  }
+  return trimmed;
+}
+
+export function normalizeTaxAddress(
+  raw: ProviderTaxAddress | null | undefined,
+): ProviderTaxAddress | null | undefined {
+  if (raw === undefined) return undefined;
+  if (raw === null) return null;
+
+  const cleaned: ProviderTaxAddress = {};
+  let hasContent = false;
+  for (const key of TAX_ADDRESS_KEYS) {
+    const val = raw[key];
+    if (typeof val === 'string') {
+      const trimmed = val.trim();
+      if (trimmed) {
+        cleaned[key] = trimmed;
+        hasContent = true;
+      }
+    }
+  }
+  return hasContent ? cleaned : null;
 }
