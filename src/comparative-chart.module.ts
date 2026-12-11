@@ -9,6 +9,7 @@ import {
   ComparativeChartRepositoryI,
 } from './business/comparative-chart.ports';
 import { ComparativeChartRepository } from './infrastructure/mariadb/comparative-chart.repository';
+import { ComparativeChartXlsx } from './infrastructure/xlsx/comparative-chart.xlsx';
 
 @Module({
   imports: [MariaDbModule, ViewerModule, PurchaseRequestModule],
@@ -19,6 +20,7 @@ import { ComparativeChartRepository } from './infrastructure/mariadb/comparative
       provide: ComparativeChartRepositoryI,
       useClass: ComparativeChartRepository,
     },
+    ComparativeChartXlsx,
   ],
 })
 export class ComparativeChartModule {}

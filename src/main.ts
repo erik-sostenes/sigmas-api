@@ -27,6 +27,8 @@ async function bootstrap() {
   app.enableCors({
     origin: allowedOrigins,
     methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE'],
+    // Para que el front lea el nombre de los archivos que descarga.
+    exposedHeaders: ['Content-Disposition'],
   });
 
   app.useGlobalPipes(
