@@ -47,7 +47,7 @@ type ProviderRow = {
   clabe: string | null;
 } & Record<TaxAddressColumn, string | null>;
 
-const TAX_ADDRESS_COLUMN_LIST = TAX_ADDRESS_KEYS.map(
+export const TAX_ADDRESS_COLUMN_LIST = TAX_ADDRESS_KEYS.map(
   (key) => TAX_ADDRESS_COLUMNS[key],
 );
 
@@ -55,6 +55,17 @@ const PROVIDER_COLUMNS = [
   'id, rfc, name, is_active, phone, email, bank, clabe',
   ...TAX_ADDRESS_COLUMN_LIST,
 ].join(', ');
+
+// Arma el domicilio fiscal desde las columnas de una fila de providers.
+export function taxAddressFromRow(
+  row: Partial<Record<TaxAddressColumn, string | null>>,
+): ProviderTaxAddress | null {
+  const taxAddress: ProviderTaxAddress = {};
+  for (const key of TAX_ADDRESS_KEYS) {
+    taxAddress[key] = row[TAX_ADDRESS_COLUMNS[key]];
+  }
+  return normalizeTaxAddress(taxAddress) ?? null;
+}
 
 // Valores en el mismo orden que TAX_ADDRESS_COLUMN_LIST.
 function toTaxAddressValues(
@@ -221,14 +232,6 @@ export class ProviderMariaDBRepository implements ProviderRepositoryI {
     return await this.findById(id);
   }
 
-  private mapTaxAddress(row: ProviderRow): ProviderTaxAddress | null {
-    const taxAddress: ProviderTaxAddress = {};
-    for (const key of TAX_ADDRESS_KEYS) {
-      taxAddress[key] = row[TAX_ADDRESS_COLUMNS[key]];
-    }
-    return normalizeTaxAddress(taxAddress) ?? null;
-  }
-
   private mapRow(row: ProviderRow): Provider {
     return {
       id: Number(row.id),
@@ -239,7 +242,7 @@ export class ProviderMariaDBRepository implements ProviderRepositoryI {
       email: row.email ?? null,
       bank: row.bank ?? null,
       clabe: row.clabe ?? null,
-      taxAddress: this.mapTaxAddress(row),
+      taxAddress: taxAddressFromRow(row),
     };
   }
 }

@@ -95,6 +95,35 @@ export function normalizeOptionalText(
   return trimmed;
 }
 
+// Domicilio fiscal en una sola línea, sin las claves numéricas. Sigue el
+// mismo orden que formatTaxAddress del front.
+export function formatTaxAddress(
+  taxAddress: ProviderTaxAddress | null,
+): string | null {
+  if (!taxAddress) return null;
+  const join = (parts: (string | null | undefined)[], separator: string) =>
+    parts.filter(Boolean).join(separator);
+  const text = join(
+    [
+      join([taxAddress.tipo_vialidad, taxAddress.calle], ' '),
+      taxAddress.numero_exterior ? `#${taxAddress.numero_exterior}` : '',
+      taxAddress.numero_interior ? `Int. ${taxAddress.numero_interior}` : '',
+      join([taxAddress.tipo_asentamiento, taxAddress.colonia], ' '),
+      taxAddress.codigo_postal ? `C.P. ${taxAddress.codigo_postal}` : '',
+      join(
+        [
+          taxAddress.localidad,
+          taxAddress.municipio,
+          taxAddress.entidad_federativa,
+        ],
+        ', ',
+      ),
+    ],
+    ', ',
+  );
+  return text || null;
+}
+
 export function normalizeTaxAddress(
   raw: ProviderTaxAddress | null | undefined,
 ): ProviderTaxAddress | null | undefined {

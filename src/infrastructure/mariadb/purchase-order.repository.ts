@@ -2,7 +2,12 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Pool } from 'mariadb';
 import { MARIADB_POOL } from './mariadb.connection';
 import { MariaDBRepository, type Row, type Tx } from './mariadb.repository';
+import {
+  TAX_ADDRESS_COLUMN_LIST,
+  taxAddressFromRow,
+} from './provider.mariadb.repository';
 import { amountInWords } from '../../business/amount-in-words';
+import { formatTaxAddress } from '../../business/provider.model';
 import type { PurchaseType } from '../../business/purchase-request.model';
 import {
   computePurchaseOrder,
@@ -28,26 +33,6 @@ const ORDER_COLUMNS = `
   provider_phone, provider_email, delivery_address,
   DATE_FORMAT(delivery_date, '%Y-%m-%d') AS delivery_date,
   subtotal, iva, retention_iva, retention_isr, total, created_at`;
-
-// tax_address es JSON; se muestra como una sola línea de texto.
-function formatTaxAddress(raw: unknown): string | null {
-  if (raw === null || raw === undefined || raw === '') return null;
-  let value: unknown = raw;
-  if (typeof raw === 'string') {
-    try {
-      value = JSON.parse(raw);
-    } catch {
-      return raw;
-    }
-  }
-  if (value && typeof value === 'object') {
-    const text = Object.values(value as Record<string, unknown>)
-      .filter((part) => part !== null && String(part).trim() !== '')
-      .join(', ');
-    return text || null;
-  }
-  return String(value);
-}
 
 function suggestedPrice(
   row: Row,
@@ -259,7 +244,8 @@ export class PurchaseOrderRepository
               pr.final_subtotal, pr.final_iva, pr.final_retention_iva,
               pr.final_retention_isr, pr.total_amount_final,
               p.id AS provider_id, p.name AS provider_name,
-              p.rfc AS provider_rfc, p.tax_address, p.phone, p.email,
+              p.rfc AS provider_rfc, p.phone, p.email,
+              ${TAX_ADDRESS_COLUMN_LIST.map((column) => `p.${column}`).join(', ')},
               cc.id AS chart_id,
               DATE_FORMAT(cc.delivery_date, '%Y-%m-%d') AS chart_delivery_date
        FROM purchase_requests pr
@@ -302,7 +288,7 @@ export class PurchaseOrderRepository
           id: Number(request.provider_id),
           name: String(request.provider_name),
           rfc: String(request.provider_rfc),
-          address: formatTaxAddress(request.tax_address),
+          address: formatTaxAddress(taxAddressFromRow(request)),
           phone: request.phone ?? null,
           email: request.email ?? null,
         }
