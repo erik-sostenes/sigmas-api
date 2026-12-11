@@ -4,8 +4,11 @@ import { MARIADB_POOL } from './mariadb.connection';
 import { isDuplicateEntry } from './mariadb.errors';
 import {
   type CreateProviderInput,
+  normalizeTaxAddress,
   type Provider,
   type ProviderTaxAddress,
+  TAX_ADDRESS_KEYS,
+  type TaxAddressKey,
   type UpdateProviderInput,
 } from '../../business/provider.model';
 import { ProviderRfcAlreadyExistsError } from '../../business/provider.errors';
@@ -13,6 +16,25 @@ import {
   type ListProvidersFilter,
   ProviderRepositoryI,
 } from '../../business/provider.ports';
+
+// Columna de la tabla providers para cada llave del domicilio fiscal.
+export const TAX_ADDRESS_COLUMNS = {
+  tipo_vialidad: 'tax_street_type',
+  calle: 'tax_street',
+  numero_exterior: 'tax_exterior_number',
+  numero_interior: 'tax_interior_number',
+  tipo_asentamiento: 'tax_settlement_type',
+  colonia: 'tax_settlement',
+  clave_localidad: 'tax_locality_code',
+  localidad: 'tax_locality',
+  clave_municipio: 'tax_municipality_code',
+  municipio: 'tax_municipality',
+  clave_entidad_federativa: 'tax_state_code',
+  entidad_federativa: 'tax_state',
+  codigo_postal: 'tax_postal_code',
+} as const satisfies Record<TaxAddressKey, string>;
+
+type TaxAddressColumn = (typeof TAX_ADDRESS_COLUMNS)[TaxAddressKey];
 
 type ProviderRow = {
   id: number;
@@ -23,11 +45,23 @@ type ProviderRow = {
   email: string | null;
   bank: string | null;
   clabe: string | null;
-  tax_address: unknown;
-};
+} & Record<TaxAddressColumn, string | null>;
 
-const PROVIDER_COLUMNS =
-  'id, rfc, name, is_active, phone, email, bank, clabe, tax_address';
+const TAX_ADDRESS_COLUMN_LIST = TAX_ADDRESS_KEYS.map(
+  (key) => TAX_ADDRESS_COLUMNS[key],
+);
+
+const PROVIDER_COLUMNS = [
+  'id, rfc, name, is_active, phone, email, bank, clabe',
+  ...TAX_ADDRESS_COLUMN_LIST,
+].join(', ');
+
+// Valores en el mismo orden que TAX_ADDRESS_COLUMN_LIST.
+function toTaxAddressValues(
+  taxAddress: ProviderTaxAddress | null | undefined,
+): (string | null)[] {
+  return TAX_ADDRESS_KEYS.map((key) => taxAddress?.[key] ?? null);
+}
 
 @Injectable()
 export class ProviderMariaDBRepository implements ProviderRepositoryI {
@@ -96,14 +130,13 @@ export class ProviderMariaDBRepository implements ProviderRepositoryI {
   }
 
   async create(input: CreateProviderInput): Promise<Provider> {
-    const taxAddressJson = input.taxAddress
-      ? JSON.stringify(input.taxAddress)
-      : null;
+    const taxAddressPlaceholders = TAX_ADDRESS_COLUMN_LIST.map(() => '?');
     try {
       const result = await this.pool.execute<{ insertId?: number | bigint }>(
         `INSERT INTO providers
-           (rfc, name, is_active, phone, email, bank, clabe, tax_address)
-         VALUES (?, ?, TRUE, ?, ?, ?, ?, ?)`,
+           (rfc, name, is_active, phone, email, bank, clabe,
+            ${TAX_ADDRESS_COLUMN_LIST.join(', ')})
+         VALUES (?, ?, TRUE, ?, ?, ?, ?, ${taxAddressPlaceholders.join(', ')})`,
         [
           input.rfc,
           input.name,
@@ -111,7 +144,7 @@ export class ProviderMariaDBRepository implements ProviderRepositoryI {
           input.email ?? null,
           input.bank ?? null,
           input.clabe ?? null,
-          taxAddressJson,
+          ...toTaxAddressValues(input.taxAddress),
         ],
       );
       const id = Number(result.insertId);
@@ -164,8 +197,8 @@ export class ProviderMariaDBRepository implements ProviderRepositoryI {
       params.push(input.clabe);
     }
     if (input.taxAddress !== undefined) {
-      sets.push('tax_address = ?');
-      params.push(input.taxAddress ? JSON.stringify(input.taxAddress) : null);
+      sets.push(...TAX_ADDRESS_COLUMN_LIST.map((column) => `${column} = ?`));
+      params.push(...toTaxAddressValues(input.taxAddress));
     }
 
     if (sets.length === 0) {
@@ -188,22 +221,12 @@ export class ProviderMariaDBRepository implements ProviderRepositoryI {
     return await this.findById(id);
   }
 
-  private parseTaxAddress(raw: unknown): ProviderTaxAddress | null {
-    if (raw === null || raw === undefined) return null;
-    if (typeof raw === 'string') {
-      try {
-        const parsed = JSON.parse(raw) as unknown;
-        return typeof parsed === 'object' && parsed !== null
-          ? (parsed as ProviderTaxAddress)
-          : null;
-      } catch {
-        return null;
-      }
+  private mapTaxAddress(row: ProviderRow): ProviderTaxAddress | null {
+    const taxAddress: ProviderTaxAddress = {};
+    for (const key of TAX_ADDRESS_KEYS) {
+      taxAddress[key] = row[TAX_ADDRESS_COLUMNS[key]];
     }
-    if (typeof raw === 'object') {
-      return raw as ProviderTaxAddress;
-    }
-    return null;
+    return normalizeTaxAddress(taxAddress) ?? null;
   }
 
   private mapRow(row: ProviderRow): Provider {
@@ -216,7 +239,7 @@ export class ProviderMariaDBRepository implements ProviderRepositoryI {
       email: row.email ?? null,
       bank: row.bank ?? null,
       clabe: row.clabe ?? null,
-      taxAddress: this.parseTaxAddress(row.tax_address),
+      taxAddress: this.mapTaxAddress(row),
     };
   }
 }

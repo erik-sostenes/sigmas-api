@@ -5,6 +5,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  Matches,
   MaxLength,
   ValidateIf,
   ValidateNested,
@@ -89,7 +90,9 @@ export class ProviderTaxAddressDto {
 
   @IsOptional()
   @IsString({ message: 'codigo_postal debe ser texto.' })
-  @MaxLength(10)
+  @Matches(/^[0-9]{0,5}$/, {
+    message: 'codigo_postal solo admite números, máximo 5 dígitos.',
+  })
   codigo_postal?: string | null;
 }
 
