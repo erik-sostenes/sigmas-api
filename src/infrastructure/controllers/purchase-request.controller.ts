@@ -37,6 +37,7 @@ import {
   SendToSufficiencyDto,
   SufficiencyDecisionDto,
   FinalSufficiencyDecisionDto,
+  ResourcesRejectDto,
 } from './purchase-request.dto';
 import { PurchaseRequestExceptionFilter } from './domain-exception.filter';
 import { ClerkAuthGuard } from './guards/clerk-auth.guard';
@@ -358,6 +359,21 @@ export class PurchaseRequestController {
       finalSubtotal: dto.finalSubtotal,
       finalIva: dto.finalIva,
       componentFinalAmounts: dto.componentFinalAmounts,
+    });
+  }
+
+  @Post('resources/:id/reject')
+  @RequireRole(ROLE.RECURSOS_MATERIALES)
+  @HttpCode(HttpStatus.OK)
+  async rejectAsResources(
+    @CurrentViewer() viewer: Viewer,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: ResourcesRejectDto,
+  ): Promise<PurchaseRequestView> {
+    return await this.purchaseRequestLogic.rejectAsResources({
+      purchaseRequestId: id,
+      userId: viewer.userId,
+      justification: dto.justification,
     });
   }
 

@@ -400,6 +400,13 @@ export class PurchaseRequestRepository
         [request.status, id],
       );
 
+      if (
+        request.status === 'RECHAZA_RECURSOS' ||
+        request.status === 'RECHAZA_SUFICIENCIA_FINAL'
+      ) {
+        await this.clearMarketStudyOnRejection(tx, id);
+      }
+
       for (const row of request.requestComponents) {
         await this.executeOn(
           tx,
@@ -1051,6 +1058,45 @@ export class PurchaseRequestRepository
 
       return true;
     });
+  }
+
+  private async clearMarketStudyOnRejection(
+    tx: Tx,
+    id: PurchaseRequestID,
+  ): Promise<void> {
+    await this.executeOn(
+      tx,
+      'DELETE FROM comparative_charts WHERE purchase_request_id = ?',
+      [id],
+    );
+    await this.executeOn(
+      tx,
+      'DELETE FROM technical_annexes WHERE purchase_request_id = ?',
+      [id],
+    );
+    await this.executeOn(
+      tx,
+      'UPDATE request_components SET final_amount = 0.00 WHERE purchase_request_id = ?',
+      [id],
+    );
+    await this.executeOn(
+      tx,
+      'UPDATE product_items SET final_amount = 0.00 WHERE purchase_request_id = ?',
+      [id],
+    );
+    await this.executeOn(
+      tx,
+      `UPDATE purchase_requests
+       SET purchase_type = NULL,
+           awarded_provider_id = NULL,
+           final_subtotal = 0.00,
+           final_iva = 0.00,
+           final_retention_iva = 0.00,
+           final_retention_isr = 0.00,
+           total_amount_final = 0.00
+       WHERE id = ?`,
+      [id],
+    );
   }
 
   private async lockRoleForPendingStatus(

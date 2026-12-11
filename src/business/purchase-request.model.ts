@@ -498,6 +498,16 @@ export class PurchaseRequest {
     assertJustification(justification);
     this.changeStatus('RECHAZA_SUFICIENCIA_FINAL');
   }
+  rejectByResources(justification?: string): void {
+    if (
+      this._status !== 'AUTORIZA_SUFICIENCIA' &&
+      this._status !== 'EN_REVISION_RECURSOS'
+    ) {
+      throw new InvalidStatusTransitionError(this._status, 'RECHAZA_RECURSOS');
+    }
+    assertJustification(justification);
+    this.changeStatus('RECHAZA_RECURSOS');
+  }
 
   // ==========================================
   // MÉTODOS PRIVADOS

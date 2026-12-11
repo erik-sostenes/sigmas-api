@@ -237,6 +237,12 @@ export interface FinalSufficiencyDecisionInput {
   justification?: string;
 }
 
+export interface ResourcesRejectInput {
+  purchaseRequestId: PurchaseRequestID;
+  userId: string;
+  justification?: string;
+}
+
 // Registro de purchase_request_history. Nunca se borra.
 export interface HistoryEntry {
   requestComponentId?: string;
@@ -323,6 +329,9 @@ export abstract class PurchaseRequestLogicI {
   ): Promise<PurchaseRequestView>;
   abstract sendToSufficiency(
     input: SendToSufficiencyInput,
+  ): Promise<PurchaseRequestView>;
+  abstract rejectAsResources(
+    input: ResourcesRejectInput,
   ): Promise<PurchaseRequestView>;
 }
 

@@ -19,6 +19,7 @@ import {
   type SendToSufficiencyInput,
   type SufficiencyDecisionInput,
   type FinalSufficiencyDecisionInput,
+  type ResourcesRejectInput,
   PurchaseRequestLogicI,
   PurchaseRequestRepositoryI,
 } from './purchase-request.ports';
@@ -283,6 +284,39 @@ export class PurchaseRequestLogic implements PurchaseRequestLogicI {
     if (!found) {
       throw new PurchaseRequestNotFoundError(input.purchaseRequestId);
     }
+    return await this.getInboxItem(
+      'resources',
+      input.userId,
+      input.purchaseRequestId,
+    );
+  }
+
+  async rejectAsResources(
+    input: ResourcesRejectInput,
+  ): Promise<PurchaseRequestView> {
+    const found = await this.purchaseRequestRepository.updateWithLock(
+      input.purchaseRequestId,
+      (request) => {
+        if (!RESOURCES_VISIBLE_STATUSES.includes(request.status)) {
+          throw new PurchaseRequestNotFoundError(input.purchaseRequestId);
+        }
+
+        const statusBefore = request.status;
+        request.rejectByResources(input.justification);
+        return {
+          statusBefore,
+          statusAfter: request.status,
+          decision: 'RECHAZADO',
+          userId: input.userId,
+          justification: input.justification,
+        };
+      },
+    );
+
+    if (!found) {
+      throw new PurchaseRequestNotFoundError(input.purchaseRequestId);
+    }
+
     return await this.getInboxItem(
       'resources',
       input.userId,
