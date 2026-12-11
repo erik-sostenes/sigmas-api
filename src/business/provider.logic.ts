@@ -6,7 +6,7 @@ import {
   normalizeOptionalText,
   normalizeRequiredName,
   normalizeRfc,
-  normalizeTaxAddress,
+  normalizeRequiredTaxAddress,
 } from './provider.model';
 import { ProviderNotFoundError } from './provider.errors';
 import {
@@ -39,7 +39,7 @@ export class ProviderLogic implements ProviderLogicI {
       email: normalizeOptionalText(input.email, 254, 'email') ?? null,
       bank: normalizeOptionalText(input.bank, 100, 'bank') ?? null,
       clabe: normalizeOptionalText(input.clabe, 25, 'clabe') ?? null,
-      taxAddress: normalizeTaxAddress(input.taxAddress) ?? null,
+      taxAddress: normalizeRequiredTaxAddress(input.taxAddress),
     };
 
     return await this.providerRepository.create(normalized);
@@ -58,7 +58,10 @@ export class ProviderLogic implements ProviderLogicI {
       email: normalizeOptionalText(input.email, 254, 'email'),
       bank: normalizeOptionalText(input.bank, 100, 'bank'),
       clabe: normalizeOptionalText(input.clabe, 25, 'clabe'),
-      taxAddress: normalizeTaxAddress(input.taxAddress),
+      taxAddress:
+        input.taxAddress !== undefined
+          ? normalizeRequiredTaxAddress(input.taxAddress)
+          : undefined,
     };
 
     const updated = await this.providerRepository.update(id, normalized);

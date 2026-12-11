@@ -144,3 +144,21 @@ export function normalizeTaxAddress(
   }
   return hasContent ? cleaned : null;
 }
+
+// El domicilio fiscal es obligatorio y completo: los 13 campos con texto.
+export function normalizeRequiredTaxAddress(
+  raw: ProviderTaxAddress | null | undefined,
+): ProviderTaxAddress {
+  const normalized = normalizeTaxAddress(raw);
+  if (!normalized) {
+    throw new InvalidProviderFieldError('taxAddress', 'es obligatorio');
+  }
+  const missing = TAX_ADDRESS_KEYS.find((key) => !normalized[key]);
+  if (missing) {
+    throw new InvalidProviderFieldError(
+      `taxAddress.${missing}`,
+      'es obligatorio',
+    );
+  }
+  return normalized;
+}
