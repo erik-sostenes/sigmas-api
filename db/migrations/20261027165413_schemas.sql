@@ -120,11 +120,24 @@ CREATE TABLE IF NOT EXISTS providers (
     email VARCHAR(254) NULL,
     bank VARCHAR(100) NULL,
     clabe VARCHAR(25) NULL,
-    tax_address JSON NULL,
+    tax_street_type VARCHAR(60) NULL,
+    tax_street VARCHAR(150) NULL,
+    tax_exterior_number VARCHAR(40) NULL,
+    tax_interior_number VARCHAR(40) NULL,
+    tax_settlement_type VARCHAR(60) NULL,
+    tax_settlement VARCHAR(120) NULL,
+    tax_locality_code VARCHAR(20) NULL,
+    tax_locality VARCHAR(120) NULL,
+    tax_municipality_code VARCHAR(20) NULL,
+    tax_municipality VARCHAR(120) NULL,
+    tax_state_code VARCHAR(20) NULL,
+    tax_state VARCHAR(120) NULL,
+    tax_postal_code VARCHAR(5) NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     KEY idx_providers_name (name),
-    KEY idx_providers_active (is_active)
+    KEY idx_providers_active (is_active),
+    CONSTRAINT chk_providers_tax_postal_code CHECK (tax_postal_code REGEXP '^[0-9]{1,5}$')
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE SEQUENCE IF NOT EXISTS purchase_request_number_seq START WITH 1 INCREMENT BY 1;
