@@ -333,3 +333,12 @@ export class SendToSufficiencyDto {
   @Type(() => ComponentFinalAmountDto)
   componentFinalAmounts?: ComponentFinalAmountDto[];
 }
+
+export class FinalizeReviewDto {
+  @IsOptional()
+  @IsString({ message: 'justification debe ser texto.' })
+  @MaxLength(2000, {
+    message: 'justification no puede exceder 2000 caracteres.',
+  })
+  justification?: string;
+}

@@ -6,6 +6,7 @@ import {
 } from './purchase-request.model';
 import {
   type AssignPurchaseTypeInput,
+  type FinalizeReviewInput,
   type Inbox,
   type InboxFilters,
   type InboxSummary,
@@ -24,7 +25,7 @@ import {
   PurchaseRequestRepositoryI,
 } from './purchase-request.ports';
 import { PurchaseRequestNotFoundError } from './purchase-request.errors';
-import { INBOX_STAGES } from './purchase-request.stages';
+import { INBOX_STAGES, REVIEW_VISIBLE_STATUSES } from './purchase-request.stages';
 
 // Cada área ve las solicitudes desde que le llegan y las conserva como histórico.
 // Las rechazadas antes de llegarle no las ve (docs/BUSINESS_RULES.md, sección 6).
@@ -55,6 +56,7 @@ const INBOX_VISIBILITY: Record<Inbox, InboxVisibility> = {
   leader: { kind: 'leader' },
   sufficiency: { kind: 'statuses', statuses: SUFFICIENCY_VISIBLE_STATUSES },
   resources: { kind: 'statuses', statuses: RESOURCES_VISIBLE_STATUSES },
+  review: { kind: 'statuses', statuses: REVIEW_VISIBLE_STATUSES },
 };
 
 @Injectable()
@@ -335,6 +337,39 @@ export class PurchaseRequestLogic implements PurchaseRequestLogicI {
 
     return await this.getInboxItem(
       'resources',
+      input.userId,
+      input.purchaseRequestId,
+    );
+  }
+
+  async finalizeAsReview(
+    input: FinalizeReviewInput,
+  ): Promise<PurchaseRequestView> {
+    const found = await this.purchaseRequestRepository.updateWithLock(
+      input.purchaseRequestId,
+      (request) => {
+        if (!REVIEW_VISIBLE_STATUSES.includes(request.status)) {
+          throw new PurchaseRequestNotFoundError(input.purchaseRequestId);
+        }
+
+        const statusBefore = request.status;
+        request.finalizeByReview();
+        return {
+          statusBefore,
+          statusAfter: request.status,
+          decision: 'APROBADO',
+          userId: input.userId,
+          justification: input.justification,
+        };
+      },
+    );
+
+    if (!found) {
+      throw new PurchaseRequestNotFoundError(input.purchaseRequestId);
+    }
+
+    return await this.getInboxItem(
+      'review',
       input.userId,
       input.purchaseRequestId,
     );

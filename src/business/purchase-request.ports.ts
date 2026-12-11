@@ -10,7 +10,13 @@ import type { ComponentLeaderStatus } from './request-component.model';
 // Bandejas: una por sección del front (docs/BUSINESS_RULES.md, sección 6)
 // ==========================================
 
-export const INBOXES = ['mine', 'leader', 'sufficiency', 'resources'] as const;
+export const INBOXES = [
+  'mine',
+  'leader',
+  'sufficiency',
+  'resources',
+  'review',
+] as const;
 export type Inbox = (typeof INBOXES)[number];
 
 // Qué solicitudes entran a una bandeja. El repositorio solo traduce esto a SQL.
@@ -109,7 +115,14 @@ export interface PurchaseRequestView {
   // Etapa según la bandeja que consulta: "por_validar" es lo que le toca a ese usuario.
   statusGroup: StatusGroup;
   purchaseType: PurchaseType | null;
-  awardedProvider: { id: number; rfc: string; name: string } | null;
+  awardedProvider: {
+    id: number;
+    rfc: string;
+    name: string;
+    bank: string | null;
+    clabe: string | null;
+    email: string | null;
+  } | null;
   justification: string;
   totalAmountEstimated: number;
   finalSubtotal: number;
@@ -292,6 +305,12 @@ export interface SendToSufficiencyInput {
   componentFinalAmounts?: ComponentFinalAmountInput[];
 }
 
+export interface FinalizeReviewInput {
+  purchaseRequestId: PurchaseRequestID;
+  userId: string;
+  justification?: string;
+}
+
 // left ports
 export abstract class PurchaseRequestLogicI {
   abstract create(request: PurchaseRequest): Promise<PurchaseRequestID>;
@@ -337,6 +356,9 @@ export abstract class PurchaseRequestLogicI {
   ): Promise<PurchaseRequestView>;
   abstract rejectAsResources(
     input: ResourcesRejectInput,
+  ): Promise<PurchaseRequestView>;
+  abstract finalizeAsReview(
+    input: FinalizeReviewInput,
   ): Promise<PurchaseRequestView>;
 }
 

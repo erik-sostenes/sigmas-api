@@ -2,7 +2,10 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Pool } from 'mariadb';
 import { MARIADB_POOL } from './mariadb.connection';
 import { MariaDBRepository, type Row, type Tx } from './mariadb.repository';
-import { INBOX_STAGES } from '../../business/purchase-request.stages';
+import {
+  INBOX_STAGES,
+  REVIEW_VISIBLE_STATUSES,
+} from '../../business/purchase-request.stages';
 import type {
   PurchaseType,
   RequestStatus,
@@ -264,6 +267,7 @@ export class ComparativeChartRepository
   async findById(
     id: string,
     viewerId: string,
+    inbox: 'resources' | 'review' = 'resources',
   ): Promise<ComparativeChartDetailView | null> {
     const chartRows = (await this.execute(
       `SELECT id, purchase_request_id, chart_date, awarded_provider_id,
@@ -281,8 +285,14 @@ export class ComparativeChartRepository
     const request = await this.purchaseRequestRepository.findInboxItem({
       id: chart.purchase_request_id,
       viewerId,
-      visibility: { kind: 'statuses', statuses: RESOURCES_VISIBLE_STATUSES },
-      stages: INBOX_STAGES.resources,
+      visibility: {
+        kind: 'statuses',
+        statuses:
+          inbox === 'review'
+            ? REVIEW_VISIBLE_STATUSES
+            : RESOURCES_VISIBLE_STATUSES,
+      },
+      stages: inbox === 'review' ? INBOX_STAGES.review : INBOX_STAGES.resources,
     });
     if (!request) return null;
 

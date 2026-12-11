@@ -118,6 +118,7 @@ export abstract class ComparativeChartLogicI {
   abstract getById(
     id: string,
     viewerId: string,
+    inbox?: 'resources' | 'review',
   ): Promise<ComparativeChartDetailView>;
   abstract create(
     viewerId: string,
@@ -138,6 +139,7 @@ export abstract class ComparativeChartRepositoryI {
   abstract findById(
     id: string,
     viewerId: string,
+    inbox?: 'resources' | 'review',
   ): Promise<ComparativeChartDetailView | null>;
   abstract createWithLock(
     viewerId: string,

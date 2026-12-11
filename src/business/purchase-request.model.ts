@@ -515,6 +515,12 @@ export class PurchaseRequest {
     assertJustification(justification);
     this.changeStatus('RECHAZA_RECURSOS');
   }
+  finalizeByReview(): void {
+    if (this._status !== 'APRUEBA_SUFICIENCIA') {
+      throw new InvalidStatusTransitionError(this._status, 'FINALIZADA');
+    }
+    this.changeStatus('FINALIZADA');
+  }
 
   // ==========================================
   // MÉTODOS PRIVADOS

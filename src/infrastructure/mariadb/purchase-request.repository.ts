@@ -130,6 +130,9 @@ type DatabaseInboxRow = {
   awarded_provider_id: number | null;
   awarded_provider_rfc: string | null;
   awarded_provider_name: string | null;
+  awarded_provider_bank: string | null;
+  awarded_provider_clabe: string | null;
+  awarded_provider_email: string | null;
   comparative_chart_id: string | null;
   comparative_chart_highest_score: number | null;
   comparative_chart_total_amount: string | number | null;
@@ -1317,6 +1320,9 @@ export class PurchaseRequestRepository
          ap.id AS awarded_provider_id,
          ap.rfc AS awarded_provider_rfc,
          ap.name AS awarded_provider_name,
+         ap.bank AS awarded_provider_bank,
+         ap.clabe AS awarded_provider_clabe,
+         ap.email AS awarded_provider_email,
          cc.id AS comparative_chart_id,
          cc.highest_score AS comparative_chart_highest_score,
          ccp.total AS comparative_chart_total_amount,
@@ -1419,6 +1425,9 @@ export class PurchaseRequestRepository
             id: Number(row.awarded_provider_id),
             rfc: row.awarded_provider_rfc,
             name: row.awarded_provider_name,
+            bank: row.awarded_provider_bank ?? null,
+            clabe: row.awarded_provider_clabe ?? null,
+            email: row.awarded_provider_email ?? null,
           }
           : null,
       justification: row.justification,

@@ -18,6 +18,10 @@ export const SUFFICIENCY_PENDING_STATUSES: readonly RequestStatus[] = [
 export const REVIEW_PENDING_STATUSES: readonly RequestStatus[] = [
   'APRUEBA_SUFICIENCIA',
 ];
+export const REVIEW_VISIBLE_STATUSES: readonly RequestStatus[] = [
+  'APRUEBA_SUFICIENCIA',
+  'FINALIZADA',
+];
 const APPROVED: readonly RequestStatus[] = ['FINALIZADA'];
 
 const APPROVED_AFTER_SUFFICIENCY: readonly RequestStatus[] = [
@@ -84,5 +88,12 @@ export const INBOX_STAGES: Record<
     },
     aprobadas: { statuses: APPROVED_AFTER_SUFFICIENCY },
     rechazadas: { statuses: REJECTED },
+  },
+  // Servicios administrativos: por finalizar = APRUEBA_SUFICIENCIA; finalizadas = FINALIZADA.
+  review: {
+    por_validar: { statuses: REVIEW_PENDING_STATUSES },
+    en_proceso: { statuses: [] },
+    aprobadas: { statuses: APPROVED },
+    rechazadas: { statuses: [] },
   },
 };

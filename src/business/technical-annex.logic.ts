@@ -35,8 +35,13 @@ export class TechnicalAnnexLogic implements TechnicalAnnexLogicI {
   async getById(
     id: string,
     viewerId: string,
+    inbox: 'resources' | 'review' = 'resources',
   ): Promise<TechnicalAnnexDetailView> {
-    const annex = await this.technicalAnnexRepository.findById(id, viewerId);
+    const annex = await this.technicalAnnexRepository.findById(
+      id,
+      viewerId,
+      inbox,
+    );
     if (!annex) {
       throw new TechnicalAnnexNotFoundError(id);
     }
