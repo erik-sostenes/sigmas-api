@@ -31,6 +31,7 @@ export const REQUEST_STATUSES = [
   'RECHAZA_RECURSOS',
   'PENDIENTE_APROBACION_SUFICIENCIA',
   'APRUEBA_SUFICIENCIA',
+  'AUTORIZA_ORDEN_COMPRA',
   'RECHAZA_SUFICIENCIA_FINAL',
   'FINALIZADA',
 ] as const;
@@ -110,7 +111,8 @@ const ALLOWED_STATUS_TRANSITIONS: Record<
     'APRUEBA_SUFICIENCIA',
     'RECHAZA_SUFICIENCIA_FINAL',
   ],
-  APRUEBA_SUFICIENCIA: ['FINALIZADA'],
+  APRUEBA_SUFICIENCIA: ['AUTORIZA_ORDEN_COMPRA'],
+  AUTORIZA_ORDEN_COMPRA: ['FINALIZADA'],
   RECHAZA_LIDER: ['SOLICITADO'],
   RECHAZA_SUFICIENCIA: ['SOLICITADO'],
   RECHAZA_RECURSOS: ['SOLICITADO'],
@@ -515,8 +517,17 @@ export class PurchaseRequest {
     assertJustification(justification);
     this.changeStatus('RECHAZA_RECURSOS');
   }
-  finalizeByReview(): void {
+  authorizePurchaseOrderByReview(): void {
     if (this._status !== 'APRUEBA_SUFICIENCIA') {
+      throw new InvalidStatusTransitionError(
+        this._status,
+        'AUTORIZA_ORDEN_COMPRA',
+      );
+    }
+    this.changeStatus('AUTORIZA_ORDEN_COMPRA');
+  }
+  finalizeByReview(): void {
+    if (this._status !== 'AUTORIZA_ORDEN_COMPRA') {
       throw new InvalidStatusTransitionError(this._status, 'FINALIZADA');
     }
     this.changeStatus('FINALIZADA');
