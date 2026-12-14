@@ -1042,3 +1042,26 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
 - `providerName`, `netAmount` y `amountInWords` salen de la orden; `bank`, `clabe` y `email`, del proveedor adjudicado (texto vacío si no los tiene). Las fechas van como `YYYY-MM-DD`.
 
 **Qué hacer en el front (`sigmas`):** la vista previa del reverso usa estos datos en lugar de `totalAmountFinal`, `awardedProvider` y la cantidad con letra calculada en el front.
+
+---
+
+## ✅ Documentos en solo lectura para Servicios Administrativos
+
+**Por qué:** Servicios Administrativos autoriza y finaliza la solicitud, así que necesita ver todos los documentos. Solo los consulta; no descarga ninguno. Reglas en `BUSINESS_RULES.md`, sección 14.1.
+
+### Nuevos endpoints (solo `servicios_administrativos`)
+
+| Método y ruta | Regresa | Disponible |
+|---|---|---|
+| `GET /api/v1/purchase-requests/review/:id/form` | Datos de la página 1, igual que `GET /mine/:id/form` | Siempre que la solicitud esté en su bandeja (`APRUEBA_SUFICIENCIA`, `AUTORIZA_ORDEN_COMPRA` o `FINALIZADA`) |
+| `GET /api/v1/purchase-requests/review/:id/reverse` | Datos del reverso, igual que `GET /mine/:id/reverse` | Cuando ya existe la orden de compra |
+| `GET /api/v1/purchase-requests/review/:id/purchase-order` | La orden con el mismo formato que `GET /purchase-orders/:id` | Cuando ya existe la orden de compra |
+
+- El Cuadro Comparativo y el Anexo Técnico ya se consultaban con `GET /comparative-charts/:id` y `GET /technical-annexes/:id`.
+- **Errores:**
+  - `403 Forbidden`: sin rol `servicios_administrativos`.
+  - `404 PurchaseRequestNotFoundError`: la solicitud no existe o no está en su bandeja.
+  - `409 RequestDocumentNotAvailableError`: todavía no hay orden de compra (reverso y orden).
+- Los mensajes del `409` cambian a "… está disponible cuando …", porque ahora también los recibe quien solo consulta. El código de error no cambia.
+
+**Qué hacer en el front (`sigmas`):** en el detalle de Revisa, una fila de documentos con Solicitud, Cuadro o Anexo, Orden de compra y Reverso. Abren las mismas vistas previas sin el botón de descargar. Orden y reverso quedan deshabilitados con aviso ámbar mientras `hasPurchaseOrder` sea `false`.

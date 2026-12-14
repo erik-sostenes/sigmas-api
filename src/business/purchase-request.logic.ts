@@ -14,6 +14,7 @@ import {
   type InboxVisibility,
   type LeaderDecisionInput,
   type PaginatedPurchaseRequests,
+  type DocumentInbox,
   type PurchaseRequestView,
   type SaveCounterPurchaseInput,
   type SegmentRequestInput,
@@ -25,7 +26,10 @@ import {
   PurchaseRequestLogicI,
   PurchaseRequestRepositoryI,
 } from './purchase-request.ports';
-import { PurchaseOrderRepositoryI } from './purchase-order.ports';
+import {
+  PurchaseOrderRepositoryI,
+  type PurchaseOrderView,
+} from './purchase-order.ports';
 import { buildRequestForm, type RequestForm } from './request-form';
 import {
   buildRequestReverseForm,
@@ -388,35 +392,54 @@ export class PurchaseRequestLogic implements PurchaseRequestLogicI {
     );
   }
 
-  // El solicitante descarga la página 1 desde que Suficiencia aprueba los
-  // montos finales, para recabar firmas (sección 14.1).
-  async getRequestFormAsRequester(
-    requesterId: string,
+  // Página 1 desde que Suficiencia aprueba los montos finales: el solicitante
+  // la descarga para recabar firmas y Revisa la consulta (sección 14.1).
+  async getRequestForm(
+    inbox: DocumentInbox,
+    viewerId: string,
     id: PurchaseRequestID,
   ): Promise<RequestForm> {
-    const request = await this.getInboxItem('mine', requesterId, id);
+    const request = await this.getInboxItem(inbox, viewerId, id);
     if (!APPROVED_AFTER_SUFFICIENCY.includes(request.status)) {
       throw new RequestDocumentNotAvailableError(
-        'La solicitud se descarga cuando Suficiencia aprueba los montos finales.',
+        'La solicitud está disponible cuando Suficiencia aprueba los montos finales.',
       );
     }
     return buildRequestForm(request);
   }
 
-  // El solicitante descarga el reverso cuando ya existe la orden de compra;
-  // el importe neto es el total de la orden (sección 14.1).
-  async getReverseFormAsRequester(
-    requesterId: string,
+  // Reverso cuando ya existe la orden de compra; el importe neto es el total
+  // de la orden (sección 14.1).
+  async getReverseForm(
+    inbox: DocumentInbox,
+    viewerId: string,
     id: PurchaseRequestID,
   ): Promise<RequestReverseForm> {
-    const request = await this.getInboxItem('mine', requesterId, id);
+    const request = await this.getInboxItem(inbox, viewerId, id);
+    const order = await this.findOrderOrFail(id, 'El reverso');
+    return buildRequestReverseForm(request, order);
+  }
+
+  // Revisa consulta la orden en solo lectura; no la descarga (sección 14.1).
+  async getPurchaseOrderAsReview(
+    viewerId: string,
+    id: PurchaseRequestID,
+  ): Promise<PurchaseOrderView> {
+    await this.getInboxItem('review', viewerId, id);
+    return await this.findOrderOrFail(id, 'La orden de compra');
+  }
+
+  private async findOrderOrFail(
+    id: PurchaseRequestID,
+    document: string,
+  ): Promise<PurchaseOrderView> {
     const order = await this.purchaseOrderRepository.findByRequestId(id);
     if (!order) {
       throw new RequestDocumentNotAvailableError(
-        'El reverso se descarga cuando Recursos Materiales genera la orden de compra.',
+        `${document} está disponible cuando Recursos Materiales genera la orden de compra.`,
       );
     }
-    return buildRequestReverseForm(request, order);
+    return order;
   }
 
   // Decisión de Servicios Administrativos: cambia el estado y lo registra en
