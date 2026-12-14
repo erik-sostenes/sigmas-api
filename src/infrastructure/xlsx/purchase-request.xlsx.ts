@@ -1,41 +1,94 @@
 import { Injectable } from '@nestjs/common';
 import type { Worksheet } from 'exceljs';
 import type { PurchaseOrderTotals } from '../../business/purchase-order.model';
-import type { PurchaseRequestView } from '../../business/purchase-request.ports';
+import type {
+  PurchaseRequestUserView,
+  PurchaseRequestView,
+} from '../../business/purchase-request.ports';
 import {
   buildRequestHeader,
   type RequestHeaderRef,
 } from '../../business/request-header';
 import {
+  type CellOptions,
   HEADER_PLACEHOLDER_TEXT,
-  SIGNATURES_PLACEHOLDER_TEXT,
   TOTAL_LINES,
   addPlaceholder,
   createSheet,
   fitRowHeight,
   formatDateValue,
-  labeled,
+  outlineRange,
   setCell,
   sumWidths,
   toBuffer,
 } from './xlsx-layout';
 
 // Formato oficial de la Solicitud de Materiales y/o Servicios, página 1,
-// campos 1 a 21 (las firmas 22 a 27 se pegan en el bloque marcado).
-// Columnas: Partida, Cantidad, Unidad de medida, Descripción e Importe.
-const COLUMN_WIDTHS = [14, 10, 12, 50, 16];
-const DESCRIPTION_COL = 4;
+// campos 1 a 27, con la misma distribución que el formato impreso.
+// Las columnas se agrupan en tres tercios iguales (A-C, D-E y F-H) para los
+// recuadros de firmas; la tabla usa A Partida, B Cantidad, C Unidad,
+// D-G Descripción y H Importe.
+const COLUMN_WIDTHS = [14, 10, 10, 17, 17, 8, 10, 16];
 const LAST_COL = COLUMN_WIDTHS.length;
-// Los datos de cabecera usan A-B para la etiqueta, C-D para el valor y E para la clave.
-const HEADER_VALUE_COL = 3;
-const FULL_WIDTH = sumWidths(COLUMN_WIDTHS);
+const DESCRIPTION = { col: 4, toCol: 7 };
+const AMOUNT_COL = LAST_COL;
+// Cabecera: etiqueta en A-C, dato en D-F, "CLAVE:" en G y la clave en H.
+const HEADER_VALUE = { col: 4, toCol: 6 };
+const KEY_LABEL_COL = 7;
+// Mínimo de renglones de la tabla, como en el formato impreso.
+const MIN_LINE_ROWS = 6;
+const SIGNATURE_BOX_ROWS = 3;
+const WRITING_ROW_HEIGHT = 18;
 
-const LINE_HEADERS = [
-  'PARTIDA PRESUPUESTAL',
-  'CANTIDAD',
-  'UNIDAD DE MEDIDA',
-  'DESCRIPCIÓN CLARA Y PRECISA',
-  'IMPORTE',
+const LINE: Partial<CellOptions> = { underlined: true, horizontal: 'center' };
+
+const LINE_HEADERS: { text: string; col: number; toCol?: number }[] = [
+  { text: 'PARTIDA PRESUPUESTAL', col: 1 },
+  { text: 'CANTIDAD', col: 2 },
+  { text: 'UNIDAD DE MEDIDA', col: 3 },
+  { text: 'DESCRIPCIÓN CLARA Y PRECISA', ...DESCRIPTION },
+  { text: 'IMPORTE', col: AMOUNT_COL },
+];
+
+// Mismos renglones que TOTAL_LINES, con el texto del formato de la solicitud.
+const TOTAL_LABELS: Record<keyof PurchaseOrderTotals, string> = {
+  subtotal: 'IMPORTE',
+  iva: 'IVA',
+  retentionIva: 'RETENCIÓN DE IVA',
+  retentionIsr: 'RETENCIÓN DE ISR',
+  total: 'TOTAL',
+};
+
+// Firmantes que el sistema conoce; los demás nombres se escriben en el Excel.
+type KnownSigner = 'requester' | 'leader';
+
+// Campos 22 a 27: quién firma cada recuadro y su cargo, en dos filas de tres.
+const SIGNATURE_ROWS: {
+  title: string;
+  position: string;
+  signer?: KnownSigner;
+}[][] = [
+  [
+    { title: 'SOLICITA', position: '', signer: 'requester' },
+    { title: 'LÍDER DE LA ACTIVIDAD', position: '', signer: 'leader' },
+    {
+      title: 'SUFICIENCIA PRESUPUESTAL',
+      position: 'DIRECTOR(A) DE PLANEACIÓN Y VINCULACIÓN',
+    },
+  ],
+  [
+    {
+      title: 'REVISA',
+      position: 'SUBDIRECTOR(A) DE SERVICIOS ADMINISTRATIVOS',
+    },
+    { title: 'AUTORIZA', position: 'DIRECTOR GENERAL' },
+    { title: 'REVISA REQUISITOS FISCALES', position: 'RECURSOS FINANCIEROS' },
+  ],
+];
+const SIGNATURE_COLUMNS = [
+  { col: 1, toCol: 3 },
+  { col: 4, toCol: 5 },
+  { col: 6, toCol: 8 },
 ];
 
 @Injectable()
@@ -53,7 +106,7 @@ export class PurchaseRequestXlsx {
     row = this.writeLines(sheet, row, request);
     row = this.writeTotals(sheet, row, request) + 1;
     row = this.writeJustification(sheet, row, request) + 1;
-    addPlaceholder(sheet, row, SIGNATURES_PLACEHOLDER_TEXT);
+    this.writeSignatures(sheet, row, request);
 
     return await toBuffer(workbook);
   }
@@ -65,17 +118,18 @@ export class PurchaseRequestXlsx {
     request: PurchaseRequestView,
   ): number {
     const values = [
-      labeled('FOLIO:', request.folio),
-      labeled('FECHA:', formatDateValue(request.createdAt)),
+      ['FOLIO', request.folio],
+      ['FECHA', formatDateValue(request.createdAt)],
     ];
-    values.forEach((value, index) => {
+    values.forEach(([label, value], index) => {
       setCell(sheet, {
         row: row + index,
-        col: DESCRIPTION_COL,
-        toCol: LAST_COL,
-        value,
+        col: KEY_LABEL_COL,
+        value: label,
+        bold: true,
         horizontal: 'right',
       });
+      setCell(sheet, { row: row + index, col: LAST_COL, value, ...LINE });
     });
     return row + values.length;
   }
@@ -101,28 +155,31 @@ export class PurchaseRequestXlsx {
       setCell(sheet, {
         row: current,
         col: 1,
-        toCol: HEADER_VALUE_COL - 1,
+        toCol: HEADER_VALUE.col - 1,
         value: label,
         bold: true,
       });
-      setCell(sheet, {
-        row: current,
-        col: HEADER_VALUE_COL,
-        toCol: DESCRIPTION_COL,
-        value,
-      });
+      setCell(sheet, { row: current, ...HEADER_VALUE, value, ...LINE });
       if (ref) {
         setCell(sheet, {
           row: current,
+          col: KEY_LABEL_COL,
+          value: 'CLAVE:',
+          bold: true,
+          horizontal: 'right',
+        });
+        setCell(sheet, {
+          row: current,
           col: LAST_COL,
-          value: labeled('CLAVE:', ref.code),
+          value: ref.code,
+          ...LINE,
         });
       }
       fitRowHeight(sheet, current, [
         {
           text: value,
           width: sumWidths(
-            COLUMN_WIDTHS.slice(HEADER_VALUE_COL - 1, DESCRIPTION_COL),
+            COLUMN_WIDTHS.slice(HEADER_VALUE.col - 1, HEADER_VALUE.toCol),
           ),
         },
       ]);
@@ -143,42 +200,52 @@ export class PurchaseRequestXlsx {
       value: 'DESCRIPCIÓN DETALLADA DEL BIEN Y/O SERVICIO',
       header: true,
     });
-    LINE_HEADERS.forEach((value, index) => {
-      setCell(sheet, { row: row + 1, col: index + 1, value, header: true });
+    LINE_HEADERS.forEach(({ text, col, toCol }) => {
+      setCell(sheet, { row: row + 1, col, toCol, value: text, header: true });
     });
     fitRowHeight(
       sheet,
       row + 1,
-      LINE_HEADERS.map((text, index) => ({
+      LINE_HEADERS.map(({ text, col, toCol }) => ({
         text,
-        width: COLUMN_WIDTHS[index],
+        width: sumWidths(COLUMN_WIDTHS.slice(col - 1, toCol ?? col)),
       })),
     );
 
-    request.productItems.forEach((item, index) => {
+    const descriptionWidth = sumWidths(
+      COLUMN_WIDTHS.slice(DESCRIPTION.col - 1, DESCRIPTION.toCol),
+    );
+    const rows = Math.max(MIN_LINE_ROWS, request.productItems.length);
+    for (let index = 0; index < rows; index++) {
       const current = row + 2 + index;
-      const values = [
-        item.budgetItem.code,
-        item.quantity,
-        item.measurementUnit.name,
-        item.description,
-        item.finalAmount,
-      ];
-      values.forEach((value, col) => {
-        setCell(sheet, {
+      const item = request.productItems[index];
+      const cells: CellOptions[] = [
+        { row: current, col: 1, value: item?.budgetItem.code ?? '' },
+        { row: current, col: 2, value: item?.quantity ?? '' },
+        { row: current, col: 3, value: item?.measurementUnit.name ?? '' },
+        {
           row: current,
-          col: col + 1,
-          value,
-          bordered: true,
-          money: col + 1 === LAST_COL,
-          horizontal: col + 1 === DESCRIPTION_COL ? 'left' : 'center',
-        });
-      });
-      fitRowHeight(sheet, current, [
-        { text: item.description, width: COLUMN_WIDTHS[DESCRIPTION_COL - 1] },
-      ]);
-    });
-    return row + 2 + request.productItems.length;
+          ...DESCRIPTION,
+          value: item?.description ?? '',
+          horizontal: 'left',
+        },
+        {
+          row: current,
+          col: AMOUNT_COL,
+          value: item?.finalAmount ?? '',
+          money: true,
+        },
+      ];
+      cells.forEach((cell) =>
+        setCell(sheet, { horizontal: 'center', ...cell, bordered: true }),
+      );
+      if (item) {
+        fitRowHeight(sheet, current, [
+          { text: item.description, width: descriptionWidth },
+        ]);
+      }
+    }
+    return row + 2 + rows;
   }
 
   // Campos 16 a 20: importe, impuestos, retenciones y total finales.
@@ -194,18 +261,20 @@ export class PurchaseRequestXlsx {
       retentionIsr: request.finalRetentionIsr,
       total: request.totalAmountFinal,
     };
-    TOTAL_LINES.forEach(({ label, key }, index) => {
+    TOTAL_LINES.forEach(({ key }, index) => {
       const current = row + index;
       setCell(sheet, {
         row: current,
-        col: DESCRIPTION_COL,
-        value: label,
-        bold: true,
-        horizontal: 'right',
+        col: DESCRIPTION.toCol - 1,
+        toCol: DESCRIPTION.toCol,
+        value: TOTAL_LABELS[key],
+        bold: key !== 'total',
+        bordered: true,
+        horizontal: key === 'total' ? 'center' : 'left',
       });
       setCell(sheet, {
         row: current,
-        col: LAST_COL,
+        col: AMOUNT_COL,
         value: totals[key],
         money: true,
         bordered: true,
@@ -227,19 +296,83 @@ export class PurchaseRequestXlsx {
       toCol: LAST_COL,
       value: 'JUSTIFICACIÓN:',
       bold: true,
-      bordered: true,
     });
     setCell(sheet, {
       row: row + 1,
       col: 1,
       toCol: LAST_COL,
       value: request.justification,
-      bordered: true,
       horizontal: 'left',
     });
     fitRowHeight(sheet, row + 1, [
-      { text: request.justification, width: FULL_WIDTH },
+      { text: request.justification, width: sumWidths(COLUMN_WIDTHS) },
     ]);
+    outlineRange(sheet, { row, col: 1, toRow: row + 1, toCol: LAST_COL });
     return row + 2;
   }
+
+  // Campos 22 a 27: recuadros para firmar a mano. Se precargan el solicitante y
+  // el líder; con varias filas, el líder de la primera (sección 16, punto 4).
+  private writeSignatures(
+    sheet: Worksheet,
+    row: number,
+    request: PurchaseRequestView,
+  ): number {
+    const [firstRow] = request.components;
+    const names: Record<KnownSigner, string> = {
+      requester: personName(request.requester),
+      leader: firstRow ? personName(firstRow.leader) : '',
+    };
+    let current = row;
+    for (const signatures of SIGNATURE_ROWS) {
+      const lineRow = current + 1 + SIGNATURE_BOX_ROWS;
+      const lastRow = lineRow + 1;
+      signatures.forEach(({ title, position, signer }, index) => {
+        const range = SIGNATURE_COLUMNS[index];
+        setCell(sheet, {
+          row: current,
+          ...range,
+          value: title,
+          bold: true,
+          horizontal: 'center',
+        });
+        setCell(sheet, {
+          row: lineRow,
+          ...range,
+          value: signer ? names[signer] : '',
+          ...LINE,
+        });
+        setCell(sheet, {
+          row: lastRow,
+          ...range,
+          value: position,
+          horizontal: 'center',
+          vertical: 'top',
+        });
+        outlineRange(sheet, { row: current, ...range, toRow: lastRow });
+      });
+      for (let r = current + 1; r <= lineRow; r++) {
+        sheet.getRow(r).height = WRITING_ROW_HEIGHT;
+      }
+      fitRowHeight(
+        sheet,
+        lastRow,
+        signatures.map(({ position }, index) => ({
+          text: position,
+          width: sumWidths(
+            COLUMN_WIDTHS.slice(
+              SIGNATURE_COLUMNS[index].col - 1,
+              SIGNATURE_COLUMNS[index].toCol,
+            ),
+          ),
+        })),
+      );
+      current = lastRow + 2;
+    }
+    return current;
+  }
+}
+
+function personName(user: PurchaseRequestUserView): string {
+  return [user.title, user.firstName, user.lastName].filter(Boolean).join(' ');
 }
