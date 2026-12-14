@@ -22,6 +22,8 @@ const STAMP_BODY_ROWS = 5;
 const WRITING_ROW_HEIGHT = 24;
 // Columna donde empiezan los datos del campo 28.
 const DATA_COL = 4;
+// La CLABE (18 dígitos con espacios) necesita tres columnas para caber en un renglón.
+const CLABE_COL = 8;
 // Dato escrito sobre su línea, alineado a la izquierda como en el formato.
 const LINE: Partial<CellOptions> = { underlined: true, horizontal: 'left' };
 
@@ -98,14 +100,19 @@ export class PurchaseRequestReverseXlsx {
     ]);
     this.writeRow(sheet, row + 4, [
       { col: 1, toCol: DATA_COL - 1, value: 'BANCO:' },
-      { col: DATA_COL, toCol: 5, value: provider?.bank ?? '', ...LINE },
+      { col: DATA_COL, value: provider?.bank ?? '', ...LINE },
       {
-        col: 6,
-        toCol: 8,
+        col: DATA_COL + 1,
+        toCol: CLABE_COL - 1,
         value: 'CLABE INTERBANCARIA:',
         horizontal: 'right',
       },
-      { col: 9, toCol: LAST_COL, value: provider?.clabe ?? '', ...LINE },
+      {
+        col: CLABE_COL,
+        toCol: LAST_COL,
+        value: provider?.clabe ?? '',
+        ...LINE,
+      },
     ]);
     this.writeRow(sheet, row + 6, [
       {
