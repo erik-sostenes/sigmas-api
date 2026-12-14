@@ -628,7 +628,8 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 
 - La página 1 y la página 2 se descargan **por separado**: la página 1 se imprime y se firma primero; el reverso se imprime después sobre la misma hoja.
 - Servicios Administrativos **no descarga** documentos. Ve en solo lectura todos los que existan para la solicitud, según su tipo de compra, porque es quien autoriza y finaliza el trámite.
-- Ningún archivo incluye logos, encabezado ni firmas: deja bloques marcados para pegarlos.
+- Ningún archivo incluye logos ni encabezado institucional: dejan un bloque marcado para pegarlos.
+- La Solicitud (página 1) lleva los 6 recuadros de firma del formato con su cargo; el sistema precarga el nombre del solicitante y del líder de la actividad (con varias filas, el de la primera), y los demás se escriben en el Excel. El Cuadro Comparativo, el Anexo y la Orden de compra conservan el bloque para pegar firmas.
 - 🔜 Reporte de proveedores (Recursos Materiales): por definir.
 
 ## 15. Orden de compra

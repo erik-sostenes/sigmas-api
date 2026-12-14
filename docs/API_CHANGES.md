@@ -967,7 +967,7 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
 - Solo usuarios activos con rol `solicitante`, y solo sus propias solicitudes.
 - Disponible en `APRUEBA_SUFICIENCIA`, `AUTORIZA_ORDEN_COMPRA` y `FINALIZADA`.
 - Responde el archivo como las demás descargas (`Content-Type` de Excel y `Content-Disposition`). Nombre: `solicitud-{folio}.xlsx`.
-- Contenido: campos 1 a 21 del formato oficial (folio, fecha, cabecera con claves y regla `VARIOS`, partidas con importe final, totales finales y justificación). Sin logos, encabezado ni firmas: deja bloques marcados para pegarlos.
+- Contenido: campos 1 a 27 del formato oficial, con su misma distribución: folio, fecha, cabecera con claves y regla `VARIOS`, partidas con importe final (mínimo 6 renglones), totales finales, justificación y los 6 recuadros de firma con su cargo. Se precargan los nombres del solicitante y del líder de la actividad (con varias filas, el de la primera); los demás se escriben en el Excel. Sin logos ni encabezado: deja un bloque marcado para pegarlos.
 - **Errores:**
   - `403 Forbidden`: sin rol `solicitante`.
   - `404 PurchaseRequestNotFoundError`: no existe o no es del usuario.
