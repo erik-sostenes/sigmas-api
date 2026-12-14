@@ -22,10 +22,15 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 | `POST /api/v1/purchase-requests/resources/:id/reject`                        | ✅      | Nuevo. Recursos Materiales rechaza antes de enviar a 2ª validación (elimina Cuadro/Anexo si existen)           |
 | `POST .../sufficiency/:id/final-decision`                                    | ✅      | Actualización. `RECHAZA_SUFICIENCIA_FINAL` deja de ser terminal, elimina Cuadro/Anexo y regresa al solicitante |
 | `GET /providers/:id`, `POST /providers`, `PATCH /providers/:id`              | ✅      | Nuevo. Alta desde bandeja, detalle, edición completa y desactivación de proveedores (`recursos_materiales`)     |
-| `GET .../review`, `/:id`, `/summary` y `POST .../review/:id/finalize`        | ✅      | Nuevo. Bandeja de Servicios Administrativos (`Por finalizar` / `Finalizadas`) y acción `Finalizar` → `FINALIZADA` |
+| `GET .../review`, `/:id`, `/summary` y `POST .../review/:id/finalize`        | ✅      | Nuevo. Bandeja de Servicios Administrativos (`Por autorizar` / `En proceso` / `Finalizadas`) y acción `Finalizar` → `FINALIZADA` |
+| `POST .../review/:id/authorize-purchase-order`                               | ✅      | Nuevo (11-dic). Autoriza la orden de compra → `AUTORIZA_ORDEN_COMPRA`; `hasPurchaseOrder` en la vista |
 | `productItems` en todas las respuestas                                       | ✅      | Ahora salen **en el orden en que se capturaron**                                                               |
 | Campo `history` en todas las respuestas                                      | ✅      | Quién aprobó, rechazó o reenvió (`REENVIADO`), cuándo y por qué                                                |
 | Catálogo de estados                                                          | ✅      | Se reincorpora `RECHAZA_RECURSOS` y se reemplazan los 6 estados posteriores por `FINALIZADA`                   |
+| `GET /api/v1/comparative-charts/:id/xlsx`                                    | ✅      | Nuevo. Descarga el Cuadro Comparativo en Excel                                                                 |
+| `GET /api/v1/purchase-requests/mine/:id/xlsx` | ✅ | Nuevo (14-dic). El solicitante descarga la página 1 de la solicitud en Excel desde `APRUEBA_SUFICIENCIA` |
+| `GET /api/v1/purchase-requests/mine/:id/reverse/xlsx` | ✅ | Nuevo (14-dic). El solicitante descarga el reverso (página 2) en Excel cuando ya existe la orden de compra |
+| `/api/v1/purchase-orders`                                                    | ✅      | Nuevo. Orden de compra: consultar, generar y descargar en Excel                                                |
 
 ---
 
@@ -832,15 +837,16 @@ La respuesta tiene la forma de siempre: `{ "statusCode", "error", "message" }`.
 
 ### 4. Gestión de Proveedores (`/api/v1/providers`, exclusivo `recursos_materiales`)
 
-Todas las rutas de `/api/v1/providers` exigen usuario activo con rol `recursos_materiales` (`403 Forbidden` para otros roles). No se agregan columnas nuevas a `providers`. Los proveedores nuevos se registran desde la bandeja `"Proveedores"` (sin alta rápida desde las pantallas de compra).
+Todas las rutas de `/api/v1/providers` exigen usuario activo con rol `recursos_materiales` (`403 Forbidden` para otros roles). Los proveedores nuevos se registran desde la bandeja `"Proveedores"` (sin alta rápida desde las pantallas de compra).
 
 | Método y ruta                 | Propósito                                   | Body / Query                                                                                                                       | Respuesta                                                                                                                   |
 | ----------------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | `GET /api/v1/providers`       | Listar proveedores (ya existente, ampliado) | Query opcional: `active` (`true` \| `false`; sin filtro o `all` según bandeja), `search` (nombre o RFC)                            | `200`, `Provider[]` con campos completos (`id`, `rfc`, `name`, `isActive`, `phone`, `email`, `bank`, `clabe`, `taxAddress`) |
 | `GET /api/v1/providers/:id`   | Detalle de un proveedor                     | —                                                                                                                                  | `200`, `Provider`                                                                                                           |
-| `POST /api/v1/providers`      | Alta de proveedor                           | `rfc` (12–13 chars, se normaliza a mayúsculas), `name` (obligatorio) y opcionales: `phone`, `email`, `bank`, `clabe`, `taxAddress` | `201`, `Provider` creado con `isActive: true`                                                                               |
+| `POST /api/v1/providers`      | Alta de proveedor                           | `rfc` (12–13 chars, se normaliza a mayúsculas), `name` y `taxAddress` (obligatorios) y opcionales: `phone`, `email`, `bank`, `clabe` | `201`, `Provider` creado con `isActive: true`                                                                               |
 | `PATCH /api/v1/providers/:id` | Completar, editar o desactivar/reactivar    | Cualquier subconjunto de `rfc`, `name`, `isActive`, `phone`, `email`, `bank`, `clabe`, `taxAddress`                                | `200`, `Provider` actualizado                                                                                               |
 
+- **Domicilio fiscal (`taxAddress`):** el objeto conserva sus llaves (`tipo_vialidad`, `calle`, …, `codigo_postal`); desde el 11-dic se guarda en columnas `tax_*` de `providers` en lugar de JSON, sin cambio de llaves para el front. Desde el 11-dic los 13 campos son **obligatorios** en `POST`; en `PATCH` `taxAddress` es opcional, pero si se envía debe venir completo (reemplaza el domicilio) y `null` se rechaza. `codigo_postal` solo admite números, máximo 5 dígitos. Si falta un campo o no cumple, responde `400` indicando cuál (p. ej. `Campo 'taxAddress.calle' inválido: es obligatorio.`).
 - **Sin borrado físico:** para dar de baja un proveedor se envía `PATCH /api/v1/providers/:id` con `{ "isActive": false }` (preservando la integridad referencial de compras y cuadros comparativos históricos).
 - **Errores posibles:** `400 Bad Request` (RFC con longitud distinta a 12–13 caracteres o formato inválido, campos inválidos), `403 Forbidden`, `404 ProviderNotFoundError`, `409 ProviderRfcAlreadyExistsError` (RFC duplicado).
 
@@ -848,11 +854,14 @@ Todas las rutas de `/api/v1/providers` exigen usuario activo con rol `recursos_m
 
 #### Bandeja `review` (exclusiva `servicios_administrativos`)
 
-- `GET /api/v1/purchase-requests/review`: lista paginada (`status`, `statusGroup`, `search`, `page`, `limit`). Muestra únicamente solicitudes desde `APRUEBA_SUFICIENCIA` (`por_validar` → `"Por finalizar"`) y `FINALIZADA` (`aprobadas` → `"Finalizadas"`).
+- `GET /api/v1/purchase-requests/review`: lista paginada (`status`, `statusGroup`, `search`, `page`, `limit`). Muestra únicamente solicitudes desde `APRUEBA_SUFICIENCIA` (`por_validar` → `"Por autorizar"`), `AUTORIZA_ORDEN_COMPRA` (`en_proceso`) y `FINALIZADA` (`aprobadas` → `"Finalizadas"`).
 - `GET /api/v1/purchase-requests/review/summary`: conteos por etapa (`por_validar`, `en_proceso`, `aprobadas`, `rechazadas`).
 - `GET /api/v1/purchase-requests/review/:id`: regresa el `PurchaseRequestView` completo (montos estimados y finales, `comparativeChart`, `technicalAnnex`, `awardedProvider` e historial).
-- `POST /api/v1/purchase-requests/review/:id/finalize`: acción única **"Finalizar"**. Sin body obligatorio (no bloquea por datos opcionales del proveedor). Transiciona `APRUEBA_SUFICIENCIA` → `FINALIZADA`, inserta en historial `decision: "APROBADO"` y regresa el `PurchaseRequestView` actualizado (`200 OK`).
-  - **Errores posibles:** `403 Forbidden` (sin rol `servicios_administrativos`), `404 PurchaseRequestNotFoundError` (no existe o aún no es visible), `409 InvalidStatusTransitionError` (ya no está en `APRUEBA_SUFICIENCIA`).
+- `POST /api/v1/purchase-requests/review/:id/authorize-purchase-order` (11-dic): acción **"Autorizar orden de compra"**. Body opcional `{ justification }`. Transiciona `APRUEBA_SUFICIENCIA` → `AUTORIZA_ORDEN_COMPRA`, inserta en historial `decision: "APROBADO"` y regresa el `PurchaseRequestView` (`200 OK`).
+  - **Errores posibles:** `403`, `404 PurchaseRequestNotFoundError`, `409 InvalidStatusTransitionError` (no está en `APRUEBA_SUFICIENCIA`).
+- `POST /api/v1/purchase-requests/review/:id/finalize`: acción **"Finalizar"**. Sin body obligatorio (no bloquea por datos opcionales del proveedor). Transiciona `AUTORIZA_ORDEN_COMPRA` → `FINALIZADA`, inserta en historial `decision: "APROBADO"` y regresa el `PurchaseRequestView` actualizado (`200 OK`).
+  - **Errores posibles:** `403 Forbidden` (sin rol `servicios_administrativos`), `404 PurchaseRequestNotFoundError` (no existe o aún no es visible), `409 InvalidStatusTransitionError` (no está en `AUTORIZA_ORDEN_COMPRA`), `409 PurchaseOrderRequiredError` (Recursos Materiales aún no genera la orden).
+- `PurchaseRequestView.hasPurchaseOrder` (`boolean`, todas las bandejas): `true` si ya existe la orden de compra. El front lo usa para deshabilitar "Finalizar".
 
 #### Consulta en solo lectura de Cuadro Comparativo y Anexo Técnico
 
@@ -883,3 +892,153 @@ Todas las rutas de `/api/v1/providers` exigen usuario activo con rol `recursos_m
   - Habilitar la bandeja de `servicios_administrativos` (`inbox: 'review'`) con las vistas **"Por finalizar"** (`APRUEBA_SUFICIENCIA`) y **"Finalizadas"** (`FINALIZADA`).
   - Mostrar el detalle completo (montos estimados y reales, más el acceso en solo lectura al Cuadro Comparativo / Anexo Técnico desde el detalle) y únicamente el botón **"Finalizar"** (`POST /api/v1/purchase-requests/review/:id/finalize`).
   - En el detalle del **solicitante** (`inbox === 'mine'`) cuando `status === 'FINALIZADA'`, mostrar el botón **"Imprimir reverso de solicitud"** para abrir la vista previa del formato página 2 (`formato-pagina2-solicitud`) precargada con `awardedProvider.name`, `totalAmountFinal` + cantidad con letra, `awardedProvider.bank`, `awardedProvider.clabe` y `awardedProvider.email`.
+
+---
+
+## ✅ Excel del Cuadro Comparativo y Orden de compra
+
+**Por qué:** Recursos Materiales necesita descargar el Cuadro Comparativo y la Orden de compra en el formato oficial, y la orden se tiene que guardar. Reglas en `BUSINESS_RULES.md`, sección "Orden de compra".
+
+### Descargas en Excel (`.xlsx`)
+
+- Las rutas de descarga responden el archivo con `Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` y `Content-Disposition: attachment; filename="..."`.
+- CORS ahora expone `Content-Disposition` (`exposedHeaders` en `main.ts`) para que el front lea el nombre del archivo.
+- Los archivos salen sin logos, encabezado ni firmas, con bloques marcados para pegarlos, y sin fórmulas.
+
+### Nuevo: `GET /api/v1/comparative-charts/:id/xlsx`
+
+- Mismos permisos y errores que `GET /api/v1/comparative-charts/:id` (solo `recursos_materiales`, `404` si no existe).
+- Nombre del archivo: `cuadro-comparativo-{folio}.xlsx`.
+
+### Nuevos endpoints de Orden de compra (`/api/v1/purchase-orders`)
+
+Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualquier otro rol):
+
+| Método y ruta | Propósito | Notas |
+|---|---|---|
+| `GET /api/v1/purchase-orders/request/:purchaseRequestId` | Orden de la solicitud o borrador para generarla | Regresa `{ order, draft }`: si ya existe, `order` trae la orden y `draft` es `null`; si no, `order` es `null` y `draft` trae lo necesario para el diálogo |
+| `GET /api/v1/purchase-orders/:id` | Detalle de una orden | `404` si no existe |
+| `GET /api/v1/purchase-orders/:id/xlsx` | Excel de la orden | Nombre del archivo: `orden-de-compra-{folio}.xlsx` |
+| `POST /api/v1/purchase-orders` | Generar y guardar la orden | `201` con la orden. Solo en `AUTORIZA_ORDEN_COMPRA`. Una orden por solicitud |
+
+- **`draft`:** `purchaseRequestId`, `procedureNumber` (folio), `purchaseType`, `priceSource`, `provider` (`id`, `name`, `rfc`, `address`, `phone`, `email`), `deliveryAddress` (la de la última orden o `null`), `deliveryDate` (la del Cuadro o `null`), `lines` (con `suggestedUnitPrice`, que puede ser `null`) y los montos aprobados `subtotal`, `iva`, `retentionIva`, `retentionIsr` y `total`.
+- **`priceSource`** dice qué se captura:
+  - `COMPARATIVE_CHART`: precios del Cuadro, no se mandan.
+  - `TECHNICAL_ANNEX`: precios del Anexo; se pueden corregir mandando `unitPrices`. Deben sumar el `subtotal` aprobado.
+  - `CAPTURED` (Compra de mostrador): se mandan `unitPrices`, `iva`, `retentionIva` y `retentionIsr`. Importe + IVA − retenciones debe ser igual al `total` aprobado.
+- **Orden (`order`):** `id`, `purchaseRequestId`, `orderDate`, `procedureNumber`, `provider`, `deliveryAddress`, `deliveryDate`, `lines` (`productItemId`, `position`, `budgetItemCode`, `description`, `measurementUnitName`, `quantity`, `unitPrice`, `amount`), los cinco montos, `amountInWords` y `createdAt`. Las fechas van como `YYYY-MM-DD`.
+- **Body de `POST`:**
+  ```json
+  {
+    "purchaseRequestId": "uuid",
+    "deliveryAddress": "Paseo del Agrarismo No. 2000, Mixquiahuala de Juárez, Hidalgo",
+    "deliveryDate": "2026-07-20",
+    "unitPrices": [{ "productItemId": "uuid", "unitPrice": 58.0 }],
+    "iva": 1616.3,
+    "retentionIva": 0,
+    "retentionIsr": 0
+  }
+  ```
+  - `deliveryAddress` siempre (1 a 500 caracteres).
+  - `deliveryDate` solo si el `draft.deliveryDate` es `null`.
+  - `unitPrices` solo si `priceSource` no es `COMPARATIVE_CHART`.
+  - `iva`, `retentionIva` y `retentionIsr` solo en `CAPTURED`.
+- **Errores:**
+  - `400 PurchaseOrderValidationError` (o `Bad Request` de DTO): falta el domicilio o la fecha, falta un precio, importes negativos o con más de 2 decimales, o los importes no cuadran con lo aprobado (el mensaje dice cuánto suma y cuánto se aprobó).
+  - `404 PurchaseOrderNotFoundError`: no existe la orden.
+  - `409 PurchaseOrderAlreadyExistsError`: la solicitud ya tiene orden.
+  - `409 PurchaseOrderRequestInvalidError`: la solicitud no existe, no está en `AUTORIZA_ORDEN_COMPRA` o no tiene proveedor adjudicado.
+
+**Base de datos:** tablas nuevas `purchase_orders` (una por solicitud) y `purchase_order_items`, en la misma migración. Hay que recrear la base.
+
+**Qué hacer en el front (`sigmas`):**
+- `shared/api/http.js` acepta `responseType: 'blob'` y regresa `{ blob, filename }`; `shared/utils/descargarArchivo.js` lo descarga.
+- Cuadro Comparativo: botón de descarga en la vista previa (`ExcelPreviewDialog.jsx`), deshabilitado mientras haya cambios sin guardar.
+- Orden de compra (`src/features/orden-compra/`): tarjeta en el detalle de Recursos Materiales cuando la solicitud está en `AUTORIZA_ORDEN_COMPRA` (generar) o `FINALIZADA` (consultar y descargar). Abre un diálogo con la vista previa del Excel donde solo se editan los campos que pide `priceSource`, y bloquea "Generar" mientras los importes no cuadren.
+
+---
+
+## ✅ Descarga de la solicitud (página 1)
+
+**Por qué:** cuando Suficiencia aprueba los montos finales, el solicitante imprime la solicitud para recabar firmas. Reglas en `BUSINESS_RULES.md`, sección 14.1.
+
+### Nuevo: `GET /api/v1/purchase-requests/mine/:id/xlsx`
+
+- Solo usuarios activos con rol `solicitante`, y solo sus propias solicitudes.
+- Disponible en `APRUEBA_SUFICIENCIA`, `AUTORIZA_ORDEN_COMPRA` y `FINALIZADA`.
+- Responde el archivo como las demás descargas (`Content-Type` de Excel y `Content-Disposition`). Nombre: `solicitud-{folio}.xlsx`.
+- Contenido: campos 1 a 27 del formato oficial, con su misma distribución: folio, fecha, cabecera con claves y regla `VARIOS`, partidas con importe final (mínimo 6 renglones), totales finales, justificación y los 6 recuadros de firma con su cargo. Se precargan los nombres del solicitante y del líder de la actividad (con varias filas, el de la primera); los demás se escriben en el Excel. Sin logos ni encabezado: deja un bloque marcado para pegarlos.
+- **Errores:**
+  - `403 Forbidden`: sin rol `solicitante`.
+  - `404 PurchaseRequestNotFoundError`: no existe o no es del usuario.
+  - `409 RequestDocumentNotAvailableError`: la solicitud todavía no llega a `APRUEBA_SUFICIENCIA`.
+
+**Qué hacer en el front (`sigmas`):** botón "Descargar solicitud" en el detalle de la solicitud del solicitante, visible desde `APRUEBA_SUFICIENCIA`. Usa `responseType: 'blob'` y `descargarArchivo`, como el Cuadro Comparativo y la Orden de compra.
+
+### Nuevo: `GET /api/v1/purchase-requests/mine/:id/form`
+
+**Por qué:** el solicitante quiere ver la página 1 antes de descargarla. Esta ruta regresa en JSON los mismos datos con los que se arma el Excel, así la vista previa y el archivo no pueden diferir.
+
+- Mismos permisos, estados y errores que `GET /mine/:id/xlsx`.
+- Respuesta:
+  ```json
+  {
+    "folio": "00267",
+    "createdAt": "2026-12-03T17:20:00.000Z",
+    "requestingArea": "CIENCIAS BÁSICAS",
+    "fundingSource": { "code": "11", "name": "RECURSO FISCAL" },
+    "component": { "code": "01", "name": "ESTUDIANTES DEL NIVEL SUPERIOR..." },
+    "activity": { "code": "01", "name": "SEGUIMIENTO AL PROCESO..." },
+    "administrativeUnit": { "code": "1000", "name": "DIRECCIÓN ACADÉMICA" },
+    "items": [
+      { "budgetItem": "21101", "quantity": 10, "measurementUnit": "Pieza", "description": "...", "amount": 1250.5 }
+    ],
+    "totals": { "subtotal": 1250.5, "iva": 200.08, "retentionIva": 0, "retentionIsr": 0, "total": 1450.58 },
+    "justification": "...",
+    "signatures": [
+      [
+        { "title": "SOLICITA", "position": "", "name": "Ing. Ana López" },
+        { "title": "LÍDER DE LA ACTIVIDAD", "position": "", "name": "Mtro. Juan Pérez" },
+        { "title": "SUFICIENCIA PRESUPUESTAL", "position": "DIRECTOR(A) DE PLANEACIÓN Y VINCULACIÓN", "name": "" }
+      ],
+      [ "...los otros 3 recuadros..." ]
+    ]
+  }
+  ```
+- La cabecera ya viene con la regla `VARIOS` aplicada y en mayúsculas, como sale en el Excel. `name` vacío significa que el nombre se escribe a mano.
+- `items` trae solo las partidas reales; el Excel completa hasta 6 renglones vacíos.
+
+**Qué hacer en el front (`sigmas`):** el botón de la solicitud abre una vista previa con estos datos (sin calcular nada en el front) y, dentro, el botón "Descargar Excel" que llama a `GET /mine/:id/xlsx`.
+
+### Nuevo: `GET /api/v1/purchase-requests/mine/:id/reverse/xlsx`
+
+- Solo usuarios activos con rol `solicitante`, y solo sus propias solicitudes.
+- Disponible cuando Recursos Materiales ya generó la orden de compra (`hasPurchaseOrder: true`).
+- Nombre del archivo: `solicitud-{folio}-reverso.xlsx`.
+- Contenido: campos 28 a 30 con la misma distribución que el formato impreso. El importe neto y la cantidad con letra salen del **total de la orden**; banco, CLABE y correo, del proveedor adjudicado; fecha de pedido y de entrega, de la orden. Recepción (campo 29), sellos y factura quedan en blanco.
+- **Errores:** `403` sin rol `solicitante`, `404 PurchaseRequestNotFoundError` si no existe o no es del usuario, `409 RequestDocumentNotAvailableError` si todavía no hay orden.
+
+**Qué hacer en el front (`sigmas`):** botón "Descargar reverso" en el detalle del solicitante. Visible y deshabilitado con etiqueta ámbar mientras `hasPurchaseOrder` sea `false`; habilitado cuando sea `true`.
+
+### Nuevo: `GET /api/v1/purchase-requests/mine/:id/reverse`
+
+**Por qué:** la vista previa del reverso tomaba el importe de `totalAmountFinal` de la solicitud, y el Excel toma el total de la orden. Esta ruta regresa en JSON los mismos datos con los que se arma el Excel, así ambos coinciden.
+
+- Mismos permisos, condición y errores que `GET /mine/:id/reverse/xlsx`.
+- Respuesta:
+  ```json
+  {
+    "folio": "5",
+    "providerName": "Alberto Reyes Gómez",
+    "netAmount": 50,
+    "amountInWords": "CINCUENTA PESOS 00/100 M.N.",
+    "bank": "Banamex",
+    "clabe": "0023 1170 0233 2270 45",
+    "email": "argoservicios1@yahoo.com",
+    "orderDate": "2026-12-14",
+    "deliveryDate": "2026-12-20"
+  }
+  ```
+- `providerName`, `netAmount` y `amountInWords` salen de la orden; `bank`, `clabe` y `email`, del proveedor adjudicado (texto vacío si no los tiene). Las fechas van como `YYYY-MM-DD`.
+
+**Qué hacer en el front (`sigmas`):** la vista previa del reverso usa estos datos en lugar de `totalAmountFinal`, `awardedProvider` y la cantidad con letra calculada en el front.

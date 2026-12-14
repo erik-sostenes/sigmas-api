@@ -5,6 +5,8 @@ import {
   type RequestStatus,
 } from './purchase-request.model';
 import type { ComponentLeaderStatus } from './request-component.model';
+import type { RequestForm } from './request-form';
+import type { RequestReverseForm } from './request-reverse-form';
 
 // ==========================================
 // Bandejas: una por sección del front (docs/BUSINESS_RULES.md, sección 6)
@@ -132,6 +134,8 @@ export interface PurchaseRequestView {
   totalAmountFinal: number;
   comparativeChart: ComparativeChartSummaryView | null;
   technicalAnnex: TechnicalAnnexSummaryView | null;
+  // Recursos Materiales ya generó la orden de compra (requisito para finalizar).
+  hasPurchaseOrder: boolean;
   requester: PurchaseRequestRequesterView;
   isos: { id: number; name: string }[];
   components: PurchaseRequestComponentView[];
@@ -311,6 +315,8 @@ export interface FinalizeReviewInput {
   justification?: string;
 }
 
+export type AuthorizePurchaseOrderInput = FinalizeReviewInput;
+
 // left ports
 export abstract class PurchaseRequestLogicI {
   abstract create(request: PurchaseRequest): Promise<PurchaseRequestID>;
@@ -357,9 +363,20 @@ export abstract class PurchaseRequestLogicI {
   abstract rejectAsResources(
     input: ResourcesRejectInput,
   ): Promise<PurchaseRequestView>;
+  abstract authorizePurchaseOrderAsReview(
+    input: AuthorizePurchaseOrderInput,
+  ): Promise<PurchaseRequestView>;
   abstract finalizeAsReview(
     input: FinalizeReviewInput,
   ): Promise<PurchaseRequestView>;
+  abstract getRequestFormAsRequester(
+    requesterId: string,
+    id: PurchaseRequestID,
+  ): Promise<RequestForm>;
+  abstract getReverseFormAsRequester(
+    requesterId: string,
+    id: PurchaseRequestID,
+  ): Promise<RequestReverseForm>;
 }
 
 // right ports

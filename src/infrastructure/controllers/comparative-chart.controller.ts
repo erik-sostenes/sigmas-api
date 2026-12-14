@@ -10,6 +10,7 @@ import {
   Post,
   Put,
   Query,
+  StreamableFile,
   UseFilters,
   UseGuards,
 } from '@nestjs/common';
@@ -26,6 +27,8 @@ import {
   UpdateComparativeChartDto,
 } from './comparative-chart.dto';
 import { ComparativeChartExceptionFilter } from './comparative-chart-exception.filter';
+import { ComparativeChartXlsx } from '../xlsx/comparative-chart.xlsx';
+import { XLSX_MIME_TYPE, attachmentDisposition } from '../xlsx/xlsx-layout';
 import { ClerkAuthGuard } from './guards/clerk-auth.guard';
 import { CurrentViewer, RequireRole, RolesGuard } from './guards/roles.guard';
 
@@ -34,7 +37,10 @@ import { CurrentViewer, RequireRole, RolesGuard } from './guards/roles.guard';
 @RequireRole(ROLE.RECURSOS_MATERIALES)
 @UseFilters(ComparativeChartExceptionFilter)
 export class ComparativeChartController {
-  constructor(private readonly comparativeChartLogic: ComparativeChartLogicI) {}
+  constructor(
+    private readonly comparativeChartLogic: ComparativeChartLogicI,
+    private readonly comparativeChartXlsx: ComparativeChartXlsx,
+  ) {}
 
   @Get()
   @HttpCode(HttpStatus.OK)
@@ -61,6 +67,23 @@ export class ComparativeChartController {
       ? 'resources'
       : 'review';
     return await this.comparativeChartLogic.getById(id, viewer.userId, inbox);
+  }
+
+  // Formato oficial en Excel (CC-29). Reutiliza getById: mismos permisos y 404.
+  @Get(':id/xlsx')
+  @HttpCode(HttpStatus.OK)
+  async downloadXlsx(
+    @CurrentViewer() viewer: Viewer,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ): Promise<StreamableFile> {
+    const chart = await this.comparativeChartLogic.getById(id, viewer.userId);
+    const file = await this.comparativeChartXlsx.build(chart);
+    return new StreamableFile(file, {
+      type: XLSX_MIME_TYPE,
+      disposition: attachmentDisposition(
+        `cuadro-comparativo-${chart.request.folio}.xlsx`,
+      ),
+    });
   }
 
   @Post()

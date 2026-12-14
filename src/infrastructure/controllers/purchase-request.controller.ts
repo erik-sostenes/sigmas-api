@@ -10,6 +10,7 @@ import {
   Post,
   Put,
   Query,
+  StreamableFile,
   UseFilters,
   UseGuards,
 } from '@nestjs/common';
@@ -24,6 +25,8 @@ import {
 import { PurchaseRequest } from '../../business/purchase-request.model';
 import { RequestComponent } from '../../business/request-component.model';
 import { ProductItem } from '../../business/product-item.model';
+import type { RequestForm } from '../../business/request-form';
+import type { RequestReverseForm } from '../../business/request-reverse-form';
 import { ROLE } from '../../business/role-codes';
 import type { Viewer } from '../../business/viewer.model';
 import {
@@ -42,6 +45,9 @@ import {
   FinalizeReviewDto,
 } from './purchase-request.dto';
 import { PurchaseRequestExceptionFilter } from './domain-exception.filter';
+import { PurchaseRequestXlsx } from '../xlsx/purchase-request.xlsx';
+import { PurchaseRequestReverseXlsx } from '../xlsx/purchase-request-reverse.xlsx';
+import { XLSX_MIME_TYPE, attachmentDisposition } from '../xlsx/xlsx-layout';
 import { ClerkAuthGuard } from './guards/clerk-auth.guard';
 import { CurrentViewer, RequireRole, RolesGuard } from './guards/roles.guard';
 
@@ -68,7 +74,11 @@ const toInboxFilters = (
 @UseGuards(ClerkAuthGuard, RolesGuard)
 @UseFilters(PurchaseRequestExceptionFilter)
 export class PurchaseRequestController {
-  constructor(private readonly purchaseRequestLogic: PurchaseRequestLogicI) {}
+  constructor(
+    private readonly purchaseRequestLogic: PurchaseRequestLogicI,
+    private readonly purchaseRequestXlsx: PurchaseRequestXlsx,
+    private readonly purchaseRequestReverseXlsx: PurchaseRequestReverseXlsx,
+  ) {}
 
   // ==========================================
   // Solicitante: las que creó
@@ -111,6 +121,74 @@ export class PurchaseRequestController {
       viewer.userId,
       id,
     );
+  }
+
+  // Datos de la página 1 para la vista previa; son los mismos del Excel.
+  @Get('mine/:id/form')
+  @RequireRole(ROLE.SOLICITANTE)
+  @HttpCode(HttpStatus.OK)
+  async getMineForm(
+    @CurrentViewer() viewer: Viewer,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ): Promise<RequestForm> {
+    return await this.purchaseRequestLogic.getRequestFormAsRequester(
+      viewer.userId,
+      id,
+    );
+  }
+
+  // Página 1 de la solicitud, para recabar firmas (sección 14.1).
+  @Get('mine/:id/xlsx')
+  @RequireRole(ROLE.SOLICITANTE)
+  @HttpCode(HttpStatus.OK)
+  async downloadMineXlsx(
+    @CurrentViewer() viewer: Viewer,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ): Promise<StreamableFile> {
+    const form = await this.purchaseRequestLogic.getRequestFormAsRequester(
+      viewer.userId,
+      id,
+    );
+    const file = await this.purchaseRequestXlsx.build(form);
+    return new StreamableFile(file, {
+      type: XLSX_MIME_TYPE,
+      disposition: attachmentDisposition(`solicitud-${form.folio}.xlsx`),
+    });
+  }
+
+  // Datos del reverso para la vista previa; son los mismos del Excel.
+  @Get('mine/:id/reverse')
+  @RequireRole(ROLE.SOLICITANTE)
+  @HttpCode(HttpStatus.OK)
+  async getMineReverseForm(
+    @CurrentViewer() viewer: Viewer,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ): Promise<RequestReverseForm> {
+    return await this.purchaseRequestLogic.getReverseFormAsRequester(
+      viewer.userId,
+      id,
+    );
+  }
+
+  // Página 2 (reverso), cuando ya existe la orden de compra (sección 14.1).
+  @Get('mine/:id/reverse/xlsx')
+  @RequireRole(ROLE.SOLICITANTE)
+  @HttpCode(HttpStatus.OK)
+  async downloadMineReverseXlsx(
+    @CurrentViewer() viewer: Viewer,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ): Promise<StreamableFile> {
+    const form = await this.purchaseRequestLogic.getReverseFormAsRequester(
+      viewer.userId,
+      id,
+    );
+    const file = await this.purchaseRequestReverseXlsx.build(form);
+    return new StreamableFile(file, {
+      type: XLSX_MIME_TYPE,
+      disposition: attachmentDisposition(
+        `solicitud-${form.folio}-reverso.xlsx`,
+      ),
+    });
   }
 
   @Put('mine/:id')
@@ -392,7 +470,7 @@ export class PurchaseRequestController {
   }
 
   // ==========================================
-  // Servicios administrativos ("Revisa"): desde APRUEBA_SUFICIENCIA
+  // Servicios administrativos ("Revisa"): autoriza la orden y finaliza
   // ==========================================
 
   @Get('review')
@@ -432,6 +510,21 @@ export class PurchaseRequestController {
       viewer.userId,
       id,
     );
+  }
+
+  @Post('review/:id/authorize-purchase-order')
+  @RequireRole(ROLE.SERVICIOS_ADMINISTRATIVOS)
+  @HttpCode(HttpStatus.OK)
+  async authorizePurchaseOrder(
+    @CurrentViewer() viewer: Viewer,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: FinalizeReviewDto,
+  ): Promise<PurchaseRequestView> {
+    return await this.purchaseRequestLogic.authorizePurchaseOrderAsReview({
+      purchaseRequestId: id,
+      userId: viewer.userId,
+      justification: dto?.justification,
+    });
   }
 
   @Post('review/:id/finalize')

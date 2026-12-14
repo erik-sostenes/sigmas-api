@@ -20,12 +20,15 @@ export const REVIEW_PENDING_STATUSES: readonly RequestStatus[] = [
 ];
 export const REVIEW_VISIBLE_STATUSES: readonly RequestStatus[] = [
   'APRUEBA_SUFICIENCIA',
+  'AUTORIZA_ORDEN_COMPRA',
   'FINALIZADA',
 ];
 const APPROVED: readonly RequestStatus[] = ['FINALIZADA'];
 
-const APPROVED_AFTER_SUFFICIENCY: readonly RequestStatus[] = [
+// Desde aquí el solicitante descarga la página 1 de la solicitud (sección 14.1).
+export const APPROVED_AFTER_SUFFICIENCY: readonly RequestStatus[] = [
   'APRUEBA_SUFICIENCIA',
+  'AUTORIZA_ORDEN_COMPRA',
   'FINALIZADA',
 ];
 
@@ -43,6 +46,7 @@ const AFTER_LEADERS: readonly RequestStatus[] = [
   'EN_REVISION_RECURSOS',
   'PENDIENTE_APROBACION_SUFICIENCIA',
   'APRUEBA_SUFICIENCIA',
+  'AUTORIZA_ORDEN_COMPRA',
 ];
 
 const terminal = {
@@ -80,19 +84,27 @@ export const INBOX_STAGES: Record<
     aprobadas: { statuses: APPROVED_AFTER_SUFFICIENCY },
     rechazadas: { statuses: REJECTED },
   },
-  // Recursos materiales: por decidir = le llegó o está haciendo el estudio de mercado.
+  // Recursos materiales: por decidir = le llegó, está haciendo el estudio de
+  // mercado o le toca generar la orden de compra.
   resources: {
-    por_validar: { statuses: ['AUTORIZA_SUFICIENCIA', 'EN_REVISION_RECURSOS'] },
+    por_validar: {
+      statuses: [
+        'AUTORIZA_SUFICIENCIA',
+        'EN_REVISION_RECURSOS',
+        'AUTORIZA_ORDEN_COMPRA',
+      ],
+    },
     en_proceso: {
       statuses: ['PENDIENTE_APROBACION_SUFICIENCIA'],
     },
-    aprobadas: { statuses: APPROVED_AFTER_SUFFICIENCY },
+    aprobadas: { statuses: ['APRUEBA_SUFICIENCIA', 'FINALIZADA'] },
     rechazadas: { statuses: REJECTED },
   },
-  // Servicios administrativos: por finalizar = APRUEBA_SUFICIENCIA; finalizadas = FINALIZADA.
+  // Servicios administrativos: por autorizar = APRUEBA_SUFICIENCIA;
+  // en proceso = AUTORIZA_ORDEN_COMPRA; finalizadas = FINALIZADA.
   review: {
     por_validar: { statuses: REVIEW_PENDING_STATUSES },
-    en_proceso: { statuses: [] },
+    en_proceso: { statuses: ['AUTORIZA_ORDEN_COMPRA'] },
     aprobadas: { statuses: APPROVED },
     rechazadas: { statuses: [] },
   },

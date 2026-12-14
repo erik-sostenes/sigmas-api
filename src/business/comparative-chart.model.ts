@@ -10,6 +10,15 @@ export const EVALUATION_CRITERIA = [
 ] as const;
 export type EvaluationCriterion = (typeof EVALUATION_CRITERIA)[number];
 
+export const EVALUATION_CRITERION_LABELS: Record<EvaluationCriterion, string> =
+  {
+    PRECIO: 'Precio',
+    TIEMPO_ENTREGA: 'Tiempo de entrega del bien o servicio',
+    TIEMPO_RESPUESTA: 'Tiempo de respuesta en la información',
+    FINANCIAMIENTO: 'Financiamiento',
+    GARANTIA: 'Garantía por defecto o vicio oculto',
+  };
+
 export const COMPARATIVE_CHART_PURCHASE_TYPES: readonly PurchaseType[] = [
   'COMPRA_ADJ_DIRECTA',
   'COMPRA_INVITACION',

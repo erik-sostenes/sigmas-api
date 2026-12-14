@@ -207,6 +207,21 @@ export class ComparativeChartRequiredError extends PurchaseRequestDomainError {
   }
 }
 
+export class PurchaseOrderRequiredError extends PurchaseRequestDomainError {
+  constructor() {
+    super(
+      'Recursos Materiales aún no genera la orden de compra; no se puede finalizar la solicitud.',
+    );
+  }
+}
+
+// El documento todavía no se puede descargar en el estado actual (sección 14.1).
+export class RequestDocumentNotAvailableError extends PurchaseRequestDomainError {
+  constructor(message: string) {
+    super(message);
+  }
+}
+
 export class TechnicalAnnexRequiredError extends PurchaseRequestDomainError {
   constructor() {
     super(

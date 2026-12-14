@@ -6,11 +6,14 @@ import {
   PurchaseRequestRepositoryI,
 } from './business/purchase-request.ports';
 import { PurchaseRequestRepository } from './infrastructure/mariadb/purchase-request.repository';
+import { PurchaseRequestXlsx } from './infrastructure/xlsx/purchase-request.xlsx';
+import { PurchaseRequestReverseXlsx } from './infrastructure/xlsx/purchase-request-reverse.xlsx';
 import { MariaDbModule } from './mariadb.module';
+import { PurchaseOrderModule } from './purchase-order.module';
 import { ViewerModule } from './viewer.module';
 
 @Module({
-  imports: [MariaDbModule, ViewerModule],
+  imports: [MariaDbModule, PurchaseOrderModule, ViewerModule],
   controllers: [PurchaseRequestController],
   providers: [
     { provide: PurchaseRequestLogicI, useClass: PurchaseRequestLogic },
@@ -18,6 +21,8 @@ import { ViewerModule } from './viewer.module';
       provide: PurchaseRequestRepositoryI,
       useClass: PurchaseRequestRepository,
     },
+    PurchaseRequestXlsx,
+    PurchaseRequestReverseXlsx,
   ],
   exports: [PurchaseRequestLogicI, PurchaseRequestRepositoryI],
 })

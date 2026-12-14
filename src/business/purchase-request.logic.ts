@@ -6,6 +6,7 @@ import {
 } from './purchase-request.model';
 import {
   type AssignPurchaseTypeInput,
+  type AuthorizePurchaseOrderInput,
   type FinalizeReviewInput,
   type Inbox,
   type InboxFilters,
@@ -24,8 +25,22 @@ import {
   PurchaseRequestLogicI,
   PurchaseRequestRepositoryI,
 } from './purchase-request.ports';
-import { PurchaseRequestNotFoundError } from './purchase-request.errors';
-import { INBOX_STAGES, REVIEW_VISIBLE_STATUSES } from './purchase-request.stages';
+import { PurchaseOrderRepositoryI } from './purchase-order.ports';
+import { buildRequestForm, type RequestForm } from './request-form';
+import {
+  buildRequestReverseForm,
+  type RequestReverseForm,
+} from './request-reverse-form';
+import {
+  PurchaseOrderRequiredError,
+  PurchaseRequestNotFoundError,
+  RequestDocumentNotAvailableError,
+} from './purchase-request.errors';
+import {
+  APPROVED_AFTER_SUFFICIENCY,
+  INBOX_STAGES,
+  REVIEW_VISIBLE_STATUSES,
+} from './purchase-request.stages';
 
 // Cada área ve las solicitudes desde que le llegan y las conserva como histórico.
 // Las rechazadas antes de llegarle no las ve (docs/BUSINESS_RULES.md, sección 6).
@@ -37,6 +52,7 @@ const SUFFICIENCY_VISIBLE_STATUSES: readonly RequestStatus[] = [
   'RECHAZA_RECURSOS',
   'PENDIENTE_APROBACION_SUFICIENCIA',
   'APRUEBA_SUFICIENCIA',
+  'AUTORIZA_ORDEN_COMPRA',
   'RECHAZA_SUFICIENCIA_FINAL',
   'FINALIZADA',
 ];
@@ -47,6 +63,7 @@ const RESOURCES_VISIBLE_STATUSES: readonly RequestStatus[] = [
   'RECHAZA_RECURSOS',
   'PENDIENTE_APROBACION_SUFICIENCIA',
   'APRUEBA_SUFICIENCIA',
+  'AUTORIZA_ORDEN_COMPRA',
   'RECHAZA_SUFICIENCIA_FINAL',
   'FINALIZADA',
 ];
@@ -63,6 +80,7 @@ const INBOX_VISIBILITY: Record<Inbox, InboxVisibility> = {
 export class PurchaseRequestLogic implements PurchaseRequestLogicI {
   constructor(
     private readonly purchaseRequestRepository: PurchaseRequestRepositoryI,
+    private readonly purchaseOrderRepository: PurchaseOrderRepositoryI,
   ) {}
 
   async create(request: PurchaseRequest): Promise<PurchaseRequestID> {
@@ -342,8 +360,70 @@ export class PurchaseRequestLogic implements PurchaseRequestLogicI {
     );
   }
 
+  async authorizePurchaseOrderAsReview(
+    input: AuthorizePurchaseOrderInput,
+  ): Promise<PurchaseRequestView> {
+    return await this.decideAsReview(input, (request) =>
+      request.authorizePurchaseOrderByReview(),
+    );
+  }
+
+  // Solo se finaliza cuando Recursos Materiales ya generó la orden de compra.
   async finalizeAsReview(
     input: FinalizeReviewInput,
+  ): Promise<PurchaseRequestView> {
+    const current = await this.getInboxItem(
+      'review',
+      input.userId,
+      input.purchaseRequestId,
+    );
+    if (
+      current.status === 'AUTORIZA_ORDEN_COMPRA' &&
+      !current.hasPurchaseOrder
+    ) {
+      throw new PurchaseOrderRequiredError();
+    }
+    return await this.decideAsReview(input, (request) =>
+      request.finalizeByReview(),
+    );
+  }
+
+  // El solicitante descarga la página 1 desde que Suficiencia aprueba los
+  // montos finales, para recabar firmas (sección 14.1).
+  async getRequestFormAsRequester(
+    requesterId: string,
+    id: PurchaseRequestID,
+  ): Promise<RequestForm> {
+    const request = await this.getInboxItem('mine', requesterId, id);
+    if (!APPROVED_AFTER_SUFFICIENCY.includes(request.status)) {
+      throw new RequestDocumentNotAvailableError(
+        'La solicitud se descarga cuando Suficiencia aprueba los montos finales.',
+      );
+    }
+    return buildRequestForm(request);
+  }
+
+  // El solicitante descarga el reverso cuando ya existe la orden de compra;
+  // el importe neto es el total de la orden (sección 14.1).
+  async getReverseFormAsRequester(
+    requesterId: string,
+    id: PurchaseRequestID,
+  ): Promise<RequestReverseForm> {
+    const request = await this.getInboxItem('mine', requesterId, id);
+    const order = await this.purchaseOrderRepository.findByRequestId(id);
+    if (!order) {
+      throw new RequestDocumentNotAvailableError(
+        'El reverso se descarga cuando Recursos Materiales genera la orden de compra.',
+      );
+    }
+    return buildRequestReverseForm(request, order);
+  }
+
+  // Decisión de Servicios Administrativos: cambia el estado y lo registra en
+  // el historial como APROBADO.
+  private async decideAsReview(
+    input: FinalizeReviewInput,
+    decide: (request: PurchaseRequest) => void,
   ): Promise<PurchaseRequestView> {
     const found = await this.purchaseRequestRepository.updateWithLock(
       input.purchaseRequestId,
@@ -353,7 +433,7 @@ export class PurchaseRequestLogic implements PurchaseRequestLogicI {
         }
 
         const statusBefore = request.status;
-        request.finalizeByReview();
+        decide(request);
         return {
           statusBefore,
           statusAfter: request.status,

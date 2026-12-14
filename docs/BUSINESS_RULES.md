@@ -106,6 +106,7 @@ Cada fila tiene componente, actividad, fuente de financiamiento ("presupuesto a 
 | `RECHAZA_RECURSOS` | Recursos materiales rechazó antes de enviar a segunda validación (regresa al solicitante) | |
 | `PENDIENTE_APROBACION_SUFICIENCIA` | Estudio terminado; suficiencia revisa los montos finales | |
 | `APRUEBA_SUFICIENCIA` | Suficiencia aprobó los montos finales; pasa a Servicios Administrativos ("Revisa") y ya no se modifica | |
+| `AUTORIZA_ORDEN_COMPRA` | Servicios Administrativos autorizó la orden de compra; Recursos Materiales la genera y Revisa revisa la documentación antes de finalizar | |
 | `RECHAZA_SUFICIENCIA_FINAL` | Suficiencia rechazó con los montos finales en segunda revisión (regresa al solicitante) | |
 | `FINALIZADA` | Servicios Administrativos finalizó la solicitud: **fin exitoso** (habilita la vista previa del reverso para el solicitante) | ✅ |
 
@@ -126,7 +127,8 @@ RECHAZA_RECURSOS ──(solicitante edita y reenvía)──▶ SOLICITADO
 PENDIENTE_APROBACION_SUFICIENCIA ──(suficiencia aprueba)──▶ APRUEBA_SUFICIENCIA
 PENDIENTE_APROBACION_SUFICIENCIA ──(suficiencia rechaza)──▶ RECHAZA_SUFICIENCIA_FINAL
 RECHAZA_SUFICIENCIA_FINAL ──(solicitante edita y reenvía)──▶ SOLICITADO
-APRUEBA_SUFICIENCIA ──(servicios administrativos finaliza)──▶ FINALIZADA
+APRUEBA_SUFICIENCIA ──(servicios administrativos autoriza la orden)──▶ AUTORIZA_ORDEN_COMPRA
+AUTORIZA_ORDEN_COMPRA ──(RMyS genera la orden; servicios administrativos finaliza)──▶ FINALIZADA
 ```
 
 Cualquier transición que no esté listada se rechaza (`InvalidStatusTransitionError`).
@@ -135,7 +137,7 @@ Cualquier transición que no esté listada se rechaza (`InvalidStatusTransitionE
 
 **Definido y en construcción:** de `SOLICITADO` hasta la finalización por Servicios Administrativos (`FINALIZADA`), cubriendo creación, edición/reenvío de rechazos, aprobación de líderes, primera decisión de suficiencia, estudio de mercado en Recursos Materiales (Mostrador, Adjudicación Directa, Invitación y Licitación), segunda validación de suficiencia, cierre en Servicios Administrativos (`Finalizar`) y vista previa del reverso de solicitud para el solicitante.
 
-Lo posterior (Orden de compra y generación real de archivos `.xlsx` en el servidor) queda documentado en pendientes o se construye después.
+La Orden de compra está documentada en la [sección 15](#15-orden-de-compra). Lo pendiente es la generación en el servidor del Excel (`.xlsx`) del Anexo Técnico y del reverso de solicitud.
 
 ### Reglas por etapa
 
@@ -156,12 +158,13 @@ Lo posterior (Orden de compra y generación real de archivos `.xlsx` en el servi
   - **`COMPRA_MOSTRADOR`:** captura directamente **1 proveedor** (`awarded_provider_id`) y **1 importe final** (`total_amount_final`), y envía a segunda revisión de Suficiencia (`PENDIENTE_APROBACION_SUFICIENCIA`).
   - **`COMPRA_ADJ_DIRECTA`:** elabora obligatoriamente el **Cuadro Comparativo** (ver [sección 10](#10-cuadro-comparativo-adjudicación-directa-invitación-y-licitación)) y opcionalmente el **Anexo técnico** (ver [sección 11](#11-anexo-técnico-adjudicación-directa-invitación-y-licitación)), y luego confirma el envío explícito a segunda revisión de Suficiencia (`PENDIENTE_APROBACION_SUFICIENCIA`).
   - **`COMPRA_INVITACION` y `COMPRA_LICITACION`:** elabora obligatoriamente el **Anexo técnico** (ver [sección 11](#11-anexo-técnico-adjudicación-directa-invitación-y-licitación)) y opcionalmente el **Cuadro Comparativo** (ver [sección 10](#10-cuadro-comparativo-adjudicación-directa-invitación-y-licitación)). Al confirmar el envío explícito a `PENDIENTE_APROBACION_SUFICIENCIA`, si cuenta con Cuadro Comparativo toma de ahí proveedor y montos finales; si no, captura manualmente **1 proveedor** (`awarded_provider_id`), **subtotal** (`final_subtotal`) e **IVA** (`final_iva`), mostrando el monto final calculado (`total_amount_final = final_subtotal + final_iva`).
-- Guardar el Cuadro Comparativo o el Anexo Técnico mantiene la solicitud en `EN_REVISION_RECURSOS`, permite **editarlos** o **eliminarlos** mientras siga en ese estado (siempre completos, sin borradores parciales) y habilita la descarga de sus archivos en **Excel (`.xlsx`)** (sin apartados de firmas; Recursos Materiales las agrega manualmente en el archivo).
+- Guardar el Cuadro Comparativo o el Anexo Técnico mantiene la solicitud en `EN_REVISION_RECURSOS`, permite **editarlos** o **eliminarlos** mientras siga en ese estado (siempre completos, sin borradores parciales) y habilita la descarga de sus archivos en **Excel (`.xlsx`)** (sin logos, encabezado ni firmas; el archivo deja bloques marcados para que Recursos Materiales los pegue).
 - Al confirmar el envío a `PENDIENTE_APROBACION_SUFICIENCIA`, tanto el Cuadro Comparativo como el Anexo Técnico quedan en **solo lectura** (editar y eliminar se deshabilitan).
-- La **Orden de compra** se habilita únicamente **después** de la segunda validación de Suficiencia (`APRUEBA_SUFICIENCIA`).
+- La **Orden de compra** se habilita únicamente cuando Servicios Administrativos la autoriza (`AUTORIZA_ORDEN_COMPRA`), después de la segunda validación de Suficiencia (decisión 11-dic).
 - **Rechazo por Recursos Materiales:** puede rechazar la solicitud (`RECHAZA_RECURSOS`) **en cualquier momento antes de enviarla a segunda revisión de Suficiencia** (mientras esté en `AUTORIZA_SUFICIENCIA` o `EN_REVISION_RECURSOS`, en cualquiera de las 4 modalidades), exigiendo justificación obligatoria. Si la solicitud tenía un Cuadro Comparativo o un Anexo Técnico guardado, el sistema advierte antes de confirmar y **los elimina al momento del rechazo**, además de limpiar `purchase_type`, `awarded_provider_id` y los montos finales. Una vez enviada a `PENDIENTE_APROBACION_SUFICIENCIA`, Recursos Materiales ya no puede rechazarla.
 - **Proveedores:** solo Recursos Materiales puede dar de alta, editar y desactivar proveedores desde su bandeja `"Proveedores"` (ver [sección 13](#13-proveedores-recursos-materiales)).
-- 🔜 Por definir: registro de impresión y **Orden de compra** después de `APRUEBA_SUFICIENCIA`, así como la asignación individual de cada solicitud a una persona.
+- ✅ **Orden de compra** en `AUTORIZA_ORDEN_COMPRA`: ver [sección 15](#15-orden-de-compra).
+- 🔜 Por definir: registro de impresión y la asignación individual de cada solicitud a una persona.
 
 **Suficiencia, con los montos finales**
 
@@ -177,9 +180,9 @@ Lo posterior (Orden de compra y generación real de archivos `.xlsx` en el servi
 
 **Servicios Administrativos ("Revisa")**
 
-- Recibe la solicitud en `APRUEBA_SUFICIENCIA` (bandeja **"Por finalizar"**).
+- Recibe la solicitud en `APRUEBA_SUFICIENCIA` (bandeja **"Por autorizar"**).
 - Ve el detalle completo de la solicitud con sus montos estimados y reales, incluyendo su **Cuadro Comparativo y/o Anexo Técnico en solo lectura** dentro del detalle.
-- Su única acción disponible es **`Finalizar`** (ver [sección 14](#14-servicios-administrativos-revisa-y-reverso-de-solicitud)): no rechaza ni exige candados extra sobre datos opcionales del proveedor.
+- Tiene dos acciones (ver [sección 14](#14-servicios-administrativos-revisa-y-reverso-de-solicitud)): **`Autorizar orden de compra`** y, cuando Recursos Materiales ya generó la orden, **`Finalizar`**. No rechaza ni exige candados extra sobre datos opcionales del proveedor.
 - Al finalizar, la solicitud pasa a **`FINALIZADA`** y habilita al solicitante el botón **`Imprimir reverso de solicitud`** (por ahora vista previa del formato página 2).
 
 ### 5.1 Aprobación de líderes
@@ -237,7 +240,7 @@ El cliente nunca manda parámetros que amplíen lo que puede ver: no hay `scope`
 | Líder de actividad | Las que tienen al menos una fila con su `leader_id`, en cualquier estado | Cabecera, **solo sus filas** (componente, actividad, unidad administrativa, fuente de financiamiento con sus claves e importe) y **todos** los productos. No ve las filas de otros líderes |
 | Suficiencia presupuestal | Desde `APRUEBA_LIDER` en adelante, incluido su histórico | Todo |
 | Recursos materiales | Desde `AUTORIZA_SUFICIENCIA` en adelante, incluido su histórico | Todo |
-| Revisa (servicios administrativos) | Desde `APRUEBA_SUFICIENCIA` en adelante (`APRUEBA_SUFICIENCIA` y `FINALIZADA`) | Todo, incluyendo el Cuadro Comparativo y/o Anexo Técnico en solo lectura dentro del detalle |
+| Revisa (servicios administrativos) | Desde `APRUEBA_SUFICIENCIA` en adelante (`APRUEBA_SUFICIENCIA`, `AUTORIZA_ORDEN_COMPRA` y `FINALIZADA`) | Todo, incluyendo el Cuadro Comparativo y/o Anexo Técnico en solo lectura dentro del detalle |
 | Líder de componente | Ninguna | — |
 | Super admin | Ninguna (403) | — |
 
@@ -252,9 +255,9 @@ El cliente nunca manda parámetros que amplíen lo que puede ver: no hay `scope`
 |---|---|---|---|
 | Solicitante | `SOLICITADO` y **ningún** líder ha decidido | `SOLICITADO` con alguna fila aprobada, más `APRUEBA_LIDER`, `AUTORIZA_SUFICIENCIA`, `EN_REVISION_RECURSOS`, `PENDIENTE_APROBACION_SUFICIENCIA`, `APRUEBA_SUFICIENCIA` | `FINALIZADA` |
 | Líder de actividad | `SOLICITADO` con una **fila suya pendiente** | `SOLICITADO` donde ya decidió todas sus filas, más `APRUEBA_LIDER`, `AUTORIZA_SUFICIENCIA`, `EN_REVISION_RECURSOS`, `PENDIENTE_APROBACION_SUFICIENCIA`, `APRUEBA_SUFICIENCIA` | `FINALIZADA` |
-| Suficiencia | `APRUEBA_LIDER` (1ª revisión) y `PENDIENTE_APROBACION_SUFICIENCIA` (2ª revisión) | `AUTORIZA_SUFICIENCIA`, `EN_REVISION_RECURSOS` | `APRUEBA_SUFICIENCIA`, `FINALIZADA` |
-| Recursos materiales | `AUTORIZA_SUFICIENCIA` (sin clasificar; al elegir tipo pasa a `EN_REVISION_RECURSOS`) y `EN_REVISION_RECURSOS` (estudio en curso en la bandeja de su tipo) | `PENDIENTE_APROBACION_SUFICIENCIA` | `APRUEBA_SUFICIENCIA`, `FINALIZADA` |
-| Revisa (servicios administrativos) | `APRUEBA_SUFICIENCIA` ("Por finalizar") | — | `FINALIZADA` ("Finalizadas") |
+| Suficiencia | `APRUEBA_LIDER` (1ª revisión) y `PENDIENTE_APROBACION_SUFICIENCIA` (2ª revisión) | `AUTORIZA_SUFICIENCIA`, `EN_REVISION_RECURSOS` | `APRUEBA_SUFICIENCIA`, `AUTORIZA_ORDEN_COMPRA`, `FINALIZADA` |
+| Recursos materiales | `AUTORIZA_SUFICIENCIA` (sin clasificar; al elegir tipo pasa a `EN_REVISION_RECURSOS`) y `EN_REVISION_RECURSOS` (estudio en curso en la bandeja de su tipo), y `AUTORIZA_ORDEN_COMPRA` (le toca generar la orden de compra) | `PENDIENTE_APROBACION_SUFICIENCIA` | `APRUEBA_SUFICIENCIA`, `FINALIZADA` |
+| Revisa (servicios administrativos) | `APRUEBA_SUFICIENCIA` ("Por autorizar") | `AUTORIZA_ORDEN_COMPRA` | `FINALIZADA` ("Finalizadas") |
 
 - En todas las bandejas: **Rechazadas** = cualquier `RECHAZA_*` visible en esa bandeja (`RECHAZA_LIDER`, `RECHAZA_SUFICIENCIA`, `RECHAZA_RECURSOS`, `RECHAZA_SUFICIENCIA_FINAL`; Servicios Administrativos no tiene rechazos propios ni ve solicitudes rechazadas previas).
 - Cuando se agregue un estado nuevo al flujo, hay que asignarlo a una etapa **en cada bandeja que lo vea**, en `INBOX_STAGES` (`purchase-request.stages.ts`).
@@ -296,7 +299,7 @@ Fotos del proceso actual en papel. Sirven como referencia de qué datos maneja c
 
 Referencias adicionales usadas para el Cuadro Comparativo ([sección 10](#10-cuadro-comparativo-adjudicación-directa-invitación-y-licitación)):
 
-- **Formato oficial e Instructivo de llenado del Cuadro Comparativo** (ITSOEH / SGI Grupo 4 Multisitios, 24 campos numerados; el sistema genera un archivo **Excel (`.xlsx`)** con los campos 1–20 y excluye los campos de firma 21–24, que Recursos Materiales agrega manualmente).
+- **Formato oficial e Instructivo de llenado del Cuadro Comparativo** (ITSOEH / SGI Grupo 4 Multisitios, 24 campos numerados; el sistema genera un archivo **Excel (`.xlsx`)** con los campos 1–20 y sin los campos de firma 21–24; el archivo deja bloques marcados para que Recursos Materiales pegue el encabezado y las firmas).
 - **Instructivo de Adjudicaciones Directas** (10 páginas; clasificación de proveedores en pág. 3, criterios de evaluación y mecánica en págs. 4–5 y secuencia de etapas en págs. 6–8).
 - [Formato oficial](evidencia/formato-solicitud.jpg), [Formato página 2 / reverso](evidencia/formato-pagina2-solicitud.jpg), [Ejemplo real página 2](evidencia/ejemplo-pagina2-solicitud.jpg) e [Instructivo de Solicitud de Materiales y/o Servicios](evidencia/instructivo-solicitud.jpg) (ITSOEH, campos 1–27 en frente y campos 28–30 en reverso; la vista previa del reverso descrita en la [sección 14](#14-servicios-administrativos-revisa-y-reverso-de-solicitud) se basa en estos archivos).
 - [Formato oficial](evidencia/formato-orden-compra.jpg), [Ejemplo real](evidencia/ejemplo-orden-compra.jpg) e [Instructivo de Orden de Compra](evidencia/instructivo-orden-compra.jpg) (ITSOEH, campos 1–24; referencia para la etapa posterior de Orden de compra).
@@ -315,11 +318,11 @@ El **Cuadro Comparativo** es el estudio de mercado formal que captura el Departa
 
 - **Clasificación previa:** Recursos Materiales recibe la solicitud sin clasificar (`purchase_type = NULL`) en `AUTORIZA_SUFICIENCIA`; al elegir el tipo de compra, la solicitud pasa automáticamente a `EN_REVISION_RECURSOS` y entra en la bandeja correspondiente a ese tipo. Mientras siga en `EN_REVISION_RECURSOS`, puede cambiar el `purchase_type` (si no tiene un Cuadro Comparativo ni un Anexo Técnico guardado) o segmentarla en subfolios ([sección 5.3](#53-segmentación-de-solicitudes)).
 - **Edición y eliminación controlada sin borradores:** La captura se realiza completa en una sola exhibición (no existen borradores parciales). Mientras la solicitud siga en `EN_REVISION_RECURSOS`, se permite **editar** el Cuadro Comparativo (enviándolo completo) o **eliminarlo** (lo cual también desbloquea la segmentación o el cambio de modalidad cuando no hay Anexo Técnico guardado).
-- **Descarga en Excel (`.xlsx`):** Guardar o actualizar el Cuadro Comparativo **no** cambia el estado de la solicitud ni inicia flujos digitales nuevos; habilita la descarga del archivo **Excel (`.xlsx`)** con cabecera, productos, cotizaciones, totales, criterios de evaluación, proveedor adjudicado, justificación y fecha de entrega, **sin apartados de firmas** (Recursos Materiales agrega manualmente los firmantes en el Excel descargado).
+- **Descarga en Excel (`.xlsx`):** Guardar o actualizar el Cuadro Comparativo **no** cambia el estado de la solicitud ni inicia flujos digitales nuevos; habilita la descarga del archivo **Excel (`.xlsx`)** con cabecera, productos, cotizaciones, totales, criterios de evaluación, proveedor adjudicado, justificación y fecha de entrega, **sin logos, encabezado ni firmas**: el archivo deja bloques marcados para que Recursos Materiales los pegue. Sin fórmulas.
 - **Paso a Suficiencia, solo lectura y eliminación al rechazar:** La solicitud avanza a `PENDIENTE_APROBACION_SUFICIENCIA` únicamente cuando Recursos Materiales confirma el envío explícito a la segunda revisión de Suficiencia Presupuestal. A partir de ese momento, el Cuadro Comparativo queda en **solo lectura** (editar y eliminar se deshabilitan). Si la solicitud es rechazada por Recursos Materiales (`RECHAZA_RECURSOS`, previo aviso al usuario) o en segunda validación de Suficiencia (`RECHAZA_SUFICIENCIA_FINAL`), el Cuadro Comparativo guardado se **elimina automáticamente al momento del rechazo**.
 - **Fuera del alcance de esta sección** (el Anexo Técnico se documenta en la [sección 11](#11-anexo-técnico-adjudicación-directa-invitación-y-licitación), la administración de proveedores en la [sección 13](#13-proveedores-recursos-materiales), y los demás puntos se documentan aparte más adelante):
   - Clasificación de proveedores (`Críticos` / `Únicos` / `Menores`) y evaluación trimestral acumulada de proveedores (*Reporte de Evaluación a Proveedores*, rangos 8–10 Confiable / 5–7 No confiable).
-  - Flujo de **Orden de Compra** (página 2 del formato oficial de Solicitud de Materiales y/o Servicios) después de la segunda validación de Suficiencia (`APRUEBA_SUFICIENCIA`).
+  - Flujo de **Orden de Compra**: ver [sección 15](#15-orden-de-compra).
 
 ### 10.2 Reglas de negocio verificables (EARS)
 
@@ -388,7 +391,7 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 | ID | Patrón EARS | Regla | Verif. | Origen |
 |---|---|---|---|---|
 | `CC-29` | Mientras | Mientras exista un Cuadro Comparativo guardado para la solicitud, el sistema debe ofrecer la generación y descarga de su formato en Excel (`.xlsx`) con los datos capturados: cabecera (con `VARIOS` si hay más de 1 fila), tabla de productos con los 3 proveedores, totales desglosados, tabla de 5 criterios (`0–9`) con observaciones, puntajes totales (`0–45`), puntaje total más alto, proveedor adjudicado, justificación si existe y fecha de entrega si se capturó. | `D` | Decisión 25-nov / Formato oficial |
-| `CC-30` | Ubicuo | El archivo Excel (`.xlsx`) generado del Cuadro Comparativo no debe incluir los apartados de firmas físicas (campos 21–24 del formato oficial); Recursos Materiales agrega los firmantes manualmente sobre el archivo descargado. | `I` | Decisión 25-nov |
+| `CC-30` | Ubicuo | El archivo Excel (`.xlsx`) generado del Cuadro Comparativo no debe incluir logos, encabezado ni los apartados de firmas físicas (campos 21–24 del formato oficial); debe dejar bloques marcados para que Recursos Materiales pegue el encabezado y las firmas. | `I` | Decisión 25-nov |
 | `CC-31` | Ubicuo | Las firmas físicas gestionadas fuera del sistema sobre el Excel descargado/impreso no deben introducir estados ni pasos de aprobación digital adicionales en el flujo de solicitudes. | `I` | Regla 6 |
 
 ### 10.3 Escala de los 5 criterios
@@ -429,7 +432,7 @@ Como referencia descriptiva del *Instructivo de Adjudicaciones Directas* (pág. 
 | `18` | Observaciones (criterios) | 5 criterios manuales (`0–9`), observación obligatoria, puntaje total (`0–45`) y campo extra con el puntaje total más alto | `CC-19` a `CC-22` |
 | `19` | Proveedor adjudicado | Proveedor con el puntaje total más alto + justificación opcional | `CC-22`, `CC-23`, `CC-24` |
 | `20` | Fecha de entrega | Dato opcional capturado en el cuadro (incluido en el Excel) | `CC-25`, `CC-29` |
-| `21–24` | Firmas (`Elaboró`, `Supervisó`, `Autorizó`, `V.B. del área solicitante`) | **Excluidos del Excel (`.xlsx`) generado.** Recursos Materiales los agrega manualmente sobre el archivo descargado (en BD se conserva la auditoría de quien capturó el cuadro) | `CC-10`, `CC-30`, `CC-31` |
+| `21–24` | Firmas (`Elaboró`, `Supervisó`, `Autorizó`, `V.B. del área solicitante`) | **Excluidos del Excel (`.xlsx`) generado.** El archivo deja un bloque marcado para que Recursos Materiales pegue las firmas (en BD se conserva la auditoría de quien capturó el cuadro) | `CC-10`, `CC-30`, `CC-31` |
 
 ### 10.5 Comprobación aritmética con el ejemplo real (Folio `00267`)
 
@@ -542,7 +545,7 @@ La **segunda validación de suficiencia presupuestal** ocurre cuando Recursos Ma
 - **Criterio presupuestal sin bloqueo ni vuelta a líderes:** Cuando `total_amount_final` supera a `total_amount_estimated`, el sistema muestra una alerta visual destacada con la diferencia, pero la decisión queda a criterio de Suficiencia (no hay bloqueo automático ni regreso a los líderes de actividad).
 - **Decisión y retorno tras rechazo:** Aprobar (`APRUEBA_SUFICIENCIA`) solo requiere confirmación (justificación opcional), **no** genera archivos nuevos todavía y deja la solicitud sin posibilidad de modificación o devolución hacia atrás. Rechazar (`RECHAZA_SUFICIENCIA_FINAL`) exige justificación obligatoria, **elimina al momento** el Cuadro Comparativo y/o Anexo Técnico guardados (limpiando modalidad, proveedor adjudicado y montos finales) y **regresa la solicitud al solicitante** para que la edite y reinicie el flujo completo desde `SOLICITADO`.
 - **Exclusividad de documentos del estudio:** El Cuadro Comparativo (`CC-03`) y el Anexo Técnico (`AT-02`) permanecen bloqueados para Suficiencia; únicamente `recursos_materiales` los captura/edita y `servicios_administrativos` puede consultarlos en solo lectura dentro del detalle al finalizar.
-- **Fuera del alcance de esta sección:** La generación real en servidor de archivos `.xlsx` y el flujo de Orden de compra (ver [sección 14](#14-servicios-administrativos-revisa-y-reverso-de-solicitud) y [sección 15](#15-pendientes-por-definir)).
+- **Fuera del alcance de esta sección:** La generación real en servidor de archivos `.xlsx` y el flujo de Orden de compra (ver [sección 14](#14-servicios-administrativos-revisa-y-reverso-de-solicitud) y [sección 16](#16-pendientes-por-definir)).
 
 ### 12.2 Reglas de negocio verificables (EARS)
 
@@ -574,8 +577,8 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 | ID | Patrón EARS | Regla | Verif. | Origen |
 |---|---|---|---|---|
 | `SF-12` | Mientras | Mientras una solicitud esté en `PENDIENTE_APROBACION_SUFICIENCIA`, el sistema debe mostrarla en la bandeja dedicada `"Segunda validación presupuestal"` y en la pestaña `"Por decidir"` (`por_validar`) de Suficiencia, y en la pestaña `"En proceso"` de Recursos Materiales, Solicitante y Líder de actividad. | `T` | Sec. 6 / Decisión 8-dic |
-| `SF-13` | Mientras | Mientras una solicitud esté en `{APRUEBA_SUFICIENCIA, FINALIZADA}`, el sistema debe clasificarla en la pestaña `"Aprobadas"` de las bandejas de Suficiencia y Recursos Materiales. | `T` | Sec. 6 / Decisión 8-dic y 11-dic |
-| `SF-14` | Mientras | Mientras una solicitud esté en `APRUEBA_SUFICIENCIA`, el sistema debe mantenerla en la pestaña `"En proceso"` de las bandejas de Solicitante y Líder de actividad, pasando a `"Aprobadas"` al cambiar a `FINALIZADA`. | `T` | Sec. 6 / Decisión 8-dic y 11-dic |
+| `SF-13` | Mientras | Mientras una solicitud esté en `{APRUEBA_SUFICIENCIA, AUTORIZA_ORDEN_COMPRA, FINALIZADA}`, el sistema debe clasificarla en la pestaña `"Aprobadas"` de la bandeja de Suficiencia; en Recursos Materiales `AUTORIZA_ORDEN_COMPRA` va en `"Por validar"` (le toca generar la orden). | `T` | Sec. 6 / Decisión 8-dic y 11-dic |
+| `SF-14` | Mientras | Mientras una solicitud esté en `APRUEBA_SUFICIENCIA` o `AUTORIZA_ORDEN_COMPRA`, el sistema debe mantenerla en la pestaña `"En proceso"` de las bandejas de Solicitante y Líder de actividad, pasando a `"Aprobadas"` al cambiar a `FINALIZADA`. | `T` | Sec. 6 / Decisión 8-dic y 11-dic |
 | `SF-15` | Ubicuo | Una vez aprobada la segunda validación (`APRUEBA_SUFICIENCIA`), el sistema no debe permitir rechazos ni devoluciones posteriores hacia Recursos Materiales ni al solicitante. | `T` | Sec. 5.2 / Decisión 11-dic |
 | `SF-16` | Mientras | Mientras una solicitud esté en `RECHAZA_SUFICIENCIA_FINAL`, el sistema debe mostrarla en la pestaña `"Rechazadas"` con su justificación visible en el historial para Solicitante, Líderes de actividad involucrados, Suficiencia y Recursos Materiales (habilitando su edición y reenvío únicamente al Solicitante dueño del folio). | `T` | Sec. 6, 7 y 5.2 |
 | `SF-17` | Mientras | Mientras Suficiencia consulte el detalle de una solicitud en `PENDIENTE_APROBACION_SUFICIENCIA`, `APRUEBA_SUFICIENCIA` o `RECHAZA_SUFICIENCIA_FINAL`, la interfaz debe mostrar la tarjeta de segunda validación con: solicitante, área solicitante, modalidad (`purchase_type`), proveedor adjudicado, monto total estimado, monto total final, desglose fiscal (subtotal sin IVA, IVA y retenciones si existen), diferencia entre final y estimado con alerta visual destacada cuando `total_amount_final > total_amount_estimated`, y comparativo estimado vs final por actividad. | `D` | Decisión 8-dic |
@@ -584,32 +587,89 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 ## 13. Proveedores (Recursos Materiales)
 
 - **Permiso exclusivo:** únicamente usuarios activos con el rol `recursos_materiales` en la base de datos pueden crear, editar y desactivar proveedores (y consultar el catálogo de administración).
-- **Esquema fijo en BD:** no se agregan ni modifican columnas en la tabla `providers`; se utilizan exclusivamente sus campos existentes (`rfc`, `name`, `is_active`, `phone`, `email`, `bank`, `clabe` y `tax_address`).
+- **Domicilio fiscal en columnas:** la tabla `providers` guarda el domicilio fiscal en columnas propias (`tax_street_type`, `tax_street`, `tax_exterior_number`, `tax_interior_number`, `tax_settlement_type`, `tax_settlement`, `tax_locality_code`, `tax_locality`, `tax_municipality_code`, `tax_municipality`, `tax_state_code`, `tax_state` y `tax_postal_code`), no en JSON (decisión 11-dic). Los 13 campos son **obligatorios** (`NOT NULL`) al dar de alta un proveedor; al editar pueden cambiarse, pero no quedar vacíos ni eliminarse. El código postal admite solo números, máximo 5 dígitos.
 - **Registro desde la bandeja `"Proveedores"`:** no existe agregado rápido desde las pantallas de compra; todo proveedor nuevo debe registrarse directamente desde la bandeja `"Proveedores"` de Recursos Materiales antes de seleccionarlo en una compra o cuadro comparativo.
-- **Bandeja de Proveedores (CRUD):** Recursos Materiales cuenta con una bandeja dedicada `"Proveedores"` para listar, buscar por nombre o RFC, filtrar por activos/inactivos, dar de alta proveedores (`rfc` de 12–13 caracteres normalizado a mayúsculas y único en BD, `name` obligatorio y campos opcionales `phone`, `email`, `bank`, `clabe`, `tax_address`), editar sus datos y **desactivar** o reactivar proveedores (`is_active`).
+- **Bandeja de Proveedores (CRUD):** Recursos Materiales cuenta con una bandeja dedicada `"Proveedores"` para listar, buscar por nombre o RFC, filtrar por activos/inactivos, dar de alta proveedores (`rfc` de 12–13 caracteres normalizado a mayúsculas y único en BD, `name` y domicilio fiscal completo obligatorios, y campos opcionales `phone`, `email`, `bank` y `clabe`), editar sus datos y **desactivar** o reactivar proveedores (`is_active`).
 - **Sin borrado físico:** al eliminar un proveedor desde la bandeja solo se **desactiva** (`is_active = FALSE`) para preservar la integridad histórica de solicitudes y cuadros comparativos; un proveedor inactivo no puede seleccionarse en nuevas compras ni cuadros comparativos.
 
 ## 14. Servicios Administrativos ("Revisa") y Reverso de Solicitud
 
 - **Llegada a la bandeja:** cuando Suficiencia aprueba en segunda validación (`APRUEBA_SUFICIENCIA`), la solicitud llega a la bandeja de `servicios_administrativos` (único usuario activo con ese rol).
-- **Vistas de la bandeja:** muestra dos etapas claras: **"Por finalizar"** (`APRUEBA_SUFICIENCIA`) y **"Finalizadas"** (`FINALIZADA`), con acceso al detalle completo de cada solicitud.
+- **Vistas de la bandeja:** muestra **"Por autorizar"** (`APRUEBA_SUFICIENCIA`), **"En proceso"** (`AUTORIZA_ORDEN_COMPRA`) y **"Finalizadas"** (`FINALIZADA`), con acceso al detalle completo de cada solicitud.
 - **Detalle completo con estudio en solo lectura:** dentro del detalle de cada solicitud, `servicios_administrativos` visualiza toda la información (cabecera, actividades, productos, montos estimados y montos finales/reales, proveedor adjudicado e historial), incluyendo el **Cuadro Comparativo y/o Anexo Técnico en solo lectura** si la solicitud cuenta con alguno.
-- **Acción única `Finalizar`:** `servicios_administrativos` no rechaza ni edita la solicitud; únicamente dispone de la acción **`Finalizar`**, que transiciona la solicitud de `APRUEBA_SUFICIENCIA` a **`FINALIZADA`** (registrando la decisión `APROBADO` en `purchase_request_history`) sin exigir bloqueos adicionales sobre los datos del proveedor.
+- **Acciones `Autorizar orden de compra` y `Finalizar` (decisión 11-dic):** `servicios_administrativos` no rechaza ni edita la solicitud.
+  - **`Autorizar orden de compra`** transiciona `APRUEBA_SUFICIENCIA` → **`AUTORIZA_ORDEN_COMPRA`**; desde ahí Recursos Materiales puede generar y descargar la orden.
+  - **`Finalizar`** transiciona `AUTORIZA_ORDEN_COMPRA` → **`FINALIZADA`** y solo se habilita cuando la orden ya existe (si no, `409`). Pide confirmación porque concluye el trámite y ya no se puede volver a generar la orden.
+  - Ambas registran la decisión `APROBADO` en `purchase_request_history` y no exigen bloqueos adicionales sobre los datos del proveedor.
 - **Imprimir reverso de solicitud (vista previa):** una vez que la solicitud está en `FINALIZADA`, al **solicitante** le aparece dentro del detalle el botón **`Imprimir reverso de solicitud`**, que muestra la vista previa del formato oficial página 2 (`formato-pagina2-solicitud`) con los siguientes campos precargados según el instructivo y ejemplo real:
 
 | Campo del formato página 2 | Origen en SIGMAS |
 |---|---|
 | `Realizar pago a nombre de:` (28) | Nombre del proveedor adjudicado (`awardedProvider.name`) |
-| `Importe neto $` (28) | Monto final de la solicitud (`totalAmountFinal`) y `(Cantidad con letra)` automática debajo |
+| `Importe neto $` (28) | Total de la orden de compra y su `(Cantidad con letra)` debajo |
 | `Banco:` (28) | Banco del proveedor (`awardedProvider.bank`) |
 | `Clabe interbancaria:` (28) | CLABE interbancaria del proveedor (`awardedProvider.clabe`) |
 | `Correo electrónico para confirmación de transferencia:` (28) | Correo del proveedor (`awardedProvider.email`) |
 | `Proveedor:` (30) | Nombre del proveedor adjudicado (`awardedProvider.name`) |
-| Campo `29` (*Recibí a mi entera satisfacción*) y resto del `30` (sellos, fechas, factura) | En blanco para llenado físico/manual |
+| `Fecha de pedido:` y `Fecha de entrega:` (30) | Fecha de la orden de compra y su fecha de entrega |
+| Campo `29` (*Recibí a mi entera satisfacción*), sellos, `No. Factura` y `Fecha de factura` (30) | En blanco para llenado físico/manual |
 
-- **Alcance de exportación `.xlsx`:** por ahora el reverso se muestra únicamente como **vista previa** en el frontend (sin generación funcional de `.xlsx` en el backend todavía).
+- **Descarga `.xlsx`:** el solicitante descarga el reverso en cuanto existe la orden de compra (`GET /purchase-requests/mine/:id/reverse/xlsx`), con la misma distribución que el formato impreso. Ver la [sección 14.1](#141-documentos-por-rol-decisión-14-dic).
 
-## 15. Pendientes por definir
+### 14.1 Documentos por rol (decisión 14-dic)
+
+| Documento | Descarga (`.xlsx`) | Desde | Solo consulta (vista previa) |
+|---|---|---|---|
+| Solicitud, página 1 (campos 1–27) | Solicitante | `APRUEBA_SUFICIENCIA`, para recabar firmas | Servicios Administrativos |
+| Cuadro comparativo | Recursos Materiales | Al guardarlo | Servicios Administrativos |
+| Anexo técnico | Recursos Materiales | Al guardarlo | Servicios Administrativos |
+| Orden de compra | Recursos Materiales | Al generarla (`AUTORIZA_ORDEN_COMPRA`) | Servicios Administrativos |
+| Solicitud, página 2 (reverso, campos 28–30) | Solicitante | Al existir la orden de compra | Servicios Administrativos |
+
+- La página 1 y la página 2 se descargan **por separado**: la página 1 se imprime y se firma primero; el reverso se imprime después sobre la misma hoja.
+- Servicios Administrativos **no descarga** documentos. Ve en solo lectura todos los que existan para la solicitud, según su tipo de compra, porque es quien autoriza y finaliza el trámite.
+- Ningún archivo incluye logos ni encabezado institucional: dejan un bloque marcado para pegarlos.
+- El solicitante ve la página 1 en una vista previa antes de descargarla. La vista previa y el Excel salen de los mismos datos (`buildRequestForm`), con la cabecera en mayúsculas como el formato impreso.
+- La Solicitud (página 1) lleva los 6 recuadros de firma del formato con su cargo; el sistema precarga el nombre del solicitante y del líder de la actividad (con varias filas, el de la primera), y los demás se escriben en el Excel. El Cuadro Comparativo, el Anexo y la Orden de compra conservan el bloque para pegar firmas.
+- 🔜 Reporte de proveedores (Recursos Materiales): por definir.
+
+## 15. Orden de compra
+
+### 15.1 Alcance y relación con el flujo
+
+- Recursos Materiales genera **una sola** Orden de compra por solicitud, cuando la solicitud está en `AUTORIZA_ORDEN_COMPRA` (después de que Servicios Administrativos la autoriza). La puede consultar y descargar también en `FINALIZADA`. Aplica a todos los tipos de compra, incluida la Compra de mostrador.
+- La orden **se guarda en la base de datos** (`purchase_orders` y `purchase_order_items`). Copia los datos del proveedor y de los renglones, para que la orden emitida no cambie si después se edita el catálogo o la solicitud.
+- No cambia el estado de la solicitud.
+- No hay formulario largo: el diálogo es la misma vista previa del Excel y solo se capturan los datos que no están en el sistema.
+- La página 2 de la Solicitud la descarga el solicitante en cuanto existe la orden (ver [sección 14.1](#141-documentos-por-rol-decisión-14-dic)).
+
+### 15.2 De dónde sale cada dato (campos 1 a 21 del formato oficial)
+
+| Campo | Origen |
+|---|---|
+| 1 a 5. Proveedor, R.F.C., domicilio, teléfono y correo | Proveedor adjudicado de la solicitud (catálogo de proveedores) |
+| 6. Fecha | Día en que se genera la orden |
+| 7. No. de procedimiento | Folio de la solicitud (número de control de Recursos Materiales) |
+| 8. Domicilio de entrega | Se captura siempre en el diálogo. Se precarga con el de la última orden generada. Máximo 500 caracteres |
+| 9. Fecha de entrega | La del Cuadro Comparativo. Si el Cuadro no la tiene, o no hay Cuadro, se captura en el diálogo |
+| 10 a 15. Renglones | Artículos de la solicitud, en el orden capturado. El precio unitario depende del tipo de compra (tabla siguiente) |
+| 16 a 20. Importe, IVA, retenciones y total | Montos finales que aprobó Suficiencia, salvo en Compra de mostrador |
+| 21. Importe con letra | Se calcula del total, por ejemplo `ONCE MIL SETECIENTOS DIECIOCHO PESOS 20/100 M.N.` |
+
+| Caso | Precio unitario | Validación |
+|---|---|---|
+| Con Cuadro Comparativo | Cotización del proveedor adjudicado. No se edita | Los importes deben sumar el subtotal aprobado |
+| Sin Cuadro, con Anexo Técnico | P.U. del Anexo, precargado. Se puede corregir | Los importes deben sumar el subtotal aprobado |
+| Compra de mostrador | Se captura por renglón, junto con IVA, RET IVA y RET ISR | Importe + IVA − retenciones debe ser igual al total aprobado |
+
+### 15.3 Excel (`.xlsx`)
+
+- Igual que el Cuadro Comparativo: **sin logos, encabezado ni firmas**. El archivo deja bloques marcados ("Pegar aquí el encabezado institucional" y "Pegar aquí las firmas") para que Recursos Materiales los pegue.
+- Sin fórmulas: todos los importes van como valores.
+- Incluye la nota: "Para el procedimiento de pago, es necesario que el presente documento esté aceptado y firmado por el proveedor".
+- Se quitó la frase "La entrega de los bienes será en las instalaciones del ITSOEH", porque el domicilio de entrega se captura en cada orden.
+
+## 16. Pendientes por definir
 
 1. Recursos materiales: el Cuadro Comparativo ya quedó definido en la [sección 10](#10-cuadro-comparativo-adjudicación-directa-invitación-y-licitación) y el Anexo Técnico en la [sección 11](#11-anexo-técnico-adjudicación-directa-invitación-y-licitación), así como la captura directa de 1 proveedor + 1 importe final para `COMPRA_MOSTRADOR`, la segmentación en subfolios ([sección 5.3](#53-segmentación-de-solicitudes)), el rechazo previo a 2ª Suficiencia ([sección 5.2](#52-rechazos)) y la gestión de proveedores ([sección 13](#13-proveedores-recursos-materiales)). Siguen pendientes:
    - El reparto presupuestal de `request_components` y actualización de `total_amount_estimated` entre la solicitud original y el subfolio derivado al segmentar.
@@ -632,14 +692,14 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
      1. Al elegir el tipo de compra desde el Panel principal (`AUTORIZA_SUFICIENCIA`), la solicitud pasa automáticamente a `EN_REVISION_RECURSOS` y entra a la bandeja de su tipo (pudiendo cambiar de tipo o segmentarse mientras siga en `EN_REVISION_RECURSOS` y no tenga Cuadro Comparativo ni Anexo Técnico guardado).
      2. Antes de enviar a 2ª revisión de Suficiencia, Recursos Materiales puede rechazar la solicitud (`RECHAZA_RECURSOS`) regresándola al solicitante (eliminando Cuadro/Anexo si existen).
      3. Al terminar el estudio y confirmar el envío, pasa a `PENDIENTE_APROBACION_SUFICIENCIA`, sale de la bandeja de su tipo y aparece en la 2ª validación de Suficiencia con su monto final actualizado.
-     4. Cuando suficiencia la aprueba (`APRUEBA_SUFICIENCIA`), pasa a Servicios Administrativos ("Revisa") y aparece en Aprobadas en Suficiencia y Recursos Materiales; al presionarse `Finalizar`, pasa a `FINALIZADA` y habilita al solicitante la vista previa del reverso (`Imprimir reverso de solicitud`).
+     4. Cuando suficiencia la aprueba (`APRUEBA_SUFICIENCIA`), pasa a Servicios Administrativos ("Revisa") y aparece en Aprobadas en Suficiencia y Recursos Materiales; Revisa autoriza la orden de compra (`AUTORIZA_ORDEN_COMPRA`), Recursos Materiales la genera ([sección 15](#15-orden-de-compra)) y, con la orden ya generada, Revisa la finaliza (`FINALIZADA`).
    - Endpoints ya implementados para esto (ver `API_CHANGES.md`):
      - `GET /api/v1/providers` y filtros `unclassified` / `purchaseTypes` en `/resources`,
      - clasificar/cambiar tipo, segmentar en subfolios, capturar Mostrador, CRUD de Cuadro Comparativo y envío a segunda validación (`PENDIENTE_APROBACION_SUFICIENCIA`).
    - Ya implementado: módulo completo de BD/API/UI del **Anexo técnico** (`/api/v1/technical-annexes`) y el envío a `PENDIENTE_APROBACION_SUFICIENCIA` que exige Anexo Técnico en `COMPRA_INVITACION` / `COMPRA_LICITACION` (con captura `proveedor + subtotal + IVA` cuando no exista Cuadro Comparativo).
-   - Pendiente de implementación: generación real de archivos `.xlsx` **en el servidor** (Cuadro Comparativo, Anexo Técnico y reverso de solicitud `formato-pagina2-solicitud`). Hoy solo se muestran vistas previas en el front.
+   - Pendiente de implementación: generación de archivos `.xlsx` **en el servidor** del Anexo Técnico, del frente de la solicitud (`formato-solicitud`) y del reverso (`formato-pagina2-solicitud`), según la [sección 14.1](#141-documentos-por-rol-decisión-14-dic). El Cuadro Comparativo y la Orden de compra ya se generan en el servidor.
 2. **Clasificación y evaluación trimestral de proveedores:** clasificación `Críticos` / `Únicos` / `Menores` y el *Reporte de Evaluación a Proveedores* trimestral (rangos 8–10 Confiable / 5–7 No confiable). El CRUD sobre las columnas actuales ya quedó definido en la [sección 13](#13-proveedores-recursos-materiales).
-3. **Orden de compra y frente oficial de la solicitud:** flujo de Orden de compra (ver [evidencia de orden de compra](evidencia/formato-orden-compra.jpg)) e impresión del frente de la Solicitud de Materiales y/o Servicios (campos 1–27), así como los campos de llenado posterior en RMyS (fecha de pedido, factura y recepción a entera satisfacción).
+3. **Frente oficial de la solicitud:** la Orden de compra ya está hecha (ver [sección 15](#15-orden-de-compra)); solo falta la impresión del frente de la Solicitud de Materiales y/o Servicios (campos 1–27), así como los campos de llenado posterior en RMyS (fecha de pedido, factura y recepción a entera satisfacción).
 4. **Solicitudes con varios componentes, actividades o fuentes de financiamiento:**
    - **Acuerdo conceptual:** el solicitante distribuye manualmente los montos estimados entre filas; después del estudio de mercado, Recursos Materiales distribuye los montos reales entre las actividades y la suma de esas distribuciones es el total final que aprueba Suficiencia en segunda revisión. Al generar/imprimir la Solicitud con varias filas, la cabecera muestra `VARIOS` en componente, actividad, fuente de financiamiento y sus claves (sin guardar estados ni registros nuevos) y el firmante del líder muestra el primer registro guardado.
    - **Pendiente de definir e implementar:** terminar de detallar las reglas completas de este flujo multi-actividad. Mientras tanto, **el front solo captura una fila** (decisión del 22 de noviembre de 2026).

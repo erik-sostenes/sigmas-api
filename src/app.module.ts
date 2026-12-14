@@ -14,6 +14,7 @@ import { BudgetItemModule } from './budget-item.module';
 import { ProviderModule } from './provider.module';
 import { ComparativeChartModule } from './comparative-chart.module';
 import { TechnicalAnnexModule } from './technical-annex.module';
+import { PurchaseOrderModule } from './purchase-order.module';
 
 @Module({
   imports: [
@@ -35,6 +36,7 @@ import { TechnicalAnnexModule } from './technical-annex.module';
     ProviderModule,
     ComparativeChartModule,
     TechnicalAnnexModule,
+    PurchaseOrderModule,
   ],
 })
 export class AppModule {}

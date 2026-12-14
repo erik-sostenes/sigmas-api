@@ -120,11 +120,24 @@ CREATE TABLE IF NOT EXISTS providers (
     email VARCHAR(254) NULL,
     bank VARCHAR(100) NULL,
     clabe VARCHAR(25) NULL,
-    tax_address JSON NULL,
+    tax_street_type VARCHAR(60) NOT NULL,
+    tax_street VARCHAR(150) NOT NULL,
+    tax_exterior_number VARCHAR(40) NOT NULL,
+    tax_interior_number VARCHAR(40) NOT NULL,
+    tax_settlement_type VARCHAR(60) NOT NULL,
+    tax_settlement VARCHAR(120) NOT NULL,
+    tax_locality_code VARCHAR(20) NOT NULL,
+    tax_locality VARCHAR(120) NOT NULL,
+    tax_municipality_code VARCHAR(20) NOT NULL,
+    tax_municipality VARCHAR(120) NOT NULL,
+    tax_state_code VARCHAR(20) NOT NULL,
+    tax_state VARCHAR(120) NOT NULL,
+    tax_postal_code VARCHAR(5) NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     KEY idx_providers_name (name),
-    KEY idx_providers_active (is_active)
+    KEY idx_providers_active (is_active),
+    CONSTRAINT chk_providers_tax_postal_code CHECK (tax_postal_code REGEXP '^[0-9]{1,5}$')
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE SEQUENCE IF NOT EXISTS purchase_request_number_seq START WITH 1 INCREMENT BY 1;
@@ -150,6 +163,7 @@ CREATE TABLE if not exists purchase_requests (
       'RECHAZA_RECURSOS',
       'PENDIENTE_APROBACION_SUFICIENCIA',
       'APRUEBA_SUFICIENCIA',
+      'AUTORIZA_ORDEN_COMPRA',
       'RECHAZA_SUFICIENCIA_FINAL',
       'FINALIZADA'
     ) NOT NULL DEFAULT 'SOLICITADO',
@@ -240,12 +254,12 @@ CREATE TABLE IF NOT EXISTS purchase_request_history (
     status_before ENUM(
       'SOLICITADO', 'APRUEBA_LIDER', 'RECHAZA_LIDER', 'AUTORIZA_SUFICIENCIA', 'RECHAZA_SUFICIENCIA',
       'EN_REVISION_RECURSOS', 'RECHAZA_RECURSOS', 'PENDIENTE_APROBACION_SUFICIENCIA',
-      'APRUEBA_SUFICIENCIA', 'RECHAZA_SUFICIENCIA_FINAL', 'FINALIZADA'
+      'APRUEBA_SUFICIENCIA', 'AUTORIZA_ORDEN_COMPRA', 'RECHAZA_SUFICIENCIA_FINAL', 'FINALIZADA'
     ) NOT NULL,
     status_after ENUM(
       'SOLICITADO', 'APRUEBA_LIDER', 'RECHAZA_LIDER', 'AUTORIZA_SUFICIENCIA', 'RECHAZA_SUFICIENCIA',
       'EN_REVISION_RECURSOS', 'RECHAZA_RECURSOS', 'PENDIENTE_APROBACION_SUFICIENCIA',
-      'APRUEBA_SUFICIENCIA', 'RECHAZA_SUFICIENCIA_FINAL', 'FINALIZADA'
+      'APRUEBA_SUFICIENCIA', 'AUTORIZA_ORDEN_COMPRA', 'RECHAZA_SUFICIENCIA_FINAL', 'FINALIZADA'
     ) NULL, -- NULL si la decisión no cambió el estado de la solicitud
     decision ENUM('APROBADO', 'RECHAZADO', 'REENVIADO') NOT NULL,
     user_id CHAR(36) NOT NULL, -- quien registra la decisión en el sistema
@@ -385,8 +399,69 @@ CREATE TABLE IF NOT EXISTS technical_annex_items (
     CONSTRAINT fk_tai_product_item FOREIGN KEY (product_item_id) REFERENCES product_items(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Orden de compra: una por solicitud aprobada (APRUEBA_SUFICIENCIA).
+-- Copia los datos del proveedor y de los renglones para que la orden emitida
+-- no cambie si después se edita el catálogo o la solicitud.
+CREATE TABLE IF NOT EXISTS purchase_orders (
+    id CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+    purchase_request_id CHAR(36) NOT NULL,
+    order_date DATE NOT NULL,
+    procedure_number VARCHAR(20) NOT NULL,
+    provider_id INT UNSIGNED NOT NULL,
+    provider_name VARCHAR(255) NOT NULL,
+    provider_rfc VARCHAR(13) NOT NULL,
+    provider_address VARCHAR(1000) NULL,
+    provider_phone VARCHAR(25) NULL,
+    provider_email VARCHAR(254) NULL,
+    delivery_address VARCHAR(500) NOT NULL,
+    delivery_date DATE NOT NULL,
+    subtotal DECIMAL(12,2) NOT NULL,
+    iva DECIMAL(12,2) NOT NULL,
+    retention_iva DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    retention_isr DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    total DECIMAL(12,2) NOT NULL,
+    created_by CHAR(36) NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_po_purchase_request (purchase_request_id),
+    KEY idx_po_provider (provider_id),
+    KEY idx_po_created_by (created_by),
+    KEY idx_po_created_at (created_at),
+    CONSTRAINT chk_po_delivery_address CHECK (TRIM(delivery_address) <> ''),
+    CONSTRAINT chk_po_subtotal CHECK (subtotal >= 0),
+    CONSTRAINT chk_po_iva CHECK (iva >= 0),
+    CONSTRAINT chk_po_retention_iva CHECK (retention_iva >= 0),
+    CONSTRAINT chk_po_retention_isr CHECK (retention_isr >= 0),
+    CONSTRAINT chk_po_total CHECK (total >= 0),
+    CONSTRAINT fk_po_purchase_request FOREIGN KEY (purchase_request_id) REFERENCES purchase_requests(id) ON DELETE CASCADE,
+    CONSTRAINT fk_po_provider FOREIGN KEY (provider_id) REFERENCES providers(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_po_created_by FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS purchase_order_items (
+    id CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+    purchase_order_id CHAR(36) NOT NULL,
+    product_item_id CHAR(36) NOT NULL,
+    position SMALLINT UNSIGNED NOT NULL,
+    budget_item_code VARCHAR(20) NOT NULL,
+    description VARCHAR(5000) NOT NULL,
+    measurement_unit_name VARCHAR(100) NOT NULL,
+    quantity DECIMAL(10,2) NOT NULL,
+    unit_price DECIMAL(12,2) NOT NULL,
+    amount DECIMAL(12,2) NOT NULL,
+    UNIQUE KEY uq_poi_order_position (purchase_order_id, position),
+    UNIQUE KEY uq_poi_order_product (purchase_order_id, product_item_id),
+    KEY idx_poi_product_item (product_item_id),
+    CONSTRAINT chk_poi_quantity CHECK (quantity > 0),
+    CONSTRAINT chk_poi_unit_price CHECK (unit_price >= 0),
+    CONSTRAINT chk_poi_amount CHECK (amount >= 0),
+    CONSTRAINT fk_poi_purchase_order FOREIGN KEY (purchase_order_id) REFERENCES purchase_orders(id) ON DELETE CASCADE,
+    CONSTRAINT fk_poi_product_item FOREIGN KEY (product_item_id) REFERENCES product_items(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- migrate:down
 
+DROP TABLE IF EXISTS purchase_order_items;
+DROP TABLE IF EXISTS purchase_orders;
 DROP TABLE IF EXISTS technical_annex_items;
 DROP TABLE IF EXISTS technical_annexes;
 DROP TABLE IF EXISTS comparative_chart_evaluations;
