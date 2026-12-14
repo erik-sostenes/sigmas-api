@@ -215,6 +215,13 @@ export class PurchaseOrderRequiredError extends PurchaseRequestDomainError {
   }
 }
 
+// El documento todavía no se puede descargar en el estado actual (sección 14.1).
+export class RequestDocumentNotAvailableError extends PurchaseRequestDomainError {
+  constructor(message: string) {
+    super(message);
+  }
+}
+
 export class TechnicalAnnexRequiredError extends PurchaseRequestDomainError {
   constructor() {
     super(

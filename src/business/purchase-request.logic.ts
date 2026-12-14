@@ -28,8 +28,13 @@ import {
 import {
   PurchaseOrderRequiredError,
   PurchaseRequestNotFoundError,
+  RequestDocumentNotAvailableError,
 } from './purchase-request.errors';
-import { INBOX_STAGES, REVIEW_VISIBLE_STATUSES } from './purchase-request.stages';
+import {
+  APPROVED_AFTER_SUFFICIENCY,
+  INBOX_STAGES,
+  REVIEW_VISIBLE_STATUSES,
+} from './purchase-request.stages';
 
 // Cada área ve las solicitudes desde que le llegan y las conserva como histórico.
 // Las rechazadas antes de llegarle no las ve (docs/BUSINESS_RULES.md, sección 6).
@@ -374,6 +379,21 @@ export class PurchaseRequestLogic implements PurchaseRequestLogicI {
     return await this.decideAsReview(input, (request) =>
       request.finalizeByReview(),
     );
+  }
+
+  // El solicitante descarga la página 1 desde que Suficiencia aprueba los
+  // montos finales, para recabar firmas (sección 14.1).
+  async getRequestFormAsRequester(
+    requesterId: string,
+    id: PurchaseRequestID,
+  ): Promise<PurchaseRequestView> {
+    const request = await this.getInboxItem('mine', requesterId, id);
+    if (!APPROVED_AFTER_SUFFICIENCY.includes(request.status)) {
+      throw new RequestDocumentNotAvailableError(
+        'La solicitud se descarga cuando Suficiencia aprueba los montos finales.',
+      );
+    }
+    return request;
   }
 
   // Decisión de Servicios Administrativos: cambia el estado y lo registra en

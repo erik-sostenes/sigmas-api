@@ -367,6 +367,10 @@ export abstract class PurchaseRequestLogicI {
   abstract finalizeAsReview(
     input: FinalizeReviewInput,
   ): Promise<PurchaseRequestView>;
+  abstract getRequestFormAsRequester(
+    requesterId: string,
+    id: PurchaseRequestID,
+  ): Promise<PurchaseRequestView>;
 }
 
 // right ports

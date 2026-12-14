@@ -25,7 +25,8 @@ export const REVIEW_VISIBLE_STATUSES: readonly RequestStatus[] = [
 ];
 const APPROVED: readonly RequestStatus[] = ['FINALIZADA'];
 
-const APPROVED_AFTER_SUFFICIENCY: readonly RequestStatus[] = [
+// Desde aquí el solicitante descarga la página 1 de la solicitud (sección 14.1).
+export const APPROVED_AFTER_SUFFICIENCY: readonly RequestStatus[] = [
   'APRUEBA_SUFICIENCIA',
   'AUTORIZA_ORDEN_COMPRA',
   'FINALIZADA',
