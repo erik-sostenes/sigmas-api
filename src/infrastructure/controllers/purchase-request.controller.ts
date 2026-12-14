@@ -44,6 +44,7 @@ import {
 } from './purchase-request.dto';
 import { PurchaseRequestExceptionFilter } from './domain-exception.filter';
 import { PurchaseRequestXlsx } from '../xlsx/purchase-request.xlsx';
+import { PurchaseRequestReverseXlsx } from '../xlsx/purchase-request-reverse.xlsx';
 import { XLSX_MIME_TYPE, attachmentDisposition } from '../xlsx/xlsx-layout';
 import { ClerkAuthGuard } from './guards/clerk-auth.guard';
 import { CurrentViewer, RequireRole, RolesGuard } from './guards/roles.guard';
@@ -74,6 +75,7 @@ export class PurchaseRequestController {
   constructor(
     private readonly purchaseRequestLogic: PurchaseRequestLogicI,
     private readonly purchaseRequestXlsx: PurchaseRequestXlsx,
+    private readonly purchaseRequestReverseXlsx: PurchaseRequestReverseXlsx,
   ) {}
 
   // ==========================================
@@ -135,6 +137,27 @@ export class PurchaseRequestController {
     return new StreamableFile(file, {
       type: XLSX_MIME_TYPE,
       disposition: attachmentDisposition(`solicitud-${request.folio}.xlsx`),
+    });
+  }
+
+  // Página 2 (reverso), cuando ya existe la orden de compra (sección 14.1).
+  @Get('mine/:id/reverse/xlsx')
+  @RequireRole(ROLE.SOLICITANTE)
+  @HttpCode(HttpStatus.OK)
+  async downloadMineReverseXlsx(
+    @CurrentViewer() viewer: Viewer,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ): Promise<StreamableFile> {
+    const form = await this.purchaseRequestLogic.getReverseFormAsRequester(
+      viewer.userId,
+      id,
+    );
+    const file = await this.purchaseRequestReverseXlsx.build(form);
+    return new StreamableFile(file, {
+      type: XLSX_MIME_TYPE,
+      disposition: attachmentDisposition(
+        `solicitud-${form.request.folio}-reverso.xlsx`,
+      ),
     });
   }
 

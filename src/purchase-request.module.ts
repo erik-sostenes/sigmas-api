@@ -7,6 +7,7 @@ import {
 } from './business/purchase-request.ports';
 import { PurchaseRequestRepository } from './infrastructure/mariadb/purchase-request.repository';
 import { PurchaseRequestXlsx } from './infrastructure/xlsx/purchase-request.xlsx';
+import { PurchaseRequestReverseXlsx } from './infrastructure/xlsx/purchase-request-reverse.xlsx';
 import { MariaDbModule } from './mariadb.module';
 import { PurchaseOrderModule } from './purchase-order.module';
 import { ViewerModule } from './viewer.module';
@@ -21,6 +22,7 @@ import { ViewerModule } from './viewer.module';
       useClass: PurchaseRequestRepository,
     },
     PurchaseRequestXlsx,
+    PurchaseRequestReverseXlsx,
   ],
   exports: [PurchaseRequestLogicI, PurchaseRequestRepositoryI],
 })

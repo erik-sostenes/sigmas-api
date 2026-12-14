@@ -606,14 +606,15 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 | Campo del formato página 2 | Origen en SIGMAS |
 |---|---|
 | `Realizar pago a nombre de:` (28) | Nombre del proveedor adjudicado (`awardedProvider.name`) |
-| `Importe neto $` (28) | Monto final de la solicitud (`totalAmountFinal`) y `(Cantidad con letra)` automática debajo |
+| `Importe neto $` (28) | Total de la orden de compra y su `(Cantidad con letra)` debajo |
 | `Banco:` (28) | Banco del proveedor (`awardedProvider.bank`) |
 | `Clabe interbancaria:` (28) | CLABE interbancaria del proveedor (`awardedProvider.clabe`) |
 | `Correo electrónico para confirmación de transferencia:` (28) | Correo del proveedor (`awardedProvider.email`) |
 | `Proveedor:` (30) | Nombre del proveedor adjudicado (`awardedProvider.name`) |
-| Campo `29` (*Recibí a mi entera satisfacción*) y resto del `30` (sellos, fechas, factura) | En blanco para llenado físico/manual |
+| `Fecha de pedido:` y `Fecha de entrega:` (30) | Fecha de la orden de compra y su fecha de entrega |
+| Campo `29` (*Recibí a mi entera satisfacción*), sellos, `No. Factura` y `Fecha de factura` (30) | En blanco para llenado físico/manual |
 
-- **Alcance de exportación `.xlsx`:** por ahora el reverso se muestra únicamente como **vista previa** en el frontend. Quién lo descarga y desde cuándo está en la [sección 14.1](#141-documentos-por-rol-decisión-14-dic); la generación en el backend está pendiente.
+- **Descarga `.xlsx`:** el solicitante descarga el reverso en cuanto existe la orden de compra (`GET /purchase-requests/mine/:id/reverse/xlsx`), con la misma distribución que el formato impreso. Ver la [sección 14.1](#141-documentos-por-rol-decisión-14-dic).
 
 ### 14.1 Documentos por rol (decisión 14-dic)
 

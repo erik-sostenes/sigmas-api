@@ -29,6 +29,7 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 | Catálogo de estados                                                          | ✅      | Se reincorpora `RECHAZA_RECURSOS` y se reemplazan los 6 estados posteriores por `FINALIZADA`                   |
 | `GET /api/v1/comparative-charts/:id/xlsx`                                    | ✅      | Nuevo. Descarga el Cuadro Comparativo en Excel                                                                 |
 | `GET /api/v1/purchase-requests/mine/:id/xlsx` | ✅ | Nuevo (14-dic). El solicitante descarga la página 1 de la solicitud en Excel desde `APRUEBA_SUFICIENCIA` |
+| `GET /api/v1/purchase-requests/mine/:id/reverse/xlsx` | ✅ | Nuevo (14-dic). El solicitante descarga el reverso (página 2) en Excel cuando ya existe la orden de compra |
 | `/api/v1/purchase-orders`                                                    | ✅      | Nuevo. Orden de compra: consultar, generar y descargar en Excel                                                |
 
 ---
@@ -973,3 +974,13 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
   - `409 RequestDocumentNotAvailableError`: la solicitud todavía no llega a `APRUEBA_SUFICIENCIA`.
 
 **Qué hacer en el front (`sigmas`):** botón "Descargar solicitud" en el detalle de la solicitud del solicitante, visible desde `APRUEBA_SUFICIENCIA`. Usa `responseType: 'blob'` y `descargarArchivo`, como el Cuadro Comparativo y la Orden de compra.
+
+### Nuevo: `GET /api/v1/purchase-requests/mine/:id/reverse/xlsx`
+
+- Solo usuarios activos con rol `solicitante`, y solo sus propias solicitudes.
+- Disponible cuando Recursos Materiales ya generó la orden de compra (`hasPurchaseOrder: true`).
+- Nombre del archivo: `solicitud-{folio}-reverso.xlsx`.
+- Contenido: campos 28 a 30 con la misma distribución que el formato impreso. El importe neto y la cantidad con letra salen del **total de la orden**; banco, CLABE y correo, del proveedor adjudicado; fecha de pedido y de entrega, de la orden. Recepción (campo 29), sellos y factura quedan en blanco.
+- **Errores:** `403` sin rol `solicitante`, `404 PurchaseRequestNotFoundError` si no existe o no es del usuario, `409 RequestDocumentNotAvailableError` si todavía no hay orden.
+
+**Qué hacer en el front (`sigmas`):** botón "Descargar reverso" en el detalle del solicitante. Visible y deshabilitado con etiqueta ámbar mientras `hasPurchaseOrder` sea `false`; habilitado cuando sea `true`.
