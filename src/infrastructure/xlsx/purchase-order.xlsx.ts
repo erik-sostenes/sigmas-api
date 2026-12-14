@@ -196,7 +196,7 @@ export class PurchaseOrderXlsx {
       { text: ' la cantidad de ' },
       { text: formatMoney(order.total), bold: true },
       {
-        text: ` (${order.amountInWords}) por concepto de pago de los bienes arriba mencionados.`,
+        text: ` (${order.amountInWords}) por concepto de pago de los materiales arriba mencionados. La entrega de los bienes y/o servicios se realizará en las instalaciones de ITSOEH.`,
       },
     ]);
     setCell(sheet, {
