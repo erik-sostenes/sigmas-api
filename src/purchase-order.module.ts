@@ -18,5 +18,6 @@ import { PurchaseOrderXlsx } from './infrastructure/xlsx/purchase-order.xlsx';
     { provide: PurchaseOrderRepositoryI, useClass: PurchaseOrderRepository },
     PurchaseOrderXlsx,
   ],
+  exports: [PurchaseOrderRepositoryI],
 })
 export class PurchaseOrderModule {}

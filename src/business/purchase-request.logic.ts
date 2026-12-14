@@ -15,6 +15,7 @@ import {
   type LeaderDecisionInput,
   type PaginatedPurchaseRequests,
   type PurchaseRequestView,
+  type RequestReverseFormView,
   type SaveCounterPurchaseInput,
   type SegmentRequestInput,
   type SegmentRequestResult,
@@ -25,6 +26,7 @@ import {
   PurchaseRequestLogicI,
   PurchaseRequestRepositoryI,
 } from './purchase-request.ports';
+import { PurchaseOrderRepositoryI } from './purchase-order.ports';
 import {
   PurchaseOrderRequiredError,
   PurchaseRequestNotFoundError,
@@ -74,6 +76,7 @@ const INBOX_VISIBILITY: Record<Inbox, InboxVisibility> = {
 export class PurchaseRequestLogic implements PurchaseRequestLogicI {
   constructor(
     private readonly purchaseRequestRepository: PurchaseRequestRepositoryI,
+    private readonly purchaseOrderRepository: PurchaseOrderRepositoryI,
   ) {}
 
   async create(request: PurchaseRequest): Promise<PurchaseRequestID> {
@@ -394,6 +397,22 @@ export class PurchaseRequestLogic implements PurchaseRequestLogicI {
       );
     }
     return request;
+  }
+
+  // El solicitante descarga el reverso cuando ya existe la orden de compra;
+  // el importe neto es el total de la orden (sección 14.1).
+  async getReverseFormAsRequester(
+    requesterId: string,
+    id: PurchaseRequestID,
+  ): Promise<RequestReverseFormView> {
+    const request = await this.getInboxItem('mine', requesterId, id);
+    const order = await this.purchaseOrderRepository.findByRequestId(id);
+    if (!order) {
+      throw new RequestDocumentNotAvailableError(
+        'El reverso se descarga cuando Recursos Materiales genera la orden de compra.',
+      );
+    }
+    return { request, order };
   }
 
   // Decisión de Servicios Administrativos: cambia el estado y lo registra en
