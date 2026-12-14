@@ -1,44 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import {
-  PurchaseOrderNotFoundError,
-  PurchaseOrderRequestInvalidError,
-} from './purchase-order.errors';
-import { PURCHASE_ORDER_REQUEST_STATUS } from './purchase-order.model';
+import { PurchaseOrderNotFoundError } from './purchase-order.errors';
+import { assertOrderable } from './purchase-order.model';
 import {
   PurchaseOrderLogicI,
   PurchaseOrderRepositoryI,
   type CreatePurchaseOrderInput,
   type PurchaseOrderForRequestView,
-  type PurchaseOrderProvider,
-  type PurchaseOrderRequestData,
   type PurchaseOrderView,
 } from './purchase-order.ports';
-
-type OrderableRequest = PurchaseOrderRequestData & {
-  provider: PurchaseOrderProvider;
-};
-
-// Valida que la solicitud exista, esté aprobada y tenga proveedor adjudicado.
-export function assertOrderable(
-  data: PurchaseOrderRequestData | null,
-  purchaseRequestId: string,
-): asserts data is OrderableRequest {
-  if (!data) {
-    throw new PurchaseOrderRequestInvalidError(
-      `La solicitud '${purchaseRequestId}' no existe.`,
-    );
-  }
-  if (data.status !== PURCHASE_ORDER_REQUEST_STATUS) {
-    throw new PurchaseOrderRequestInvalidError(
-      'La orden de compra se genera cuando Servicios Administrativos la autoriza.',
-    );
-  }
-  if (!data.provider) {
-    throw new PurchaseOrderRequestInvalidError(
-      'La solicitud no tiene proveedor adjudicado.',
-    );
-  }
-}
 
 @Injectable()
 export class PurchaseOrderLogic implements PurchaseOrderLogicI {

@@ -1,6 +1,13 @@
 import type { PurchaseType, RequestStatus } from './purchase-request.model';
 import { formatMoney, roundMoney } from './money';
-import { PurchaseOrderValidationError } from './purchase-order.errors';
+import {
+  PurchaseOrderRequestInvalidError,
+  PurchaseOrderValidationError,
+} from './purchase-order.errors';
+import type {
+  PurchaseOrderProvider,
+  PurchaseOrderRequestData,
+} from './purchase-order.ports';
 
 // La Orden de compra se genera cuando Servicios Administrativos la autoriza.
 export const PURCHASE_ORDER_REQUEST_STATUS: RequestStatus =
@@ -166,4 +173,30 @@ export function computePurchaseOrder(
     lines,
     totals: { subtotal, iva, retentionIva, retentionIsr, total },
   };
+}
+
+type OrderableRequest = PurchaseOrderRequestData & {
+  provider: PurchaseOrderProvider;
+};
+
+// Valida que la solicitud exista, esté aprobada y tenga proveedor adjudicado.
+export function assertOrderable(
+  data: PurchaseOrderRequestData | null,
+  purchaseRequestId: string,
+): asserts data is OrderableRequest {
+  if (!data) {
+    throw new PurchaseOrderRequestInvalidError(
+      `La solicitud '${purchaseRequestId}' no existe.`,
+    );
+  }
+  if (data.status !== PURCHASE_ORDER_REQUEST_STATUS) {
+    throw new PurchaseOrderRequestInvalidError(
+      'La orden de compra se genera cuando Servicios Administrativos la autoriza.',
+    );
+  }
+  if (!data.provider) {
+    throw new PurchaseOrderRequestInvalidError(
+      'La solicitud no tiene proveedor adjudicado.',
+    );
+  }
 }

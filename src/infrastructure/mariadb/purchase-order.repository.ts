@@ -10,11 +10,11 @@ import { amountInWords } from '../../business/amount-in-words';
 import { formatTaxAddress } from '../../business/provider.model';
 import type { PurchaseType } from '../../business/purchase-request.model';
 import {
+  assertOrderable,
   computePurchaseOrder,
   resolvePriceSource,
   type PurchaseOrderPriceSource,
 } from '../../business/purchase-order.model';
-import { assertOrderable } from '../../business/purchase-order.logic';
 import { PurchaseOrderAlreadyExistsError } from '../../business/purchase-order.errors';
 import {
   PurchaseOrderRepositoryI,
