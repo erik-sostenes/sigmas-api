@@ -207,22 +207,41 @@ export function addPlaceholder(
 
 // Excel no ajusta solo el alto de las filas con texto largo: se estima cuántas
 // líneas ocupa cada texto según el ancho de su columna, cortando por palabras.
+// Ancho aproximado de cada carácter en Arial 9, medido en unidades de ancho
+// de columna de Excel. Las mayúsculas ocupan más que una unidad.
+const NARROW_CHARS = /[ .,:;'|!iljtfrI()[\]-]/;
+const WIDE_CHARS = /[MWmw@%]/;
+const CELL_PADDING = 1;
+
+function charWidth(char: string): number {
+  if (NARROW_CHARS.test(char)) return 0.5;
+  if (WIDE_CHARS.test(char)) return 1.4;
+  if (char !== char.toLowerCase()) return 1.1;
+  if (/\d/.test(char)) return 0.95;
+  return 0.9;
+}
+
+function textWidth(text: string): number {
+  return [...text].reduce((sum, char) => sum + charWidth(char), 0);
+}
+
 function countLines(text: string, width: number): number {
-  // En Arial 9 cabe más o menos un carácter por unidad de ancho de columna.
-  const capacity = Math.max(1, Math.floor(width));
+  const capacity = Math.max(1, width - CELL_PADDING);
+  const space = charWidth(' ');
   return text.split('\n').reduce((total, paragraph) => {
     let lines = 1;
     let used = 0;
     for (const word of paragraph.split(' ')) {
-      const needed = used === 0 ? word.length : used + 1 + word.length;
+      const wordWidth = textWidth(word);
+      const needed = used === 0 ? wordWidth : used + space + wordWidth;
       if (needed <= capacity) {
         used = needed;
         continue;
       }
       // La palabra pasa a otra línea; si es muy larga, ocupa varias.
       if (used > 0) lines++;
-      lines += Math.floor((word.length - 1) / capacity);
-      used = ((word.length - 1) % capacity) + 1;
+      lines += Math.max(0, Math.ceil(wordWidth / capacity) - 1);
+      used = wordWidth % capacity || capacity;
     }
     return total + lines;
   }, 0);
