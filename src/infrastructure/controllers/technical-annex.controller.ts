@@ -10,6 +10,7 @@ import {
   Post,
   Put,
   Query,
+  StreamableFile,
   UseFilters,
   UseGuards,
 } from '@nestjs/common';
@@ -25,6 +26,8 @@ import {
   ListTechnicalAnnexesQueryDto,
   UpdateTechnicalAnnexDto,
 } from './technical-annex.dto';
+import { TechnicalAnnexXlsx } from '../xlsx/technical-annex.xlsx';
+import { XLSX_MIME_TYPE, attachmentDisposition } from '../xlsx/xlsx-layout';
 import { TechnicalAnnexExceptionFilter } from './technical-annex-exception.filter';
 import { ClerkAuthGuard } from './guards/clerk-auth.guard';
 import { CurrentViewer, RequireRole, RolesGuard } from './guards/roles.guard';
@@ -34,7 +37,10 @@ import { CurrentViewer, RequireRole, RolesGuard } from './guards/roles.guard';
 @RequireRole(ROLE.RECURSOS_MATERIALES)
 @UseFilters(TechnicalAnnexExceptionFilter)
 export class TechnicalAnnexController {
-  constructor(private readonly technicalAnnexLogic: TechnicalAnnexLogicI) {}
+  constructor(
+    private readonly technicalAnnexLogic: TechnicalAnnexLogicI,
+    private readonly technicalAnnexXlsx: TechnicalAnnexXlsx,
+  ) {}
 
   @Get()
   @HttpCode(HttpStatus.OK)
@@ -61,6 +67,23 @@ export class TechnicalAnnexController {
       ? 'resources'
       : 'review';
     return await this.technicalAnnexLogic.getById(id, viewer.userId, inbox);
+  }
+
+  // Formato oficial en Excel (AT-19). Reutiliza getById: mismos permisos y 404.
+  @Get(':id/xlsx')
+  @HttpCode(HttpStatus.OK)
+  async downloadXlsx(
+    @CurrentViewer() viewer: Viewer,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ): Promise<StreamableFile> {
+    const annex = await this.technicalAnnexLogic.getById(id, viewer.userId);
+    const file = await this.technicalAnnexXlsx.build(annex);
+    return new StreamableFile(file, {
+      type: XLSX_MIME_TYPE,
+      disposition: attachmentDisposition(
+        `anexo-tecnico-${annex.request.folio}.xlsx`,
+      ),
+    });
   }
 
   @Post()
