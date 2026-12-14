@@ -5,6 +5,7 @@ import {
   type RequestStatus,
 } from './purchase-request.model';
 import type { ComponentLeaderStatus } from './request-component.model';
+import type { PurchaseOrderView } from './purchase-order.ports';
 import type { RequestForm } from './request-form';
 import type { RequestReverseForm } from './request-reverse-form';
 
@@ -20,6 +21,10 @@ export const INBOXES = [
   'review',
 ] as const;
 export type Inbox = (typeof INBOXES)[number];
+
+// Bandejas que consultan los documentos de la solicitud: el solicitante los
+// descarga y Servicios Administrativos los ve en solo lectura (sección 14.1).
+export type DocumentInbox = Extract<Inbox, 'mine' | 'review'>;
 
 // Qué solicitudes entran a una bandeja. El repositorio solo traduce esto a SQL.
 // - requester: las que creó el usuario
@@ -369,14 +374,20 @@ export abstract class PurchaseRequestLogicI {
   abstract finalizeAsReview(
     input: FinalizeReviewInput,
   ): Promise<PurchaseRequestView>;
-  abstract getRequestFormAsRequester(
-    requesterId: string,
+  abstract getRequestForm(
+    inbox: DocumentInbox,
+    viewerId: string,
     id: PurchaseRequestID,
   ): Promise<RequestForm>;
-  abstract getReverseFormAsRequester(
-    requesterId: string,
+  abstract getReverseForm(
+    inbox: DocumentInbox,
+    viewerId: string,
     id: PurchaseRequestID,
   ): Promise<RequestReverseForm>;
+  abstract getPurchaseOrderAsReview(
+    viewerId: string,
+    id: PurchaseRequestID,
+  ): Promise<PurchaseOrderView>;
 }
 
 // right ports
