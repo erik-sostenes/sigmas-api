@@ -134,7 +134,10 @@ export class PurchaseOrderXlsx {
       setCell(sheet, { row, col: index + 1, value, header: true });
     });
     fitRowHeight(sheet, row, [
-      { text: LINE_HEADERS[UNIT_PRICE_COL - 1], width: COLUMN_WIDTHS[0] * 2 },
+      {
+        text: LINE_HEADERS[UNIT_PRICE_COL - 1],
+        width: COLUMN_WIDTHS[UNIT_PRICE_COL - 1],
+      },
     ]);
 
     order.lines.forEach((line, index) => {
