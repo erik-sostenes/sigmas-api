@@ -57,10 +57,14 @@ export interface CellOptions {
   toCol?: number;
   value: ExcelJS.CellValue;
   bold?: boolean;
+  italic?: boolean;
   money?: boolean;
   header?: boolean;
   bordered?: boolean;
+  // Solo línea inferior, para los espacios donde se escribe en el formato.
+  underlined?: boolean;
   horizontal?: ExcelJS.Alignment['horizontal'];
+  vertical?: ExcelJS.Alignment['vertical'];
 }
 
 export function createSheet(
@@ -102,9 +106,13 @@ export function setCell(sheet: ExcelJS.Worksheet, options: CellOptions): void {
 
   const cell = sheet.getCell(options.row, options.col);
   cell.value = options.value;
-  cell.font = { ...FONT, bold: options.bold || options.header };
+  cell.font = {
+    ...FONT,
+    bold: options.bold || options.header,
+    italic: options.italic,
+  };
   cell.alignment = {
-    vertical: 'middle',
+    vertical: options.vertical ?? 'middle',
     horizontal: options.header ? 'center' : options.horizontal,
     wrapText: true,
   };
@@ -115,7 +123,28 @@ export function setCell(sheet: ExcelJS.Worksheet, options: CellOptions): void {
     for (let c = options.col; c <= toCol; c++) {
       const target = sheet.getCell(r, c);
       if (options.bordered || options.header) target.border = border('thin');
+      if (options.underlined) target.border = { bottom: { style: 'thin' } };
       if (options.header) target.fill = HEADER_FILL;
+    }
+  }
+}
+
+// Recuadro alrededor de un rango, sin tocar los bordes interiores.
+export function outlineRange(
+  sheet: ExcelJS.Worksheet,
+  range: { row: number; col: number; toRow: number; toCol: number },
+): void {
+  const line: Partial<ExcelJS.Border> = { style: 'thin' };
+  for (let r = range.row; r <= range.toRow; r++) {
+    for (let c = range.col; c <= range.toCol; c++) {
+      const cell = sheet.getCell(r, c);
+      cell.border = {
+        ...cell.border,
+        ...(r === range.row && { top: line }),
+        ...(r === range.toRow && { bottom: line }),
+        ...(c === range.col && { left: line }),
+        ...(c === range.toCol && { right: line }),
+      };
     }
   }
 }
