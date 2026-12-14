@@ -613,7 +613,22 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 | `Proveedor:` (30) | Nombre del proveedor adjudicado (`awardedProvider.name`) |
 | Campo `29` (*Recibí a mi entera satisfacción*) y resto del `30` (sellos, fechas, factura) | En blanco para llenado físico/manual |
 
-- **Alcance de exportación `.xlsx`:** por ahora el reverso se muestra únicamente como **vista previa** en el frontend (sin generación funcional de `.xlsx` en el backend todavía).
+- **Alcance de exportación `.xlsx`:** por ahora el reverso se muestra únicamente como **vista previa** en el frontend. Quién lo descarga y desde cuándo está en la [sección 14.1](#141-documentos-por-rol-decisión-14-dic); la generación en el backend está pendiente.
+
+### 14.1 Documentos por rol (decisión 14-dic)
+
+| Documento | Descarga (`.xlsx`) | Desde | Solo consulta (vista previa) |
+|---|---|---|---|
+| Solicitud, página 1 (campos 1–27) | Solicitante | `APRUEBA_SUFICIENCIA`, para recabar firmas | Servicios Administrativos |
+| Cuadro comparativo | Recursos Materiales | Al guardarlo | Servicios Administrativos |
+| Anexo técnico | Recursos Materiales | Al guardarlo | Servicios Administrativos |
+| Orden de compra | Recursos Materiales | Al generarla (`AUTORIZA_ORDEN_COMPRA`) | Servicios Administrativos |
+| Solicitud, página 2 (reverso, campos 28–30) | Solicitante | Al existir la orden de compra | Servicios Administrativos |
+
+- La página 1 y la página 2 se descargan **por separado**: la página 1 se imprime y se firma primero; el reverso se imprime después sobre la misma hoja.
+- Servicios Administrativos **no descarga** documentos. Ve en solo lectura todos los que existan para la solicitud, según su tipo de compra, porque es quien autoriza y finaliza el trámite.
+- Ningún archivo incluye logos, encabezado ni firmas: deja bloques marcados para pegarlos.
+- 🔜 Reporte de proveedores (Recursos Materiales): por definir.
 
 ## 15. Orden de compra
 
@@ -623,7 +638,7 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 - La orden **se guarda en la base de datos** (`purchase_orders` y `purchase_order_items`). Copia los datos del proveedor y de los renglones, para que la orden emitida no cambie si después se edita el catálogo o la solicitud.
 - No cambia el estado de la solicitud.
 - No hay formulario largo: el diálogo es la misma vista previa del Excel y solo se capturan los datos que no están en el sistema.
-- 🔜 Por definir: descarga de la orden (y de la página 2 de la Solicitud) después de que Revisa aprueba (`APRUEBA_REVISION`).
+- La página 2 de la Solicitud la descarga el solicitante en cuanto existe la orden (ver [sección 14.1](#141-documentos-por-rol-decisión-14-dic)).
 
 ### 15.2 De dónde sale cada dato (campos 1 a 21 del formato oficial)
 
@@ -674,12 +689,12 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
      1. Al elegir el tipo de compra desde el Panel principal (`AUTORIZA_SUFICIENCIA`), la solicitud pasa automáticamente a `EN_REVISION_RECURSOS` y entra a la bandeja de su tipo (pudiendo cambiar de tipo o segmentarse mientras siga en `EN_REVISION_RECURSOS` y no tenga Cuadro Comparativo ni Anexo Técnico guardado).
      2. Antes de enviar a 2ª revisión de Suficiencia, Recursos Materiales puede rechazar la solicitud (`RECHAZA_RECURSOS`) regresándola al solicitante (eliminando Cuadro/Anexo si existen).
      3. Al terminar el estudio y confirmar el envío, pasa a `PENDIENTE_APROBACION_SUFICIENCIA`, sale de la bandeja de su tipo y aparece en la 2ª validación de Suficiencia con su monto final actualizado.
-     4. Cuando suficiencia la aprueba (`APRUEBA_SUFICIENCIA`), pasa a Servicios Administrativos ("Revisa") y aparece en Aprobadas en Suficiencia y Recursos Materiales; al presionarse `Finalizar`, pasa a `FINALIZADA` y habilita al solicitante la vista previa del reverso (`Imprimir reverso de solicitud`). Mientras está en `APRUEBA_SUFICIENCIA`, Recursos Materiales genera la Orden de compra ([sección 15](#15-orden-de-compra)).
+     4. Cuando suficiencia la aprueba (`APRUEBA_SUFICIENCIA`), pasa a Servicios Administrativos ("Revisa") y aparece en Aprobadas en Suficiencia y Recursos Materiales; Revisa autoriza la orden de compra (`AUTORIZA_ORDEN_COMPRA`), Recursos Materiales la genera ([sección 15](#15-orden-de-compra)) y, con la orden ya generada, Revisa la finaliza (`FINALIZADA`).
    - Endpoints ya implementados para esto (ver `API_CHANGES.md`):
      - `GET /api/v1/providers` y filtros `unclassified` / `purchaseTypes` en `/resources`,
      - clasificar/cambiar tipo, segmentar en subfolios, capturar Mostrador, CRUD de Cuadro Comparativo y envío a segunda validación (`PENDIENTE_APROBACION_SUFICIENCIA`).
    - Ya implementado: módulo completo de BD/API/UI del **Anexo técnico** (`/api/v1/technical-annexes`) y el envío a `PENDIENTE_APROBACION_SUFICIENCIA` que exige Anexo Técnico en `COMPRA_INVITACION` / `COMPRA_LICITACION` (con captura `proveedor + subtotal + IVA` cuando no exista Cuadro Comparativo).
-   - Pendiente de implementación: generación de archivos `.xlsx` **en el servidor** del Anexo Técnico y del reverso de solicitud (`formato-pagina2-solicitud`). El Cuadro Comparativo y la Orden de compra ya se generan en el servidor.
+   - Pendiente de implementación: generación de archivos `.xlsx` **en el servidor** del Anexo Técnico, del frente de la solicitud (`formato-solicitud`) y del reverso (`formato-pagina2-solicitud`), según la [sección 14.1](#141-documentos-por-rol-decisión-14-dic). El Cuadro Comparativo y la Orden de compra ya se generan en el servidor.
 2. **Clasificación y evaluación trimestral de proveedores:** clasificación `Críticos` / `Únicos` / `Menores` y el *Reporte de Evaluación a Proveedores* trimestral (rangos 8–10 Confiable / 5–7 No confiable). El CRUD sobre las columnas actuales ya quedó definido en la [sección 13](#13-proveedores-recursos-materiales).
 3. **Frente oficial de la solicitud:** la Orden de compra ya está hecha (ver [sección 15](#15-orden-de-compra)); solo falta la impresión del frente de la Solicitud de Materiales y/o Servicios (campos 1–27), así como los campos de llenado posterior en RMyS (fecha de pedido, factura y recepción a entera satisfacción).
 4. **Solicitudes con varios componentes, actividades o fuentes de financiamiento:**
