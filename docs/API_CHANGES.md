@@ -975,6 +975,41 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
 
 **Qué hacer en el front (`sigmas`):** botón "Descargar solicitud" en el detalle de la solicitud del solicitante, visible desde `APRUEBA_SUFICIENCIA`. Usa `responseType: 'blob'` y `descargarArchivo`, como el Cuadro Comparativo y la Orden de compra.
 
+### Nuevo: `GET /api/v1/purchase-requests/mine/:id/form`
+
+**Por qué:** el solicitante quiere ver la página 1 antes de descargarla. Esta ruta regresa en JSON los mismos datos con los que se arma el Excel, así la vista previa y el archivo no pueden diferir.
+
+- Mismos permisos, estados y errores que `GET /mine/:id/xlsx`.
+- Respuesta:
+  ```json
+  {
+    "folio": "00267",
+    "createdAt": "2026-12-03T17:20:00.000Z",
+    "requestingArea": "CIENCIAS BÁSICAS",
+    "fundingSource": { "code": "11", "name": "RECURSO FISCAL" },
+    "component": { "code": "01", "name": "ESTUDIANTES DEL NIVEL SUPERIOR..." },
+    "activity": { "code": "01", "name": "SEGUIMIENTO AL PROCESO..." },
+    "administrativeUnit": { "code": "1000", "name": "DIRECCIÓN ACADÉMICA" },
+    "items": [
+      { "budgetItem": "21101", "quantity": 10, "measurementUnit": "Pieza", "description": "...", "amount": 1250.5 }
+    ],
+    "totals": { "subtotal": 1250.5, "iva": 200.08, "retentionIva": 0, "retentionIsr": 0, "total": 1450.58 },
+    "justification": "...",
+    "signatures": [
+      [
+        { "title": "SOLICITA", "position": "", "name": "Ing. Ana López" },
+        { "title": "LÍDER DE LA ACTIVIDAD", "position": "", "name": "Mtro. Juan Pérez" },
+        { "title": "SUFICIENCIA PRESUPUESTAL", "position": "DIRECTOR(A) DE PLANEACIÓN Y VINCULACIÓN", "name": "" }
+      ],
+      [ "...los otros 3 recuadros..." ]
+    ]
+  }
+  ```
+- La cabecera ya viene con la regla `VARIOS` aplicada y en mayúsculas, como sale en el Excel. `name` vacío significa que el nombre se escribe a mano.
+- `items` trae solo las partidas reales; el Excel completa hasta 6 renglones vacíos.
+
+**Qué hacer en el front (`sigmas`):** el botón de la solicitud abre una vista previa con estos datos (sin calcular nada en el front) y, dentro, el botón "Descargar Excel" que llama a `GET /mine/:id/xlsx`.
+
 ### Nuevo: `GET /api/v1/purchase-requests/mine/:id/reverse/xlsx`
 
 - Solo usuarios activos con rol `solicitante`, y solo sus propias solicitudes.

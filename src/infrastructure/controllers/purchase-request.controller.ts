@@ -25,6 +25,7 @@ import {
 import { PurchaseRequest } from '../../business/purchase-request.model';
 import { RequestComponent } from '../../business/request-component.model';
 import { ProductItem } from '../../business/product-item.model';
+import type { RequestForm } from '../../business/request-form';
 import { ROLE } from '../../business/role-codes';
 import type { Viewer } from '../../business/viewer.model';
 import {
@@ -121,6 +122,20 @@ export class PurchaseRequestController {
     );
   }
 
+  // Datos de la página 1 para la vista previa; son los mismos del Excel.
+  @Get('mine/:id/form')
+  @RequireRole(ROLE.SOLICITANTE)
+  @HttpCode(HttpStatus.OK)
+  async getMineForm(
+    @CurrentViewer() viewer: Viewer,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ): Promise<RequestForm> {
+    return await this.purchaseRequestLogic.getRequestFormAsRequester(
+      viewer.userId,
+      id,
+    );
+  }
+
   // Página 1 de la solicitud, para recabar firmas (sección 14.1).
   @Get('mine/:id/xlsx')
   @RequireRole(ROLE.SOLICITANTE)
@@ -129,14 +144,14 @@ export class PurchaseRequestController {
     @CurrentViewer() viewer: Viewer,
     @Param('id', new ParseUUIDPipe()) id: string,
   ): Promise<StreamableFile> {
-    const request = await this.purchaseRequestLogic.getRequestFormAsRequester(
+    const form = await this.purchaseRequestLogic.getRequestFormAsRequester(
       viewer.userId,
       id,
     );
-    const file = await this.purchaseRequestXlsx.build(request);
+    const file = await this.purchaseRequestXlsx.build(form);
     return new StreamableFile(file, {
       type: XLSX_MIME_TYPE,
-      disposition: attachmentDisposition(`solicitud-${request.folio}.xlsx`),
+      disposition: attachmentDisposition(`solicitud-${form.folio}.xlsx`),
     });
   }
 

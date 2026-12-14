@@ -6,6 +6,7 @@ import {
 } from './purchase-request.model';
 import type { ComponentLeaderStatus } from './request-component.model';
 import type { PurchaseOrderView } from './purchase-order.ports';
+import type { RequestForm } from './request-form';
 
 // ==========================================
 // Bandejas: una por sección del front (docs/BUSINESS_RULES.md, sección 6)
@@ -378,7 +379,7 @@ export abstract class PurchaseRequestLogicI {
   abstract getRequestFormAsRequester(
     requesterId: string,
     id: PurchaseRequestID,
-  ): Promise<PurchaseRequestView>;
+  ): Promise<RequestForm>;
   abstract getReverseFormAsRequester(
     requesterId: string,
     id: PurchaseRequestID,

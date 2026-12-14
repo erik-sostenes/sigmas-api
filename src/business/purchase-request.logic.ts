@@ -27,6 +27,7 @@ import {
   PurchaseRequestRepositoryI,
 } from './purchase-request.ports';
 import { PurchaseOrderRepositoryI } from './purchase-order.ports';
+import { buildRequestForm, type RequestForm } from './request-form';
 import {
   PurchaseOrderRequiredError,
   PurchaseRequestNotFoundError,
@@ -389,14 +390,14 @@ export class PurchaseRequestLogic implements PurchaseRequestLogicI {
   async getRequestFormAsRequester(
     requesterId: string,
     id: PurchaseRequestID,
-  ): Promise<PurchaseRequestView> {
+  ): Promise<RequestForm> {
     const request = await this.getInboxItem('mine', requesterId, id);
     if (!APPROVED_AFTER_SUFFICIENCY.includes(request.status)) {
       throw new RequestDocumentNotAvailableError(
         'La solicitud se descarga cuando Suficiencia aprueba los montos finales.',
       );
     }
-    return request;
+    return buildRequestForm(request);
   }
 
   // El solicitante descarga el reverso cuando ya existe la orden de compra;

@@ -1,14 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import type { Worksheet } from 'exceljs';
 import type { PurchaseOrderTotals } from '../../business/purchase-order.model';
-import type {
-  PurchaseRequestUserView,
-  PurchaseRequestView,
-} from '../../business/purchase-request.ports';
-import {
-  buildRequestHeader,
-  type RequestHeaderRef,
-} from '../../business/request-header';
+import type { RequestForm } from '../../business/request-form';
+import type { RequestHeaderRef } from '../../business/request-header';
 import {
   type CellOptions,
   HEADER_PLACEHOLDER_TEXT,
@@ -65,32 +59,7 @@ const TOTAL_LABELS: Record<keyof PurchaseOrderTotals, string> = {
   total: 'TOTAL',
 };
 
-// Firmantes que el sistema conoce; los demás nombres se escriben en el Excel.
-type KnownSigner = 'requester' | 'leader';
-
-// Campos 22 a 27: quién firma cada recuadro y su cargo, en dos filas de tres.
-const SIGNATURE_ROWS: {
-  title: string;
-  position: string;
-  signer?: KnownSigner;
-}[][] = [
-  [
-    { title: 'SOLICITA', position: '', signer: 'requester' },
-    { title: 'LÍDER DE LA ACTIVIDAD', position: '', signer: 'leader' },
-    {
-      title: 'SUFICIENCIA PRESUPUESTAL',
-      position: 'DIRECTOR(A) DE PLANEACIÓN Y VINCULACIÓN',
-    },
-  ],
-  [
-    {
-      title: 'REVISA',
-      position: 'SUBDIRECTOR(A) DE SERVICIOS ADMINISTRATIVOS',
-    },
-    { title: 'AUTORIZA', position: 'DIRECTOR GENERAL' },
-    { title: 'REVISA REQUISITOS FISCALES', position: 'RECURSOS FINANCIEROS' },
-  ],
-];
+// Campos 22 a 27: recuadros de firmas en dos filas de tres.
 const SIGNATURE_COLUMNS = [
   { col: 1, toCol: 3 },
   { col: 4, toCol: 5 },
@@ -99,7 +68,7 @@ const SIGNATURE_COLUMNS = [
 
 @Injectable()
 export class PurchaseRequestXlsx {
-  async build(request: PurchaseRequestView): Promise<Buffer> {
+  async build(form: RequestForm): Promise<Buffer> {
     const { workbook, sheet } = createSheet(
       'Solicitud',
       COLUMN_WIDTHS,
@@ -107,25 +76,21 @@ export class PurchaseRequestXlsx {
     );
 
     let row = addPlaceholder(sheet, 1, HEADER_PLACEHOLDER_TEXT) + 1;
-    row = this.writeFolio(sheet, row, request) + 1;
-    row = this.writeHeaderData(sheet, row, request) + 1;
-    row = this.writeLines(sheet, row, request);
-    row = this.writeTotals(sheet, row, request) + 1;
-    row = this.writeJustification(sheet, row, request) + 1;
-    this.writeSignatures(sheet, row, request);
+    row = this.writeFolio(sheet, row, form) + 1;
+    row = this.writeHeaderData(sheet, row, form) + 1;
+    row = this.writeLines(sheet, row, form);
+    row = this.writeTotals(sheet, row, form) + 1;
+    row = this.writeJustification(sheet, row, form) + 1;
+    this.writeSignatures(sheet, row, form);
 
     return await toBuffer(workbook);
   }
 
   // Campos 1 y 2.
-  private writeFolio(
-    sheet: Worksheet,
-    row: number,
-    request: PurchaseRequestView,
-  ): number {
+  private writeFolio(sheet: Worksheet, row: number, form: RequestForm): number {
     const values = [
-      ['FOLIO', request.folio],
-      ['FECHA', formatDateValue(request.createdAt)],
+      ['FOLIO', form.folio],
+      ['FECHA', formatDateValue(form.createdAt)],
     ];
     values.forEach(([label, value], index) => {
       setCell(sheet, {
@@ -140,26 +105,23 @@ export class PurchaseRequestXlsx {
     return row + values.length;
   }
 
-  // Campos 3 a 11: con más de una fila, la regla VARIOS (CC-08).
+  // Campos 3 a 11: con más de una fila, la regla VARIOS (CC-08) ya viene aplicada.
   private writeHeaderData(
     sheet: Worksheet,
     row: number,
-    request: PurchaseRequestView,
+    form: RequestForm,
   ): number {
-    const header = buildRequestHeader(request.components);
     const lines: { label: string; ref: RequestHeaderRef | null }[] = [
       { label: 'ÁREA SOLICITANTE:', ref: null },
-      { label: 'PRESUPUESTO A AFECTAR:', ref: header.fundingSource },
-      { label: 'COMPONENTE:', ref: header.component },
-      { label: 'ACTIVIDAD:', ref: header.activity },
-      { label: 'UNIDAD ADMINISTRATIVA:', ref: header.administrativeUnit },
+      { label: 'PRESUPUESTO A AFECTAR:', ref: form.fundingSource },
+      { label: 'COMPONENTE:', ref: form.component },
+      { label: 'ACTIVIDAD:', ref: form.activity },
+      { label: 'UNIDAD ADMINISTRATIVA:', ref: form.administrativeUnit },
     ];
 
     lines.forEach(({ label, ref }, index) => {
       const current = row + index;
-      const value = (
-        ref ? ref.name : request.requester.department.name
-      ).toLocaleUpperCase('es-MX');
+      const value = ref ? ref.name : form.requestingArea;
       setCell(sheet, {
         row: current,
         col: 1,
@@ -199,11 +161,7 @@ export class PurchaseRequestXlsx {
   }
 
   // Campos 12 a 16: un renglón por partida, con su importe final sin IVA.
-  private writeLines(
-    sheet: Worksheet,
-    row: number,
-    request: PurchaseRequestView,
-  ): number {
+  private writeLines(sheet: Worksheet, row: number, form: RequestForm): number {
     setCell(sheet, {
       row,
       col: 1,
@@ -226,14 +184,14 @@ export class PurchaseRequestXlsx {
     const descriptionWidth = sumWidths(
       COLUMN_WIDTHS.slice(DESCRIPTION.col - 1, DESCRIPTION.toCol),
     );
-    const rows = Math.max(MIN_LINE_ROWS, request.productItems.length);
+    const rows = Math.max(MIN_LINE_ROWS, form.items.length);
     for (let index = 0; index < rows; index++) {
       const current = row + 2 + index;
-      const item = request.productItems[index];
+      const item = form.items[index];
       const cells: CellOptions[] = [
-        { row: current, col: 1, value: item?.budgetItem.code ?? '' },
+        { row: current, col: 1, value: item?.budgetItem ?? '' },
         { row: current, col: 2, value: item?.quantity ?? '' },
-        { row: current, col: 3, value: item?.measurementUnit.name ?? '' },
+        { row: current, col: 3, value: item?.measurementUnit ?? '' },
         {
           row: current,
           ...DESCRIPTION,
@@ -243,7 +201,7 @@ export class PurchaseRequestXlsx {
         {
           row: current,
           col: AMOUNT_COL,
-          value: item?.finalAmount ?? '',
+          value: item?.amount ?? '',
           money: true,
         },
       ];
@@ -263,15 +221,9 @@ export class PurchaseRequestXlsx {
   private writeTotals(
     sheet: Worksheet,
     row: number,
-    request: PurchaseRequestView,
+    form: RequestForm,
   ): number {
-    const totals: PurchaseOrderTotals = {
-      subtotal: request.finalSubtotal,
-      iva: request.finalIva,
-      retentionIva: request.finalRetentionIva,
-      retentionIsr: request.finalRetentionIsr,
-      total: request.totalAmountFinal,
-    };
+    const { totals } = form;
     TOTAL_LINES.forEach(({ key }, index) => {
       const current = row + index;
       setCell(sheet, {
@@ -299,7 +251,7 @@ export class PurchaseRequestXlsx {
   private writeJustification(
     sheet: Worksheet,
     row: number,
-    request: PurchaseRequestView,
+    form: RequestForm,
   ): number {
     setCell(sheet, {
       row,
@@ -312,33 +264,28 @@ export class PurchaseRequestXlsx {
       row: row + 1,
       col: 1,
       toCol: LAST_COL,
-      value: request.justification,
+      value: form.justification,
       horizontal: 'left',
     });
     fitRowHeight(sheet, row + 1, [
-      { text: request.justification, width: sumWidths(COLUMN_WIDTHS) },
+      { text: form.justification, width: sumWidths(COLUMN_WIDTHS) },
     ]);
     outlineRange(sheet, { row, col: 1, toRow: row + 1, toCol: LAST_COL });
     return row + 2;
   }
 
-  // Campos 22 a 27: recuadros para firmar a mano. Se precargan el solicitante y
-  // el líder; con varias filas, el líder de la primera (sección 16, punto 4).
+  // Campos 22 a 27: recuadros para firmar a mano, con el nombre precargado
+  // cuando el sistema lo conoce.
   private writeSignatures(
     sheet: Worksheet,
     row: number,
-    request: PurchaseRequestView,
+    form: RequestForm,
   ): number {
-    const [firstRow] = request.components;
-    const names: Record<KnownSigner, string> = {
-      requester: personName(request.requester),
-      leader: firstRow ? personName(firstRow.leader) : '',
-    };
     let current = row;
-    for (const signatures of SIGNATURE_ROWS) {
+    for (const signatures of form.signatures) {
       const lineRow = current + 1 + SIGNATURE_BOX_ROWS;
       const lastRow = lineRow + 1;
-      signatures.forEach(({ title, position, signer }, index) => {
+      signatures.forEach(({ title, position, name }, index) => {
         const range = SIGNATURE_COLUMNS[index];
         setCell(sheet, {
           row: current,
@@ -350,7 +297,7 @@ export class PurchaseRequestXlsx {
         setCell(sheet, {
           row: lineRow,
           ...range,
-          value: signer ? names[signer] : '',
+          value: name,
           ...LINE,
         });
         setCell(sheet, {
@@ -382,8 +329,4 @@ export class PurchaseRequestXlsx {
     }
     return current;
   }
-}
-
-function personName(user: PurchaseRequestUserView): string {
-  return [user.title, user.firstName, user.lastName].filter(Boolean).join(' ');
 }
