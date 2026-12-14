@@ -11,12 +11,14 @@ export interface RequestHeader {
   component: RequestHeaderRef;
   activity: RequestHeaderRef;
   fundingSource: RequestHeaderRef;
+  administrativeUnit: RequestHeaderRef;
 }
 
 const VARIOS_REF: RequestHeaderRef = { code: VARIOS, name: VARIOS };
 
 // Regla VARIOS (CC-08): si la solicitud tiene más de una fila de distribución,
-// componente, actividad, fuente de financiamiento y sus claves muestran VARIOS.
+// componente, actividad, fuente de financiamiento, unidad administrativa y sus
+// claves muestran VARIOS.
 export function buildRequestHeader(
   components: PurchaseRequestComponentView[],
 ): RequestHeader {
@@ -25,6 +27,7 @@ export function buildRequestHeader(
       component: VARIOS_REF,
       activity: VARIOS_REF,
       fundingSource: VARIOS_REF,
+      administrativeUnit: VARIOS_REF,
     };
   }
   const [row] = components;
@@ -34,6 +37,10 @@ export function buildRequestHeader(
     fundingSource: {
       code: row.fundingSource.code,
       name: row.fundingSource.name,
+    },
+    administrativeUnit: {
+      code: row.administrativeUnit.code,
+      name: row.administrativeUnit.name,
     },
   };
 }

@@ -66,11 +66,12 @@ export interface CellOptions {
 export function createSheet(
   title: string,
   columnWidths: number[],
+  orientation: ExcelJS.PageSetup['orientation'] = 'landscape',
 ): { workbook: ExcelJS.Workbook; sheet: ExcelJS.Worksheet } {
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet(title, {
     pageSetup: {
-      orientation: 'landscape',
+      orientation,
       fitToPage: true,
       fitToWidth: 1,
       fitToHeight: 0,
@@ -219,6 +220,13 @@ export function formatDate(isoDate: string | null): string {
   if (!isoDate) return '';
   const [year, month, day] = isoDate.slice(0, 10).split('-');
   return `${day}/${month}/${year}`;
+}
+
+// Fecha guardada por el sistema → 'DD/MM/YYYY'.
+export function formatDateValue(date: Date): string {
+  const day = String(date.getDate()).padStart(2, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  return `${day}/${month}/${date.getFullYear()}`;
 }
 
 export async function toBuffer(workbook: ExcelJS.Workbook): Promise<Buffer> {
