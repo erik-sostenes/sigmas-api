@@ -28,6 +28,7 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 | Campo `history` en todas las respuestas                                      | ✅      | Quién aprobó, rechazó o reenvió (`REENVIADO`), cuándo y por qué                                                |
 | Catálogo de estados                                                          | ✅      | Se reincorpora `RECHAZA_RECURSOS` y se reemplazan los 6 estados posteriores por `FINALIZADA`                   |
 | `GET /api/v1/comparative-charts/:id/xlsx`                                    | ✅      | Nuevo. Descarga el Cuadro Comparativo en Excel                                                                 |
+| `GET /api/v1/purchase-requests/mine/:id/xlsx` | ✅ | Nuevo (14-dic). El solicitante descarga la página 1 de la solicitud en Excel desde `APRUEBA_SUFICIENCIA` |
 | `/api/v1/purchase-orders`                                                    | ✅      | Nuevo. Orden de compra: consultar, generar y descargar en Excel                                                |
 
 ---
@@ -953,3 +954,22 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
 - `shared/api/http.js` acepta `responseType: 'blob'` y regresa `{ blob, filename }`; `shared/utils/descargarArchivo.js` lo descarga.
 - Cuadro Comparativo: botón de descarga en la vista previa (`ExcelPreviewDialog.jsx`), deshabilitado mientras haya cambios sin guardar.
 - Orden de compra (`src/features/orden-compra/`): tarjeta en el detalle de Recursos Materiales cuando la solicitud está en `AUTORIZA_ORDEN_COMPRA` (generar) o `FINALIZADA` (consultar y descargar). Abre un diálogo con la vista previa del Excel donde solo se editan los campos que pide `priceSource`, y bloquea "Generar" mientras los importes no cuadren.
+
+---
+
+## ✅ Descarga de la solicitud (página 1)
+
+**Por qué:** cuando Suficiencia aprueba los montos finales, el solicitante imprime la solicitud para recabar firmas. Reglas en `BUSINESS_RULES.md`, sección 14.1.
+
+### Nuevo: `GET /api/v1/purchase-requests/mine/:id/xlsx`
+
+- Solo usuarios activos con rol `solicitante`, y solo sus propias solicitudes.
+- Disponible en `APRUEBA_SUFICIENCIA`, `AUTORIZA_ORDEN_COMPRA` y `FINALIZADA`.
+- Responde el archivo como las demás descargas (`Content-Type` de Excel y `Content-Disposition`). Nombre: `solicitud-{folio}.xlsx`.
+- Contenido: campos 1 a 21 del formato oficial (folio, fecha, cabecera con claves y regla `VARIOS`, partidas con importe final, totales finales y justificación). Sin logos, encabezado ni firmas: deja bloques marcados para pegarlos.
+- **Errores:**
+  - `403 Forbidden`: sin rol `solicitante`.
+  - `404 PurchaseRequestNotFoundError`: no existe o no es del usuario.
+  - `409 RequestDocumentNotAvailableError`: la solicitud todavía no llega a `APRUEBA_SUFICIENCIA`.
+
+**Qué hacer en el front (`sigmas`):** botón "Descargar solicitud" en el detalle de la solicitud del solicitante, visible desde `APRUEBA_SUFICIENCIA`. Usa `responseType: 'blob'` y `descargarArchivo`, como el Cuadro Comparativo y la Orden de compra.

@@ -10,6 +10,7 @@ import {
   Post,
   Put,
   Query,
+  StreamableFile,
   UseFilters,
   UseGuards,
 } from '@nestjs/common';
@@ -42,6 +43,8 @@ import {
   FinalizeReviewDto,
 } from './purchase-request.dto';
 import { PurchaseRequestExceptionFilter } from './domain-exception.filter';
+import { PurchaseRequestXlsx } from '../xlsx/purchase-request.xlsx';
+import { XLSX_MIME_TYPE, attachmentDisposition } from '../xlsx/xlsx-layout';
 import { ClerkAuthGuard } from './guards/clerk-auth.guard';
 import { CurrentViewer, RequireRole, RolesGuard } from './guards/roles.guard';
 
@@ -68,7 +71,10 @@ const toInboxFilters = (
 @UseGuards(ClerkAuthGuard, RolesGuard)
 @UseFilters(PurchaseRequestExceptionFilter)
 export class PurchaseRequestController {
-  constructor(private readonly purchaseRequestLogic: PurchaseRequestLogicI) {}
+  constructor(
+    private readonly purchaseRequestLogic: PurchaseRequestLogicI,
+    private readonly purchaseRequestXlsx: PurchaseRequestXlsx,
+  ) {}
 
   // ==========================================
   // Solicitante: las que creó
@@ -111,6 +117,25 @@ export class PurchaseRequestController {
       viewer.userId,
       id,
     );
+  }
+
+  // Página 1 de la solicitud, para recabar firmas (sección 14.1).
+  @Get('mine/:id/xlsx')
+  @RequireRole(ROLE.SOLICITANTE)
+  @HttpCode(HttpStatus.OK)
+  async downloadMineXlsx(
+    @CurrentViewer() viewer: Viewer,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ): Promise<StreamableFile> {
+    const request = await this.purchaseRequestLogic.getRequestFormAsRequester(
+      viewer.userId,
+      id,
+    );
+    const file = await this.purchaseRequestXlsx.build(request);
+    return new StreamableFile(file, {
+      type: XLSX_MIME_TYPE,
+      disposition: attachmentDisposition(`solicitud-${request.folio}.xlsx`),
+    });
   }
 
   @Put('mine/:id')
