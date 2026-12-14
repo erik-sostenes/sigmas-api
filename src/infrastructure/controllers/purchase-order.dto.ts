@@ -1,5 +1,6 @@
 import {
   IsArray,
+  IsDateString,
   IsNumber,
   IsOptional,
   IsString,
@@ -43,6 +44,10 @@ export class CreatePurchaseOrderDto {
   @Matches(/^\d{4}-\d{2}-\d{2}$/, {
     message: 'deliveryDate debe tener formato YYYY-MM-DD.',
   })
+  @IsDateString(
+    { strict: true },
+    { message: 'deliveryDate debe ser una fecha válida.' },
+  )
   deliveryDate?: string | null;
 
   // Sin Cuadro: precios capturados o corregidos por renglón.
