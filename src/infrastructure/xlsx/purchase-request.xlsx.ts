@@ -41,6 +41,12 @@ const SIGNATURE_BOX_ROWS = 3;
 const WRITING_ROW_HEIGHT = 18;
 
 const LINE: Partial<CellOptions> = { underlined: true, horizontal: 'center' };
+// Campos 3 a 7: el dato inicia al borde de su línea y todo el renglón se apoya en ella.
+const HEADER_LINE: Partial<CellOptions> = {
+  ...LINE,
+  horizontal: 'left',
+  vertical: 'bottom',
+};
 
 const LINE_HEADERS: { text: string; col: number; toCol?: number }[] = [
   { text: 'PARTIDA PRESUPUESTAL', col: 1 },
@@ -151,15 +157,18 @@ export class PurchaseRequestXlsx {
 
     lines.forEach(({ label, ref }, index) => {
       const current = row + index;
-      const value = ref ? ref.name : request.requester.department.name;
+      const value = (
+        ref ? ref.name : request.requester.department.name
+      ).toLocaleUpperCase('es-MX');
       setCell(sheet, {
         row: current,
         col: 1,
         toCol: HEADER_VALUE.col - 1,
         value: label,
         bold: true,
+        vertical: 'bottom',
       });
-      setCell(sheet, { row: current, ...HEADER_VALUE, value, ...LINE });
+      setCell(sheet, { row: current, ...HEADER_VALUE, value, ...HEADER_LINE });
       if (ref) {
         setCell(sheet, {
           row: current,
@@ -167,12 +176,14 @@ export class PurchaseRequestXlsx {
           value: 'CLAVE:',
           bold: true,
           horizontal: 'right',
+          vertical: 'bottom',
         });
         setCell(sheet, {
           row: current,
           col: LAST_COL,
           value: ref.code,
           ...LINE,
+          vertical: 'bottom',
         });
       }
       fitRowHeight(sheet, current, [
