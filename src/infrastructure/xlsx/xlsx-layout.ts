@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs';
+import type { PurchaseOrderTotals } from '../../business/purchase-order.model';
 
 // Piezas comunes de los formatos oficiales que se descargan en Excel.
 // Los formatos salen sin logos, títulos ni firmas: se dejan bloques marcados
@@ -11,6 +12,16 @@ export const XLSX_MIME_TYPE =
 export const HEADER_PLACEHOLDER_TEXT =
   'Pegar aquí el encabezado institucional (logos y títulos)';
 export const SIGNATURES_PLACEHOLDER_TEXT = 'Pegar aquí las firmas';
+
+// Renglones de totales de la orden de compra y del cuadro comparativo.
+export const TOTAL_LINES: { label: string; key: keyof PurchaseOrderTotals }[] =
+  [
+    { label: 'IMPORTE', key: 'subtotal' },
+    { label: 'IVA', key: 'iva' },
+    { label: 'RET IVA', key: 'retentionIva' },
+    { label: 'RET ISR', key: 'retentionIsr' },
+    { label: 'TOTAL', key: 'total' },
+  ];
 
 const MONEY_FORMAT = '"$"#,##0.00';
 const PLACEHOLDER_ROWS = 5;

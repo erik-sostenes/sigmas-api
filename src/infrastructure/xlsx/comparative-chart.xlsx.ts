@@ -23,6 +23,7 @@ import {
   setCell,
   sumWidths,
   toBuffer,
+  TOTAL_LINES,
 } from './xlsx-layout';
 
 // Formato oficial del Cuadro Comparativo, campos 1 a 20 (sección 10.4).
@@ -32,15 +33,6 @@ const COLUMN_WIDTHS = [10, 10, 12, 40, 12, 20, 12, 20, 12, 20];
 const DESCRIPTION_COL = 4;
 const FIRST_PROVIDER_COL = 5;
 const LAST_COL = COLUMN_WIDTHS.length;
-
-const TOTAL_LINES: { label: string; key: keyof ComparativeChartColumnView }[] =
-  [
-    { label: 'IMPORTE', key: 'subtotal' },
-    { label: 'IVA', key: 'iva' },
-    { label: 'RET IVA', key: 'retentionIva' },
-    { label: 'RET ISR', key: 'retentionIsr' },
-    { label: 'TOTAL', key: 'total' },
-  ];
 
 function providerCol(index: number): number {
   return FIRST_PROVIDER_COL + index * 2;
@@ -250,7 +242,7 @@ export class ComparativeChartXlsx {
         setCell(sheet, {
           row: current,
           col: col + 1,
-          value: column[line.key] as number,
+          value: column[line.key],
           money: true,
           bordered: true,
           bold: line.key === 'total',

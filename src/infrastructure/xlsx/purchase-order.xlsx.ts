@@ -15,6 +15,7 @@ import {
   setCell,
   sumWidths,
   toBuffer,
+  TOTAL_LINES,
 } from './xlsx-layout';
 
 // Formato oficial de la Orden de compra, campos 1 a 21.
@@ -37,14 +38,6 @@ const LINE_HEADERS = [
   'CANTIDAD SOLICITADA',
   'PRECIO UNITARIO SIN IVA',
   'IMPORTE SIN IVA',
-];
-
-const TOTAL_LINES: { label: string; key: keyof PurchaseOrderView }[] = [
-  { label: 'IMPORTE', key: 'subtotal' },
-  { label: 'IVA', key: 'iva' },
-  { label: 'RET IVA', key: 'retentionIva' },
-  { label: 'RET ISR', key: 'retentionIsr' },
-  { label: 'TOTAL', key: 'total' },
 ];
 
 const PAYMENT_NOTE =
@@ -181,7 +174,7 @@ export class PurchaseOrderXlsx {
       setCell(sheet, {
         row: current,
         col: LAST_COL,
-        value: order[key] as number,
+        value: order[key],
         money: true,
         bordered: true,
         bold: key === 'total',
