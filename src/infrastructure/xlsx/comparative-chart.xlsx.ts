@@ -21,6 +21,7 @@ import {
   formatDate,
   labeled,
   setCell,
+  sumWidths,
   toBuffer,
 } from './xlsx-layout';
 
@@ -397,10 +398,7 @@ export class ComparativeChartXlsx {
       fitRowHeight(sheet, current, [
         {
           text: line.value,
-          width: COLUMN_WIDTHS.slice(DESCRIPTION_COL - 1).reduce(
-            (a, b) => a + b,
-            0,
-          ),
+          width: sumWidths(COLUMN_WIDTHS.slice(DESCRIPTION_COL - 1)),
         },
       ]);
       current++;

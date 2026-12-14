@@ -13,6 +13,7 @@ import {
   plainText,
   richText,
   setCell,
+  sumWidths,
   toBuffer,
 } from './xlsx-layout';
 
@@ -24,14 +25,8 @@ const UNIT_PRICE_COL = 6;
 const LAST_COL = COLUMN_WIDTHS.length;
 // Los datos del proveedor van de A a C y los de la orden de D a G.
 const ORDER_DATA_COL = 4;
-const PROVIDER_WIDTH = COLUMN_WIDTHS.slice(0, ORDER_DATA_COL - 1).reduce(
-  (sum, w) => sum + w,
-  0,
-);
-const ORDER_DATA_WIDTH = COLUMN_WIDTHS.slice(ORDER_DATA_COL - 1).reduce(
-  (sum, w) => sum + w,
-  0,
-);
+const PROVIDER_WIDTH = sumWidths(COLUMN_WIDTHS.slice(0, ORDER_DATA_COL - 1));
+const ORDER_DATA_WIDTH = sumWidths(COLUMN_WIDTHS.slice(ORDER_DATA_COL - 1));
 const FULL_WIDTH = PROVIDER_WIDTH + ORDER_DATA_WIDTH;
 
 const LINE_HEADERS = [

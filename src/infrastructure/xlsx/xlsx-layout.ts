@@ -187,6 +187,10 @@ function countLines(text: string, width: number): number {
   }, 0);
 }
 
+export function sumWidths(widths: number[]): number {
+  return widths.reduce((sum, width) => sum + width, 0);
+}
+
 export function fitRowHeight(
   sheet: ExcelJS.Worksheet,
   row: number,
