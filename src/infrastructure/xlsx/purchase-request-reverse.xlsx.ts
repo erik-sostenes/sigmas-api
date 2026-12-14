@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { Worksheet } from 'exceljs';
-import type { RequestReverseFormView } from '../../business/purchase-request.ports';
+import type { RequestReverseForm } from '../../business/request-reverse-form';
 import {
   type CellOptions,
   createSheet,
@@ -36,7 +36,7 @@ type Cell = Omit<CellOptions, 'row'>;
 
 @Injectable()
 export class PurchaseRequestReverseXlsx {
-  async build(form: RequestReverseFormView): Promise<Buffer> {
+  async build(form: RequestReverseForm): Promise<Buffer> {
     const { workbook, sheet } = createSheet(
       'Reverso',
       COLUMN_WIDTHS,
@@ -59,9 +59,8 @@ export class PurchaseRequestReverseXlsx {
   private writePayment(
     sheet: Worksheet,
     row: number,
-    { request, order }: RequestReverseFormView,
+    form: RequestReverseForm,
   ): number {
-    const provider = request.awardedProvider;
     this.writeRow(sheet, row, [
       {
         col: 1,
@@ -69,14 +68,14 @@ export class PurchaseRequestReverseXlsx {
         value: 'REALIZAR PAGO A NOMBRE DE:',
         bold: true,
       },
-      { col: DATA_COL, toCol: LAST_COL, value: order.provider.name, ...LINE },
+      { col: DATA_COL, toCol: LAST_COL, value: form.providerName, ...LINE },
     ]);
     this.writeRow(sheet, row + 1, [
       { col: 1, toCol: DATA_COL - 1, value: 'IMPORTE NETO $', bold: true },
       {
         col: DATA_COL,
         toCol: DATA_COL + 2,
-        value: order.total,
+        value: form.netAmount,
         money: true,
         ...LINE,
       },
@@ -85,7 +84,7 @@ export class PurchaseRequestReverseXlsx {
       {
         col: 1,
         toCol: LAST_COL,
-        value: order.amountInWords,
+        value: form.amountInWords,
         underlined: true,
         horizontal: 'center',
       },
@@ -100,7 +99,7 @@ export class PurchaseRequestReverseXlsx {
     ]);
     this.writeRow(sheet, row + 4, [
       { col: 1, toCol: DATA_COL - 1, value: 'BANCO:' },
-      { col: DATA_COL, value: provider?.bank ?? '', ...LINE },
+      { col: DATA_COL, value: form.bank, ...LINE },
       {
         col: DATA_COL + 1,
         toCol: CLABE_COL - 1,
@@ -110,7 +109,7 @@ export class PurchaseRequestReverseXlsx {
       {
         col: CLABE_COL,
         toCol: LAST_COL,
-        value: provider?.clabe ?? '',
+        value: form.clabe,
         ...LINE,
       },
     ]);
@@ -122,7 +121,7 @@ export class PurchaseRequestReverseXlsx {
       },
     ]);
     this.writeRow(sheet, row + 7, [
-      { col: 1, toCol: LAST_COL, value: provider?.email ?? '', ...LINE },
+      { col: 1, toCol: LAST_COL, value: form.email, ...LINE },
     ]);
     return row + 8;
   }
@@ -150,7 +149,7 @@ export class PurchaseRequestReverseXlsx {
   private writeResourcesBox(
     sheet: Worksheet,
     row: number,
-    { order }: RequestReverseFormView,
+    form: RequestReverseForm,
   ): number {
     this.writeRow(sheet, row, [
       {
@@ -183,17 +182,13 @@ export class PurchaseRequestReverseXlsx {
     const providerRow = stampEnd + 2;
     this.writeRow(sheet, providerRow, [
       { col: 2, toCol: 3, value: 'Proveedor:', bold: true },
-      { col: 4, toCol: 9, value: order.provider.name, ...LINE },
+      { col: 4, toCol: 9, value: form.providerName, ...LINE },
     ]);
     sheet.getRow(providerRow).height = WRITING_ROW_HEIGHT;
 
     const dates = [
-      ['Fecha de pedido:', formatDate(order.orderDate), 'No. Factura:'],
-      [
-        'Fecha de entrega:',
-        formatDate(order.deliveryDate),
-        'Fecha de factura:',
-      ],
+      ['Fecha de pedido:', formatDate(form.orderDate), 'No. Factura:'],
+      ['Fecha de entrega:', formatDate(form.deliveryDate), 'Fecha de factura:'],
     ];
     dates.forEach(([label, value, invoiceLabel], index) => {
       const current = providerRow + 1 + index;

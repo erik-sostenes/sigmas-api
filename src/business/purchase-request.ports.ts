@@ -5,8 +5,8 @@ import {
   type RequestStatus,
 } from './purchase-request.model';
 import type { ComponentLeaderStatus } from './request-component.model';
-import type { PurchaseOrderView } from './purchase-order.ports';
 import type { RequestForm } from './request-form';
+import type { RequestReverseForm } from './request-reverse-form';
 
 // ==========================================
 // Bandejas: una por sección del front (docs/BUSINESS_RULES.md, sección 6)
@@ -144,13 +144,6 @@ export interface PurchaseRequestView {
   history: PurchaseRequestHistoryView[];
   createdAt: Date;
   updatedAt: Date;
-}
-
-// Datos del reverso de la solicitud: el importe neto sale de la orden de compra
-// y los datos bancarios, del proveedor adjudicado (sección 14.1).
-export interface RequestReverseFormView {
-  request: PurchaseRequestView;
-  order: PurchaseOrderView;
 }
 
 export interface PaginatedPurchaseRequests {
@@ -383,7 +376,7 @@ export abstract class PurchaseRequestLogicI {
   abstract getReverseFormAsRequester(
     requesterId: string,
     id: PurchaseRequestID,
-  ): Promise<RequestReverseFormView>;
+  ): Promise<RequestReverseForm>;
 }
 
 // right ports

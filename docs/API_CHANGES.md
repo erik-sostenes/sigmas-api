@@ -1019,3 +1019,26 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
 - **Errores:** `403` sin rol `solicitante`, `404 PurchaseRequestNotFoundError` si no existe o no es del usuario, `409 RequestDocumentNotAvailableError` si todavía no hay orden.
 
 **Qué hacer en el front (`sigmas`):** botón "Descargar reverso" en el detalle del solicitante. Visible y deshabilitado con etiqueta ámbar mientras `hasPurchaseOrder` sea `false`; habilitado cuando sea `true`.
+
+### Nuevo: `GET /api/v1/purchase-requests/mine/:id/reverse`
+
+**Por qué:** la vista previa del reverso tomaba el importe de `totalAmountFinal` de la solicitud, y el Excel toma el total de la orden. Esta ruta regresa en JSON los mismos datos con los que se arma el Excel, así ambos coinciden.
+
+- Mismos permisos, condición y errores que `GET /mine/:id/reverse/xlsx`.
+- Respuesta:
+  ```json
+  {
+    "folio": "5",
+    "providerName": "Alberto Reyes Gómez",
+    "netAmount": 50,
+    "amountInWords": "CINCUENTA PESOS 00/100 M.N.",
+    "bank": "Banamex",
+    "clabe": "0023 1170 0233 2270 45",
+    "email": "argoservicios1@yahoo.com",
+    "orderDate": "2026-12-14",
+    "deliveryDate": "2026-12-20"
+  }
+  ```
+- `providerName`, `netAmount` y `amountInWords` salen de la orden; `bank`, `clabe` y `email`, del proveedor adjudicado (texto vacío si no los tiene). Las fechas van como `YYYY-MM-DD`.
+
+**Qué hacer en el front (`sigmas`):** la vista previa del reverso usa estos datos en lugar de `totalAmountFinal`, `awardedProvider` y la cantidad con letra calculada en el front.

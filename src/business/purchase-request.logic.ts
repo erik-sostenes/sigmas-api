@@ -15,7 +15,6 @@ import {
   type LeaderDecisionInput,
   type PaginatedPurchaseRequests,
   type PurchaseRequestView,
-  type RequestReverseFormView,
   type SaveCounterPurchaseInput,
   type SegmentRequestInput,
   type SegmentRequestResult,
@@ -28,6 +27,10 @@ import {
 } from './purchase-request.ports';
 import { PurchaseOrderRepositoryI } from './purchase-order.ports';
 import { buildRequestForm, type RequestForm } from './request-form';
+import {
+  buildRequestReverseForm,
+  type RequestReverseForm,
+} from './request-reverse-form';
 import {
   PurchaseOrderRequiredError,
   PurchaseRequestNotFoundError,
@@ -405,7 +408,7 @@ export class PurchaseRequestLogic implements PurchaseRequestLogicI {
   async getReverseFormAsRequester(
     requesterId: string,
     id: PurchaseRequestID,
-  ): Promise<RequestReverseFormView> {
+  ): Promise<RequestReverseForm> {
     const request = await this.getInboxItem('mine', requesterId, id);
     const order = await this.purchaseOrderRepository.findByRequestId(id);
     if (!order) {
@@ -413,7 +416,7 @@ export class PurchaseRequestLogic implements PurchaseRequestLogicI {
         'El reverso se descarga cuando Recursos Materiales genera la orden de compra.',
       );
     }
-    return { request, order };
+    return buildRequestReverseForm(request, order);
   }
 
   // Decisión de Servicios Administrativos: cambia el estado y lo registra en
