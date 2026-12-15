@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Pool } from 'mariadb';
 import { MARIADB_POOL } from './mariadb.connection';
 import { MariaDBRepository, type Row, type Tx } from './mariadb.repository';
+import { toInstitutionDateOnly } from '../../business/dates';
 import {
   INBOX_STAGES,
   REVIEW_VISIBLE_STATUSES,
@@ -102,14 +103,6 @@ function formatDateOnly(value: Date | string | null | undefined): string | null 
     return `${y}-${m}-${d}`;
   }
   return String(value).slice(0, 10);
-}
-
-function todayDateOnly(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
 }
 
 @Injectable()
@@ -450,7 +443,7 @@ export class ComparativeChartRepository
         computed.columns.map((c) => c.providerId),
       );
 
-      const chartDate = input.chartDate ?? todayDateOnly();
+      const chartDate = input.chartDate ?? toInstitutionDateOnly(new Date());
       const justification = input.awardedJustification?.trim() || null;
       const deliveryDate = input.deliveryDate ?? null;
 
@@ -526,7 +519,7 @@ export class ComparativeChartRepository
       const chartDate =
         input.chartDate ??
         formatDateOnly(current.chart_date as Date | string) ??
-        todayDateOnly();
+        toInstitutionDateOnly(new Date());
       const justification = input.awardedJustification?.trim() || null;
       const deliveryDate = input.deliveryDate ?? null;
 

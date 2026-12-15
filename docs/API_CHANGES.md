@@ -35,6 +35,7 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 | `POST .../resources/:id/register-final` | ✅ | Nuevo (15-dic). Invitación y Licitación: Recursos Materiales registra proveedor y monto final → `FINALIZADA` |
 | `POST .../resources/:id/send-to-sufficiency` | ✅ | Actualización (15-dic). Solo Mostrador y Adjudicación directa; el body queda con `componentFinalAmounts` |
 | `GET .../mine/:id/form`, `/xlsx`, `/reverse` y `/reverse/xlsx` | ✅ | Actualización (15-dic). Invitación y Licitación: disponibles en `FINALIZADA` sin orden; importe por renglón y fechas en `null` |
+| `GET .../mine/:id/xlsx` y `POST`/`PUT /api/v1/comparative-charts` | ✅ | Corrección (15-dic). La FECHA del Excel y la fecha por omisión del Cuadro Comparativo salen en la hora de México |
 
 ---
 
@@ -1217,3 +1218,18 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
 **Qué hacer en el front (`sigmas`):**
 - La tabla de partidas del anexo queda solo de lectura, también al editar.
 - Dejar de mandar `items` al guardar o actualizar.
+
+---
+
+## ✅ Fechas en la zona horaria de la institución
+
+**Por qué:** el día se calculaba con la zona horaria del servidor. Si la API corre en UTC, algo hecho después de las 6:00 p. m. en México salía con el día siguiente.
+
+### Qué cambia
+
+- **Página 1 de la solicitud en Excel** (`GET /mine/:id/xlsx`): la `FECHA` sale del día de `createdAt` en `America/Mexico_City`, igual que la vista previa del front.
+- **Cuadro Comparativo** (`POST` y `PUT /api/v1/comparative-charts`): si no se manda `chartDate`, se guarda el día de hoy en `America/Mexico_City`.
+- La zona está en la constante `INSTITUTION_TIME_ZONE` (`src/business/dates.ts`). No requiere configurar nada en el servidor.
+- El contrato (body, respuesta y errores) no cambia.
+
+**Qué hacer en el front (`sigmas`):** nada.

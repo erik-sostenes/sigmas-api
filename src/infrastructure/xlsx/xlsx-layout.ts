@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs';
+import { toInstitutionDateOnly } from '../../business/dates';
 import type { PurchaseOrderTotals } from '../../business/purchase-order.model';
 
 // Piezas comunes de los formatos oficiales que se descargan en Excel.
@@ -270,11 +271,9 @@ export function formatDate(isoDate: string | null): string {
   return `${day}/${month}/${year}`;
 }
 
-// Fecha guardada por el sistema → 'DD/MM/YYYY'.
+// Fecha guardada por el sistema → 'DD/MM/YYYY', en la zona de la institución.
 export function formatDateValue(date: Date): string {
-  const day = String(date.getDate()).padStart(2, '0');
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  return `${day}/${month}/${date.getFullYear()}`;
+  return formatDate(toInstitutionDateOnly(date));
 }
 
 export async function toBuffer(workbook: ExcelJS.Workbook): Promise<Buffer> {
