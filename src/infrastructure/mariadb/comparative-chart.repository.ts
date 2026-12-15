@@ -94,7 +94,9 @@ type EvaluationRow = {
   observation: string;
 };
 
-function formatDateOnly(value: Date | string | null | undefined): string | null {
+function formatDateOnly(
+  value: Date | string | null | undefined,
+): string | null {
   if (!value) return null;
   if (value instanceof Date) {
     const y = value.getFullYear();
@@ -232,7 +234,8 @@ export class ComparativeChartRepository
       awardedProviderName: String(row.awarded_provider_name),
       requester: {
         id: String(row.requester_id),
-        title: typeof row.requester_title === 'string' ? row.requester_title : null,
+        title:
+          typeof row.requester_title === 'string' ? row.requester_title : null,
         firstName: String(row.requester_first_name),
         lastName: String(row.requester_last_name),
         email: String(row.requester_email),
@@ -398,7 +401,10 @@ export class ComparativeChartRepository
         [input.purchaseRequestId],
       );
       const req = requestRows[0];
-      if (!req || !RESOURCES_VISIBLE_STATUSES.includes(req.status as RequestStatus)) {
+      if (
+        !req ||
+        !RESOURCES_VISIBLE_STATUSES.includes(req.status as RequestStatus)
+      ) {
         throw new ComparativeChartRequestInvalidError(
           `La solicitud '${input.purchaseRequestId}' no existe o aún no está disponible para Recursos Materiales.`,
         );
@@ -408,7 +414,9 @@ export class ComparativeChartRepository
       }
       if (
         !req.purchase_type ||
-        !COMPARATIVE_CHART_PURCHASE_TYPES.includes(req.purchase_type as PurchaseType)
+        !COMPARATIVE_CHART_PURCHASE_TYPES.includes(
+          req.purchase_type as PurchaseType,
+        )
       ) {
         throw new ComparativeChartRequestInvalidError(
           'Esta modalidad de compra no utiliza Cuadro Comparativo.',
@@ -435,7 +443,10 @@ export class ComparativeChartRepository
 
       const computed = validateAndComputeComparativeChart(
         input.columns,
-        productRows.map((p) => ({ id: String(p.id), quantity: Number(p.quantity) })),
+        productRows.map((p) => ({
+          id: String(p.id),
+          quantity: Number(p.quantity),
+        })),
       );
 
       await this.assertActiveProviders(
@@ -508,7 +519,10 @@ export class ComparativeChartRepository
 
       const computed = validateAndComputeComparativeChart(
         input.columns,
-        productRows.map((p) => ({ id: String(p.id), quantity: Number(p.quantity) })),
+        productRows.map((p) => ({
+          id: String(p.id),
+          quantity: Number(p.quantity),
+        })),
       );
 
       await this.assertActiveProviders(
