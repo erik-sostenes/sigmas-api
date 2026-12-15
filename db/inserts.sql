@@ -47,7 +47,8 @@ INSERT INTO administrative_units (code, name) VALUES
 INSERT INTO funding_sources (code, name) VALUES
     ('11', 'Recurso Fiscal'),
     ('14', 'Ingresos propios'),
-    ('25', 'Recurso Federal');
+    ('25', 'Recurso Federal'),
+    ('25/11', 'Recurso Federal/Fiscal');
 
 -- ------------------------------------------------------------
 -- components
