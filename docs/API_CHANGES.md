@@ -616,6 +616,8 @@ La obligatoriedad antes de pasar a `PENDIENTE_APROBACION_SUFICIENCIA` queda por 
 
 ### Nuevos endpoints de Anexo Técnico (`/api/v1/technical-annexes`)
 
+> **Actualizado el 15-dic:** `POST` y `PUT` ya no reciben `items`. Ver "Anexo Técnico: partidas tomadas de la solicitud" al final de este documento.
+
 Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualquier otro rol):
 
 | Método y ruta                          | Propósito                                          | Notas                                                                                                                                                                                                                                                                                 |
@@ -1196,3 +1198,23 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
 - Quitar la opción de Cuadro Comparativo en esas modalidades.
 - `send-to-sufficiency` deja de mandar `awardedProviderId`, `finalSubtotal` y `finalIva`.
 - En "Mis solicitudes", habilitar "Imprimir solicitud" y el reverso en `FINALIZADA` para Invitación y Licitación, sin esperar la orden de compra. Las vistas previas muestran en blanco el importe `null` y las fechas `null`.
+
+---
+
+## ✅ Anexo Técnico: partidas tomadas de la solicitud
+
+**Por qué:** las especificaciones y el P.U. de cada partida no se editan en el Anexo. Si los mandara el front, se podrían alterar llamando la API directo. Reglas `AT-14` y `AT-15` en `BUSINESS_RULES.md`.
+
+### Cambio en `POST /api/v1/technical-annexes` y `PUT /api/v1/technical-annexes/:id`
+
+- El body ya **no lleva `items`**. Solo `educationalProgram`, `projectCode`, `projectName` y `resourceScheduleMonth` (todos opcionales), más `purchaseRequestId` en `POST`.
+- Si se manda `items`, responde `400` (campo no permitido).
+- La API arma cada renglón con la partida de la solicitud:
+  - `technicalSpecifications` = descripción del producto.
+  - `unitPrice` = `redondear(estimatedAmount ÷ quantity, 2)`.
+  - `amount` = `redondear(quantity × unitPrice, 2)`.
+- La respuesta (`TechnicalAnnexDetailView`) no cambia.
+
+**Qué hacer en el front (`sigmas`):**
+- La tabla de partidas del anexo queda solo de lectura, también al editar.
+- Dejar de mandar `items` al guardar o actualizar.

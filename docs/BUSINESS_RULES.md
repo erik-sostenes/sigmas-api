@@ -493,7 +493,7 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 | ID | Patrón EARS | Regla | Verif. | Origen |
 |---|---|---|---|---|
 | `AT-10` | Ubicuo | El sistema debe tomar automáticamente de la solicitud (sin permitir alterarlos en el Anexo Técnico): la clave de componente del catálogo (`components.code`, sin prefijos adicionales), la clave de actividad (`activities.code`), la clave de unidad responsable (`administrative_units.code`), el nombre del presupuesto a afectar (`funding_sources.name`, sin código numérico), la partida COG (`budget_items.code`), la cantidad (`product_items.quantity`), el nombre de la unidad de medida (`measurement_units.name`) y el nombre completo del solicitante (`users.first_name` + `users.last_name`, sin título). | `T` | Campos formato 1–7 y 11 / Decisión 7-dic |
-| `AT-11` | Ubicuo | El Anexo Técnico no debe modificar ningún dato de `purchase_requests`, `request_components` ni `product_items`, y los `P.U.` e importes capturados en el Anexo Técnico nunca deben alterar `product_items.final_amount`, `final_subtotal`, `final_iva` ni `total_amount_final` de la solicitud. | `T` | Decisión 7-dic |
+| `AT-11` | Ubicuo | El Anexo Técnico no debe modificar ningún dato de `purchase_requests`, `request_components` ni `product_items`, y los `P.U.` e importes del Anexo Técnico nunca deben alterar `product_items.final_amount`, `final_subtotal`, `final_iva` ni `total_amount_final` de la solicitud. | `T` | Decisión 7-dic |
 | `AT-12` | Cuando | Cuando se guarda o actualiza un Anexo Técnico, el sistema debe registrar automáticamente el identificador del usuario autenticado (`created_by` / `updated_by`) y las marcas de tiempo (`created_at` / `updated_at`). | `T` | Auditoría |
 
 #### Partidas, campos editables y cálculos
@@ -501,8 +501,8 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 | ID | Patrón EARS | Regla | Verif. | Origen |
 |---|---|---|---|---|
 | `AT-13` | Ubicuo | Cada Anexo Técnico debe incluir exactamente el conjunto completo de artículos de `product_items` de la solicitud respetando su `position` original, sin permitir omitir, agregar ni reordenar renglones ni persistir borradores parciales. | `T` | Integridad 1:1 |
-| `AT-14` | Ubicuo | Para cada artículo del Anexo Técnico, el sistema debe precargar `Especificaciones técnicas` con `product_items.description`, permitir su edición/ampliación dentro del Anexo Técnico sin modificar `product_items.description` y exigir texto no vacío (ni solo espacios) de máximo `5000` caracteres. | `T` | Campo formato 8 / Decisión 7-dic |
-| `AT-15` | Ubicuo | Para cada artículo del Anexo Técnico, el sistema debe exigir `P.U.` sin IVA obligatorio mayor o igual a `$0.00` (con precisión de 2 decimales) y calcular automáticamente `IMPORTE = redondear(cantidad × P.U., 2)`. | `T` | Campos formato 9–10 / Decisión 7-dic |
+| `AT-14` | Ubicuo | Para cada artículo del Anexo Técnico, el sistema debe tomar `Especificaciones técnicas` de `product_items.description`, sin permitir editarlas dentro del Anexo Técnico. | `T` | Campo formato 8 / Decisión 7-dic, actualizada 15-dic |
+| `AT-15` | Ubicuo | Para cada artículo del Anexo Técnico, el sistema debe calcular `P.U. = redondear(product_items.estimated_amount ÷ cantidad, 2)` sin permitir editarlo, y `IMPORTE = redondear(cantidad × P.U., 2)`. | `T` | Campos formato 9–10 / Decisión 7-dic, actualizada 15-dic |
 | `AT-16` | Ubicuo | El sistema no debe calcular, guardar ni imprimir los campos 15 (`Subtotal`), 16 (`IVA`) y 17 (`Total`) del formato oficial dentro del Anexo Técnico. | `I` | Decisión 7-dic |
 | `AT-17` | Ubicuo | Cada Anexo Técnico debe capturar una sola vez a nivel de documento (repitiéndose en cada renglón al exportar) los 4 campos opcionales: `P.E.` (precargado con `requester.department.name` y editable), `Clave de proyecto`, `Nombre del proyecto` y `Mes de programación del recurso` (formato año y mes `YYYY-MM`, ej. `2026-08`). | `T` | Campos formato 12–14 y ejemplo real / Decisión 7-dic |
 
@@ -525,8 +525,8 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 | `5` | Número de partida del COG | `product_items` → `budget_items.code` (respetando `product_items.position`) | `AT-10`, `AT-13` |
 | `6` | Cantidad | `product_items.quantity` | `AT-10`, `AT-13` |
 | `7` | Unidad | `product_items` → `measurement_units.name` | `AT-10`, `AT-13` |
-| `8` | Especificaciones técnicas | Precargado con `product_items.description`, editable en el Anexo (1–5000 caracteres) | `AT-11`, `AT-14`, `AT-20` |
-| `9` | P.U. | Capturado manualmente sin IVA por artículo en el Anexo (`>= $0.00`, 2 decimales) | `AT-11`, `AT-15` |
+| `8` | Especificaciones técnicas | `product_items.description`, sin edición en el Anexo | `AT-11`, `AT-14`, `AT-20` |
+| `9` | P.U. | `redondear(product_items.estimated_amount ÷ cantidad, 2)`, sin edición en el Anexo | `AT-11`, `AT-15` |
 | `10` | Importe | Calculado por artículo como `redondear(cantidad × P.U., 2)` | `AT-11`, `AT-15` |
 | `11` | Nombre del solicitante | `users.first_name + ' ' + users.last_name` de `requested_by` (sin `title`) | `AT-10` |
 | `12` | P.E. | Nivel documento (repetido por fila): precargado con `requester.department.name`, editable y opcional | `AT-17` |
