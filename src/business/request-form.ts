@@ -1,4 +1,5 @@
 import type { PurchaseOrderTotals } from './purchase-order.model';
+import { usesFinalRegistration } from './purchase-request.model';
 import type {
   PurchaseRequestUserView,
   PurchaseRequestView,
@@ -31,7 +32,8 @@ export interface RequestFormItem {
   quantity: number;
   measurementUnit: string;
   description: string;
-  amount: number;
+  // null cuando el importe por partida no se conoce y va en blanco (IL-06).
+  amount: number | null;
 }
 
 export interface RequestFormSignature {
@@ -71,6 +73,7 @@ export function buildRequestForm(request: PurchaseRequestView): RequestForm {
   const header = buildRequestHeader(request.components);
   // Con varias filas, el líder de la primera (sección 16, punto 4).
   const [firstRow] = request.components;
+  const showsItemAmounts = !usesFinalRegistration(request.purchaseType);
   const names: Record<KnownSigner, string> = {
     requester: personName(request.requester),
     leader: firstRow ? personName(firstRow.leader) : '',
@@ -89,7 +92,7 @@ export function buildRequestForm(request: PurchaseRequestView): RequestForm {
       quantity: item.quantity,
       measurementUnit: item.measurementUnit.name,
       description: item.description,
-      amount: item.finalAmount,
+      amount: showsItemAmounts ? item.finalAmount : null,
     })),
     totals: {
       subtotal: request.finalSubtotal,

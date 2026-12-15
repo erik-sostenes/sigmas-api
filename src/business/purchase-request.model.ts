@@ -52,6 +52,23 @@ export const PURCHASE_TYPES = [
 ] as const;
 export type PurchaseType = (typeof PURCHASE_TYPES)[number];
 
+// Modalidades sin segunda revisión de Suficiencia ni orden de compra: Recursos
+// Materiales registra el proveedor y el monto final y la solicitud termina
+// (sección 11.5).
+export const FINAL_REGISTRATION_PURCHASE_TYPES: readonly PurchaseType[] = [
+  'COMPRA_INVITACION',
+  'COMPRA_LICITACION',
+];
+
+export function usesFinalRegistration(
+  purchaseType: PurchaseType | null,
+): boolean {
+  return (
+    purchaseType !== null &&
+    FINAL_REGISTRATION_PURCHASE_TYPES.includes(purchaseType)
+  );
+}
+
 export type PurchaseRequestProps = {
   id?: PurchaseRequestID;
   parentRequestId?: string | null;
@@ -106,6 +123,7 @@ const ALLOWED_STATUS_TRANSITIONS: Record<
   EN_REVISION_RECURSOS: [
     'PENDIENTE_APROBACION_SUFICIENCIA',
     'RECHAZA_RECURSOS',
+    'FINALIZADA',
   ],
   PENDIENTE_APROBACION_SUFICIENCIA: [
     'APRUEBA_SUFICIENCIA',

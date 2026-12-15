@@ -33,7 +33,12 @@ export type DocumentInbox = Extract<Inbox, 'mine' | 'review'>;
 export type InboxVisibility =
   | { kind: 'requester' }
   | { kind: 'leader' }
-  | { kind: 'statuses'; statuses: readonly RequestStatus[] };
+  | {
+      kind: 'statuses';
+      statuses: readonly RequestStatus[];
+      // Modalidades que la bandeja nunca muestra (p. ej. Revisa sin Invitación ni Licitación).
+      excludedPurchaseTypes?: readonly PurchaseType[];
+    };
 
 export interface CatalogRef {
   id: number;
@@ -308,10 +313,15 @@ export interface ComponentFinalAmountInput {
 export interface SendToSufficiencyInput {
   purchaseRequestId: PurchaseRequestID;
   userId: string;
-  awardedProviderId?: number;
-  finalSubtotal?: number;
-  finalIva?: number;
   componentFinalAmounts?: ComponentFinalAmountInput[];
+}
+
+// Invitación y Licitación: proveedor y monto final capturados al terminar el
+// procedimiento fuera del sistema (AT-06, IL-01).
+export interface RegisterFinalAwardInput extends SendToSufficiencyInput {
+  awardedProviderId: number;
+  finalSubtotal: number;
+  finalIva: number;
 }
 
 export interface FinalizeReviewInput {
@@ -364,6 +374,9 @@ export abstract class PurchaseRequestLogicI {
   ): Promise<PurchaseRequestView>;
   abstract sendToSufficiency(
     input: SendToSufficiencyInput,
+  ): Promise<PurchaseRequestView>;
+  abstract registerFinalAward(
+    input: RegisterFinalAwardInput,
   ): Promise<PurchaseRequestView>;
   abstract rejectAsResources(
     input: ResourcesRejectInput,
@@ -425,5 +438,8 @@ export abstract class PurchaseRequestRepositoryI {
   ): Promise<boolean>;
   abstract sendToSufficiencyWithLock(
     input: SendToSufficiencyInput,
+  ): Promise<boolean>;
+  abstract registerFinalAwardWithLock(
+    input: RegisterFinalAwardInput,
   ): Promise<boolean>;
 }

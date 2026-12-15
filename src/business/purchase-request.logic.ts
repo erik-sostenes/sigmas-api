@@ -1,8 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import {
+  FINAL_REGISTRATION_PURCHASE_TYPES,
   PurchaseRequest,
   PurchaseRequestID,
   type RequestStatus,
+  usesFinalRegistration,
 } from './purchase-request.model';
 import {
   type AssignPurchaseTypeInput,
@@ -16,6 +18,7 @@ import {
   type PaginatedPurchaseRequests,
   type DocumentInbox,
   type PurchaseRequestView,
+  type RegisterFinalAwardInput,
   type SaveCounterPurchaseInput,
   type SegmentRequestInput,
   type SegmentRequestResult,
@@ -45,6 +48,10 @@ import {
   INBOX_STAGES,
   REVIEW_VISIBLE_STATUSES,
 } from './purchase-request.stages';
+
+// Invitación y Licitación: sus documentos salen del registro final (IL-04).
+const FINAL_REGISTRATION_PENDING =
+  'está disponible cuando Recursos Materiales registra el proveedor y el monto final.';
 
 // Cada área ve las solicitudes desde que le llegan y las conserva como histórico.
 // Las rechazadas antes de llegarle no las ve (docs/BUSINESS_RULES.md, sección 6).
@@ -77,7 +84,11 @@ const INBOX_VISIBILITY: Record<Inbox, InboxVisibility> = {
   leader: { kind: 'leader' },
   sufficiency: { kind: 'statuses', statuses: SUFFICIENCY_VISIBLE_STATUSES },
   resources: { kind: 'statuses', statuses: RESOURCES_VISIBLE_STATUSES },
-  review: { kind: 'statuses', statuses: REVIEW_VISIBLE_STATUSES },
+  review: {
+    kind: 'statuses',
+    statuses: REVIEW_VISIBLE_STATUSES,
+    excludedPurchaseTypes: FINAL_REGISTRATION_PURCHASE_TYPES,
+  },
 };
 
 @Injectable()
@@ -331,6 +342,21 @@ export class PurchaseRequestLogic implements PurchaseRequestLogicI {
     );
   }
 
+  async registerFinalAward(
+    input: RegisterFinalAwardInput,
+  ): Promise<PurchaseRequestView> {
+    const found =
+      await this.purchaseRequestRepository.registerFinalAwardWithLock(input);
+    if (!found) {
+      throw new PurchaseRequestNotFoundError(input.purchaseRequestId);
+    }
+    return await this.getInboxItem(
+      'resources',
+      input.userId,
+      input.purchaseRequestId,
+    );
+  }
+
   async rejectAsResources(
     input: ResourcesRejectInput,
   ): Promise<PurchaseRequestView> {
@@ -402,22 +428,33 @@ export class PurchaseRequestLogic implements PurchaseRequestLogicI {
     const request = await this.getInboxItem(inbox, viewerId, id);
     if (!APPROVED_AFTER_SUFFICIENCY.includes(request.status)) {
       throw new RequestDocumentNotAvailableError(
-        'La solicitud está disponible cuando Suficiencia aprueba los montos finales.',
+        usesFinalRegistration(request.purchaseType)
+          ? `La solicitud ${FINAL_REGISTRATION_PENDING}`
+          : 'La solicitud está disponible cuando Suficiencia aprueba los montos finales.',
       );
     }
     return buildRequestForm(request);
   }
 
   // Reverso cuando ya existe la orden de compra; el importe neto es el total
-  // de la orden (sección 14.1).
+  // de la orden (sección 14.1). Invitación y Licitación no tienen orden: el
+  // reverso sale del registro final (IL-04, IL-05).
   async getReverseForm(
     inbox: DocumentInbox,
     viewerId: string,
     id: PurchaseRequestID,
   ): Promise<RequestReverseForm> {
     const request = await this.getInboxItem(inbox, viewerId, id);
-    const order = await this.findOrderOrFail(id, 'El reverso');
-    return buildRequestReverseForm(request, order);
+    if (!usesFinalRegistration(request.purchaseType)) {
+      const order = await this.findOrderOrFail(id, 'El reverso');
+      return buildRequestReverseForm(request, order);
+    }
+    if (request.status !== 'FINALIZADA') {
+      throw new RequestDocumentNotAvailableError(
+        `El reverso ${FINAL_REGISTRATION_PENDING}`,
+      );
+    }
+    return buildRequestReverseForm(request, null);
   }
 
   // Revisa consulta la orden en solo lectura; no la descarga (sección 14.1).

@@ -6,6 +6,7 @@ import {
   type PurchaseRequestProps,
   type PurchaseType,
   type RequestStatus,
+  usesFinalRegistration,
 } from '../../business/purchase-request.model';
 import {
   RequestComponent,
@@ -24,6 +25,7 @@ import type {
   PurchaseRequestProductItemView,
   PurchaseRequestRepositoryI,
   PurchaseRequestView,
+  RegisterFinalAwardInput,
   SaveCounterPurchaseInput,
   SegmentRequestInput,
   SendToSufficiencyInput,
@@ -49,7 +51,6 @@ import {
   PurchaseRequestIsosNotFoundError,
   PurchaseRequestNotCreatedError,
   PurchaseRequesterNotFoundError,
-  TechnicalAnnexAwardIncompleteError,
   TechnicalAnnexLocksRequestError,
   TechnicalAnnexRequiredError,
 } from '../../business/purchase-request.errors';
@@ -167,6 +168,16 @@ const RESOURCES_VISIBLE_STATUSES: readonly RequestStatus[] = [
   'RECHAZA_SUFICIENCIA_FINAL',
   'FINALIZADA',
 ];
+
+// Proveedor y montos finales con los que Recursos Materiales cierra el estudio.
+type FinalAward = {
+  awardedProviderId: number;
+  finalSubtotal: number;
+  finalIva: number;
+  finalRetentionIva: number;
+  finalRetentionIsr: number;
+  finalTotal: number;
+};
 
 const roundMoney = (value: number): number =>
   Math.round((value + Number.EPSILON) * 100) / 100;
@@ -922,59 +933,30 @@ export class PurchaseRequestRepository
     input: SendToSufficiencyInput,
   ): Promise<boolean> {
     return this.withTransaction(async (tx) => {
-      const requestRows = (await this.executeOn(
+      const row = await this.findMarketStudyForUpdate(
         tx,
-        `SELECT pr.*, NULL AS iso_ids
-         FROM purchase_requests pr
-         WHERE pr.id = ?
-         FOR UPDATE`,
-        [input.purchaseRequestId],
-      )) as DatabasePurchaseRequestRow[];
-      const row = requestRows[0];
-      if (!row || !RESOURCES_VISIBLE_STATUSES.includes(row.status)) {
+        input.purchaseRequestId,
+        'PENDIENTE_APROBACION_SUFICIENCIA',
+        'enviar a Suficiencia',
+      );
+      if (!row) {
         return false;
       }
 
-      if (row.status !== 'EN_REVISION_RECURSOS') {
-        throw new InvalidStatusTransitionError(
-          row.status,
-          'PENDIENTE_APROBACION_SUFICIENCIA',
-        );
-      }
-      if (!row.purchase_type) {
-        throw new InvalidPurchaseTypeForActionError(
-          'enviar a Suficiencia',
-          null,
-        );
-      }
-
-      const componentRows = (await this.executeOn(
-        tx,
-        `SELECT id, component_id, activity_id, funding_source_id,
-                estimated_amount, final_amount, leader_id, leader_status, leader_decided_at
-         FROM request_components
-         WHERE purchase_request_id = ?
-         FOR UPDATE`,
-        [input.purchaseRequestId],
-      )) as DatabaseRequestComponentRow[];
-
-      let awardedProviderId: number;
-      let finalSubtotal: number;
-      let finalIva: number;
-      let finalRetentionIva: number;
-      let finalRetentionIsr: number;
-      let finalTotal: number;
-
+      let award: FinalAward;
       if (row.purchase_type === 'COMPRA_MOSTRADOR') {
         if (!row.awarded_provider_id || Number(row.total_amount_final) <= 0) {
           throw new CounterPurchaseIncompleteError();
         }
-        awardedProviderId = Number(row.awarded_provider_id);
-        finalTotal = roundMoney(Number(row.total_amount_final));
-        finalSubtotal = finalTotal;
-        finalIva = 0;
-        finalRetentionIva = 0;
-        finalRetentionIsr = 0;
+        const finalTotal = roundMoney(Number(row.total_amount_final));
+        award = {
+          awardedProviderId: Number(row.awarded_provider_id),
+          finalSubtotal: finalTotal,
+          finalIva: 0,
+          finalRetentionIva: 0,
+          finalRetentionIsr: 0,
+          finalTotal,
+        };
       } else if (row.purchase_type === 'COMPRA_ADJ_DIRECTA') {
         const chart = await this.findComparativeChartForUpdate(
           tx,
@@ -983,180 +965,235 @@ export class PurchaseRequestRepository
         if (!chart) {
           throw new ComparativeChartRequiredError();
         }
-        ({
-          awardedProviderId,
-          finalSubtotal,
-          finalIva,
-          finalRetentionIva,
-          finalRetentionIsr,
-          finalTotal,
-        } = await this.applyComparativeChartAward(
+        award = await this.applyComparativeChartAward(
           tx,
           input.purchaseRequestId,
           chart,
-        ));
+        );
       } else {
-        const annexRows = await this.executeOn(
-          tx,
-          `SELECT id
-           FROM technical_annexes
-           WHERE purchase_request_id = ?
-           LIMIT 1
-           FOR UPDATE`,
-          [input.purchaseRequestId],
+        // Invitación y Licitación no pasan por la segunda revisión (IL-02).
+        throw new InvalidPurchaseTypeForActionError(
+          'enviar a Suficiencia',
+          row.purchase_type,
         );
-        if (annexRows.length === 0) {
-          throw new TechnicalAnnexRequiredError();
-        }
-
-        const chart = await this.findComparativeChartForUpdate(
-          tx,
-          input.purchaseRequestId,
-        );
-        if (chart) {
-          ({
-            awardedProviderId,
-            finalSubtotal,
-            finalIva,
-            finalRetentionIva,
-            finalRetentionIsr,
-            finalTotal,
-          } = await this.applyComparativeChartAward(
-            tx,
-            input.purchaseRequestId,
-            chart,
-          ));
-        } else {
-          if (
-            input.awardedProviderId === undefined ||
-            input.finalSubtotal === undefined ||
-            input.finalIva === undefined ||
-            !Number.isInteger(input.awardedProviderId) ||
-            input.awardedProviderId <= 0 ||
-            !Number.isFinite(input.finalSubtotal) ||
-            input.finalSubtotal <= 0 ||
-            !Number.isFinite(input.finalIva) ||
-            input.finalIva < 0
-          ) {
-            throw new TechnicalAnnexAwardIncompleteError();
-          }
-
-          const providerRows = await this.executeOn(
-            tx,
-            `SELECT id FROM providers WHERE id = ? AND is_active = TRUE LIMIT 1`,
-            [input.awardedProviderId],
-          );
-          if (providerRows.length === 0) {
-            throw new ProviderNotFoundOrInactiveError(input.awardedProviderId);
-          }
-
-          const request = PurchaseRequest.rehydrate(this.toDomainProps(row));
-          request.applyTechnicalAnnexAward(
-            input.awardedProviderId,
-            input.finalSubtotal,
-            input.finalIva,
-          );
-
-          await this.executeOn(
-            tx,
-            `UPDATE product_items
-             SET final_amount = 0.00
-             WHERE purchase_request_id = ?`,
-            [input.purchaseRequestId],
-          );
-
-          awardedProviderId = Number(request.awardedProviderId);
-          finalSubtotal = request.finalSubtotal;
-          finalIva = request.finalIva;
-          finalRetentionIva = 0;
-          finalRetentionIsr = 0;
-          finalTotal = request.totalAmountFinal;
-        }
       }
 
-      if (componentRows.length === 1) {
+      await this.lockRoleForPendingStatus(
+        tx,
+        'PENDIENTE_APROBACION_SUFICIENCIA',
+      );
+      await this.saveFinalAward(
+        tx,
+        input,
+        award,
+        'PENDIENTE_APROBACION_SUFICIENCIA',
+      );
+      return true;
+    });
+  }
+
+  // Invitación y Licitación: con el Anexo Técnico guardado, el proveedor y el
+  // monto final cierran la solicitud (AT-05 a AT-07, IL-01).
+  async registerFinalAwardWithLock(
+    input: RegisterFinalAwardInput,
+  ): Promise<boolean> {
+    return this.withTransaction(async (tx) => {
+      const action = 'registrar proveedor y monto final';
+      const row = await this.findMarketStudyForUpdate(
+        tx,
+        input.purchaseRequestId,
+        'FINALIZADA',
+        action,
+      );
+      if (!row) {
+        return false;
+      }
+      if (!usesFinalRegistration(row.purchase_type)) {
+        throw new InvalidPurchaseTypeForActionError(action, row.purchase_type);
+      }
+
+      const annexRows = await this.executeOn(
+        tx,
+        `SELECT id
+         FROM technical_annexes
+         WHERE purchase_request_id = ?
+         LIMIT 1
+         FOR UPDATE`,
+        [input.purchaseRequestId],
+      );
+      if (annexRows.length === 0) {
+        throw new TechnicalAnnexRequiredError();
+      }
+
+      const providerRows = await this.executeOn(
+        tx,
+        `SELECT id FROM providers WHERE id = ? AND is_active = TRUE LIMIT 1`,
+        [input.awardedProviderId],
+      );
+      if (providerRows.length === 0) {
+        throw new ProviderNotFoundOrInactiveError(input.awardedProviderId);
+      }
+
+      const request = PurchaseRequest.rehydrate(this.toDomainProps(row));
+      request.applyTechnicalAnnexAward(
+        input.awardedProviderId,
+        input.finalSubtotal,
+        input.finalIva,
+      );
+
+      // El importe por partida no se conoce: la página 1 lo deja en blanco (IL-06).
+      await this.executeOn(
+        tx,
+        `UPDATE product_items
+         SET final_amount = 0.00
+         WHERE purchase_request_id = ?`,
+        [input.purchaseRequestId],
+      );
+
+      await this.saveFinalAward(
+        tx,
+        input,
+        {
+          awardedProviderId: input.awardedProviderId,
+          finalSubtotal: request.finalSubtotal,
+          finalIva: request.finalIva,
+          finalRetentionIva: 0,
+          finalRetentionIsr: 0,
+          finalTotal: request.totalAmountFinal,
+        },
+        'FINALIZADA',
+      );
+      return true;
+    });
+  }
+
+  // Solicitud en estudio de mercado, bloqueada para cerrarlo. Null si Recursos
+  // Materiales no la ve.
+  private async findMarketStudyForUpdate(
+    tx: Tx,
+    id: PurchaseRequestID,
+    target: RequestStatus,
+    action: string,
+  ): Promise<DatabasePurchaseRequestRow | null> {
+    const rows = (await this.executeOn(
+      tx,
+      `SELECT pr.*, NULL AS iso_ids
+       FROM purchase_requests pr
+       WHERE pr.id = ?
+       FOR UPDATE`,
+      [id],
+    )) as DatabasePurchaseRequestRow[];
+    const row = rows[0];
+    if (!row || !RESOURCES_VISIBLE_STATUSES.includes(row.status)) {
+      return null;
+    }
+    if (row.status !== 'EN_REVISION_RECURSOS') {
+      throw new InvalidStatusTransitionError(row.status, target);
+    }
+    if (!row.purchase_type) {
+      throw new InvalidPurchaseTypeForActionError(action, null);
+    }
+    return row;
+  }
+
+  // Guarda proveedor y montos finales, los reparte entre las actividades y
+  // registra el cambio de estado en el historial.
+  private async saveFinalAward(
+    tx: Tx,
+    input: SendToSufficiencyInput,
+    award: FinalAward,
+    status: RequestStatus,
+  ): Promise<void> {
+    const finalTotal = award.finalTotal;
+    const componentRows = (await this.executeOn(
+      tx,
+      `SELECT id, component_id, activity_id, funding_source_id,
+              estimated_amount, final_amount, leader_id, leader_status, leader_decided_at
+       FROM request_components
+       WHERE purchase_request_id = ?
+       FOR UPDATE`,
+      [input.purchaseRequestId],
+    )) as DatabaseRequestComponentRow[];
+
+    if (componentRows.length === 1) {
+      await this.executeOn(
+        tx,
+        `UPDATE request_components SET final_amount = ? WHERE id = ?`,
+        [finalTotal, componentRows[0].id],
+      );
+    } else {
+      const allocations = input.componentFinalAmounts ?? [];
+      if (allocations.length !== componentRows.length) {
+        throw new InvalidComponentFinalAmountsError(
+          'debes distribuir manualmente el monto final entre todas las actividades de la solicitud.',
+        );
+      }
+      const byId = new Map(allocations.map((a) => [a.requestComponentId, a]));
+      if (byId.size !== componentRows.length) {
+        throw new InvalidComponentFinalAmountsError(
+          'hay actividades duplicadas o faltantes en la distribución.',
+        );
+      }
+
+      let sumFinal = 0;
+      for (const comp of componentRows) {
+        const item = byId.get(comp.id);
+        if (!item) {
+          throw new InvalidComponentFinalAmountsError(
+            `falta el monto para la actividad '${comp.id}'.`,
+          );
+        }
+        if (item.finalAmount < 0) {
+          throw new InvalidComponentFinalAmountsError(
+            'ningún monto por actividad puede ser negativo.',
+          );
+        }
+        const amount = roundMoney(item.finalAmount);
+        sumFinal = roundMoney(sumFinal + amount);
         await this.executeOn(
           tx,
           `UPDATE request_components SET final_amount = ? WHERE id = ?`,
-          [finalTotal, componentRows[0].id],
+          [amount, comp.id],
         );
-      } else {
-        const allocations = input.componentFinalAmounts ?? [];
-        if (allocations.length !== componentRows.length) {
-          throw new InvalidComponentFinalAmountsError(
-            'debes distribuir manualmente el monto final entre todas las actividades de la solicitud.',
-          );
-        }
-        const byId = new Map(allocations.map((a) => [a.requestComponentId, a]));
-        if (byId.size !== componentRows.length) {
-          throw new InvalidComponentFinalAmountsError(
-            'hay actividades duplicadas o faltantes en la distribución.',
-          );
-        }
-
-        let sumFinal = 0;
-        for (const comp of componentRows) {
-          const item = byId.get(comp.id);
-          if (!item) {
-            throw new InvalidComponentFinalAmountsError(
-              `falta el monto para la actividad '${comp.id}'.`,
-            );
-          }
-          if (item.finalAmount < 0) {
-            throw new InvalidComponentFinalAmountsError(
-              'ningún monto por actividad puede ser negativo.',
-            );
-          }
-          const amount = roundMoney(item.finalAmount);
-          sumFinal = roundMoney(sumFinal + amount);
-          await this.executeOn(
-            tx,
-            `UPDATE request_components SET final_amount = ? WHERE id = ?`,
-            [amount, comp.id],
-          );
-        }
-
-        if (Math.abs(sumFinal - finalTotal) > 0.01) {
-          throw new InvalidComponentFinalAmountsError(
-            `la suma de los montos por actividad ($${sumFinal.toFixed(2)}) debe coincidir con el monto final ($${finalTotal.toFixed(2)}).`,
-          );
-        }
       }
-      await this.lockRoleForPendingStatus(tx, 'PENDIENTE_APROBACION_SUFICIENCIA');
 
-      await this.executeOn(
-        tx,
-        `UPDATE purchase_requests
-         SET status = 'PENDIENTE_APROBACION_SUFICIENCIA',
-             awarded_provider_id = ?,
-             final_subtotal = ?,
-             final_iva = ?,
-             final_retention_iva = ?,
-             final_retention_isr = ?,
-             total_amount_final = ?
-         WHERE id = ?`,
-        [
-          awardedProviderId,
-          finalSubtotal,
-          finalIva,
-          finalRetentionIva,
-          finalRetentionIsr,
-          finalTotal,
-          input.purchaseRequestId,
-        ],
-      );
+      if (Math.abs(sumFinal - finalTotal) > 0.01) {
+        throw new InvalidComponentFinalAmountsError(
+          `la suma de los montos por actividad ($${sumFinal.toFixed(2)}) debe coincidir con el monto final ($${finalTotal.toFixed(2)}).`,
+        );
+      }
+    }
+    await this.executeOn(
+      tx,
+      `UPDATE purchase_requests
+       SET status = ?,
+           awarded_provider_id = ?,
+           final_subtotal = ?,
+           final_iva = ?,
+           final_retention_iva = ?,
+           final_retention_isr = ?,
+           total_amount_final = ?
+       WHERE id = ?`,
+      [
+        status,
+        award.awardedProviderId,
+        award.finalSubtotal,
+        award.finalIva,
+        award.finalRetentionIva,
+        award.finalRetentionIsr,
+        finalTotal,
+        input.purchaseRequestId,
+      ],
+    );
 
-      await this.executeOn(
-        tx,
-        `INSERT INTO purchase_request_history
-           (purchase_request_id, request_component_id, status_before, status_after,
-            decision, user_id, justification)
-         VALUES (?, NULL, 'EN_REVISION_RECURSOS', 'PENDIENTE_APROBACION_SUFICIENCIA', 'APROBADO', ?, NULL)`,
-        [input.purchaseRequestId, input.userId],
-      );
-
-      return true;
-    });
+    await this.executeOn(
+      tx,
+      `INSERT INTO purchase_request_history
+         (purchase_request_id, request_component_id, status_before, status_after,
+          decision, user_id, justification)
+       VALUES (?, NULL, 'EN_REVISION_RECURSOS', ?, 'APROBADO', ?, NULL)`,
+      [input.purchaseRequestId, status, input.userId],
+    );
   }
 
   private async clearMarketStudyOnRejection(
@@ -1285,12 +1322,18 @@ export class PurchaseRequestRepository
           params: leaderStatus ? [leaderStatus] : [],
           componentsFilter: 'AND rc.leader_id = me.uid',
         };
-      case 'statuses':
+      case 'statuses': {
+        const excluded = visibility.excludedPurchaseTypes ?? [];
+        const where = `pr.status IN (${this.placeholders([...visibility.statuses])})`;
         return {
-          where: `pr.status IN (${this.placeholders([...visibility.statuses])})`,
-          params: [...visibility.statuses],
+          where:
+            excluded.length > 0
+              ? `${where} AND (pr.purchase_type IS NULL OR pr.purchase_type NOT IN (${this.placeholders([...excluded])}))`
+              : where,
+          params: [...visibility.statuses, ...excluded],
           componentsFilter: '',
         };
+      }
     }
   }
 
@@ -1815,14 +1858,7 @@ export class PurchaseRequestRepository
     tx: Tx,
     purchaseRequestId: string,
     chart: { id: string; awarded_provider_id: number },
-  ): Promise<{
-    awardedProviderId: number;
-    finalSubtotal: number;
-    finalIva: number;
-    finalRetentionIva: number;
-    finalRetentionIsr: number;
-    finalTotal: number;
-  }> {
+  ): Promise<FinalAward> {
     const providerRows = await this.executeOn(
       tx,
       `SELECT id, subtotal, iva, retention_iva, retention_isr, total

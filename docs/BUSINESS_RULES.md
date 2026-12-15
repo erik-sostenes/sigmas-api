@@ -50,7 +50,7 @@ Garantías en la base de datos:
 - Folio (`folio`: numérico en la solicitud original, ej. `565`, con `segment_number = 0`; al segmentarse en Recursos Materiales genera derivados con `parent_request_id` y subfolio `565-1`, `565-2`, etc.), fecha y área solicitante (el departamento del solicitante).
 - Justificación y normas ISO (una o varias).
 - `purchase_type` va en `NULL` al crear. Lo define Recursos Materiales al asignar el tipo de compra antes de iniciar el estudio de mercado.
-- `awarded_provider_id` va en `NULL` al crear. Lo registra Recursos Materiales al concluir el estudio de mercado: en `COMPRA_MOSTRADOR` directamente; en `COMPRA_ADJ_DIRECTA` desde el Cuadro Comparativo; y en `COMPRA_INVITACION` / `COMPRA_LICITACION` desde el Cuadro Comparativo si existe, o directamente al enviar a segunda revisión de Suficiencia (`proveedor + subtotal + IVA`) cuando se envía solo con Anexo Técnico.
+- `awarded_provider_id` va en `NULL` al crear. Lo registra Recursos Materiales al concluir el estudio de mercado: en `COMPRA_MOSTRADOR` directamente; en `COMPRA_ADJ_DIRECTA` desde el Cuadro Comparativo; y en `COMPRA_INVITACION` / `COMPRA_LICITACION` directamente al registrar el proveedor y el monto final (`proveedor + subtotal + IVA`, [sección 11.5](#115-registro-final-en-invitación-y-licitación-decisión-15-dic)).
 
 **Filas de distribución** (`request_components`)
 
@@ -72,7 +72,7 @@ Cada fila tiene componente, actividad, fuente de financiamiento ("presupuesto a 
 - Cada producto tiene partida presupuestal, cantidad, unidad de medida, descripción e importe.
 - La **partida presupuestal pertenece solo al producto**. No tiene relación con las actividades ni con los líderes.
 - En la creación inicial (`estimated_amount`), el importe es el **total de la línea con impuestos incluidos**, no `cantidad × precio`. El solicitante no desglosa IVA ni retenciones.
-- En el estudio de mercado con Cuadro Comparativo (`COMPRA_ADJ_DIRECTA` y, de forma opcional, `COMPRA_INVITACION` / `COMPRA_LICITACION`), `final_amount` de cada producto guarda el costo total de la línea **sin IVA** del proveedor adjudicado (`cantidad × costo unitario`), y el IVA más las retenciones (`RET IVA`, `RET ISR`) se registran aparte en el Cuadro Comparativo para determinar `total_amount_final` de la solicitud (ver [sección 10](#10-cuadro-comparativo-adjudicación-directa-invitación-y-licitación)). Cuando `COMPRA_INVITACION` o `COMPRA_LICITACION` se envía a segunda revisión de Suficiencia sin Cuadro Comparativo (solo con Anexo Técnico), `final_amount` de los productos permanece en `0` y los montos finales se capturan a nivel de solicitud (`final_subtotal`, `final_iva` y `total_amount_final = final_subtotal + final_iva`). Los precios capturados en el Anexo Técnico (ver [sección 11](#11-anexo-técnico-adjudicación-directa-invitación-y-licitación)) nunca sobrescriben los montos finales de la solicitud.
+- En el estudio de mercado con Cuadro Comparativo (`COMPRA_ADJ_DIRECTA`), `final_amount` de cada producto guarda el costo total de la línea **sin IVA** del proveedor adjudicado (`cantidad × costo unitario`), y el IVA más las retenciones (`RET IVA`, `RET ISR`) se registran aparte en el Cuadro Comparativo para determinar `total_amount_final` de la solicitud (ver [sección 10](#10-cuadro-comparativo-adjudicación-directa)). En `COMPRA_INVITACION` y `COMPRA_LICITACION` ([sección 11.5](#115-registro-final-en-invitación-y-licitación-decisión-15-dic)), `final_amount` de los productos permanece en `0` y los montos finales se capturan a nivel de solicitud (`final_subtotal`, `final_iva` y `total_amount_final = final_subtotal + final_iva`). Los precios capturados en el Anexo Técnico (ver [sección 11](#11-anexo-técnico-adjudicación-directa-invitación-y-licitación)) nunca sobrescriben los montos finales de la solicitud.
 - Los productos conservan **el orden en que el solicitante los capturó**, porque así se imprimen en el formato.
 
 ## 4. Creación
@@ -108,7 +108,7 @@ Cada fila tiene componente, actividad, fuente de financiamiento ("presupuesto a 
 | `APRUEBA_SUFICIENCIA` | Suficiencia aprobó los montos finales; pasa a Servicios Administrativos ("Revisa") y ya no se modifica | |
 | `AUTORIZA_ORDEN_COMPRA` | Servicios Administrativos autorizó la orden de compra; Recursos Materiales la genera y Revisa revisa la documentación antes de finalizar | |
 | `RECHAZA_SUFICIENCIA_FINAL` | Suficiencia rechazó con los montos finales en segunda revisión (regresa al solicitante) | |
-| `FINALIZADA` | Servicios Administrativos finalizó la solicitud: **fin exitoso** (habilita la vista previa del reverso para el solicitante) | ✅ |
+| `FINALIZADA` | Servicios Administrativos finalizó la solicitud, o en Invitación y Licitación Recursos Materiales registró el proveedor y el monto final: **fin exitoso** (habilita al solicitante la página 1 y el reverso) | ✅ |
 
 ### Transiciones
 
@@ -122,6 +122,7 @@ RECHAZA_SUFICIENCIA ──(solicitante edita y reenvía)──▶ SOLICITADO
 AUTORIZA_SUFICIENCIA ──(recursos inicia estudio)──▶ EN_REVISION_RECURSOS
 AUTORIZA_SUFICIENCIA ──(recursos rechaza)──▶ RECHAZA_RECURSOS
 EN_REVISION_RECURSOS ──(recursos termina estudio)──▶ PENDIENTE_APROBACION_SUFICIENCIA
+EN_REVISION_RECURSOS ──(invitación o licitación: recursos registra proveedor y monto final)──▶ FINALIZADA
 EN_REVISION_RECURSOS ──(recursos rechaza)──▶ RECHAZA_RECURSOS
 RECHAZA_RECURSOS ──(solicitante edita y reenvía)──▶ SOLICITADO
 PENDIENTE_APROBACION_SUFICIENCIA ──(suficiencia aprueba)──▶ APRUEBA_SUFICIENCIA
@@ -156,12 +157,12 @@ La Orden de compra está documentada en la [sección 15](#15-orden-de-compra). L
 - Mientras la solicitud permanezca en `EN_REVISION_RECURSOS`, Recursos Materiales puede cambiar el `purchase_type` (siempre que no tenga un Cuadro Comparativo ni un Anexo Técnico guardado) o segmentarla en subfolios (ver [sección 5.3](#53-segmentación-de-solicitudes)).
 - Según el tipo de compra elegido, el flujo en `EN_REVISION_RECURSOS` es:
   - **`COMPRA_MOSTRADOR`:** captura directamente **1 proveedor** (`awarded_provider_id`) y **1 importe final** (`total_amount_final`), y envía a segunda revisión de Suficiencia (`PENDIENTE_APROBACION_SUFICIENCIA`).
-  - **`COMPRA_ADJ_DIRECTA`:** elabora obligatoriamente el **Cuadro Comparativo** (ver [sección 10](#10-cuadro-comparativo-adjudicación-directa-invitación-y-licitación)) y opcionalmente el **Anexo técnico** (ver [sección 11](#11-anexo-técnico-adjudicación-directa-invitación-y-licitación)), y luego confirma el envío explícito a segunda revisión de Suficiencia (`PENDIENTE_APROBACION_SUFICIENCIA`).
-  - **`COMPRA_INVITACION` y `COMPRA_LICITACION`:** elabora obligatoriamente el **Anexo técnico** (ver [sección 11](#11-anexo-técnico-adjudicación-directa-invitación-y-licitación)) y opcionalmente el **Cuadro Comparativo** (ver [sección 10](#10-cuadro-comparativo-adjudicación-directa-invitación-y-licitación)). Al confirmar el envío explícito a `PENDIENTE_APROBACION_SUFICIENCIA`, si cuenta con Cuadro Comparativo toma de ahí proveedor y montos finales; si no, captura manualmente **1 proveedor** (`awarded_provider_id`), **subtotal** (`final_subtotal`) e **IVA** (`final_iva`), mostrando el monto final calculado (`total_amount_final = final_subtotal + final_iva`).
+  - **`COMPRA_ADJ_DIRECTA`:** elabora obligatoriamente el **Cuadro Comparativo** (ver [sección 10](#10-cuadro-comparativo-adjudicación-directa)) y opcionalmente el **Anexo técnico** (ver [sección 11](#11-anexo-técnico-adjudicación-directa-invitación-y-licitación)), y luego confirma el envío explícito a segunda revisión de Suficiencia (`PENDIENTE_APROBACION_SUFICIENCIA`).
+  - **`COMPRA_INVITACION` y `COMPRA_LICITACION`:** elabora obligatoriamente el **Anexo técnico** (ver [sección 11](#11-anexo-técnico-adjudicación-directa-invitación-y-licitación)); no aplica el Cuadro Comparativo. El procedimiento y el contrato se hacen fuera del sistema. Al terminarlos, Recursos Materiales registra **1 proveedor** (`awarded_provider_id`), **subtotal** (`final_subtotal`) e **IVA** (`final_iva`), y la solicitud pasa directo a `FINALIZADA`, sin segunda revisión de Suficiencia, sin Servicios Administrativos y sin orden de compra ([sección 11.5](#115-registro-final-en-invitación-y-licitación-decisión-15-dic)).
 - Guardar el Cuadro Comparativo o el Anexo Técnico mantiene la solicitud en `EN_REVISION_RECURSOS`, permite **editarlos** o **eliminarlos** mientras siga en ese estado (siempre completos, sin borradores parciales) y habilita la descarga de sus archivos en **Excel (`.xlsx`)** (sin logos, encabezado ni firmas; el archivo deja bloques marcados para que Recursos Materiales los pegue).
-- Al confirmar el envío a `PENDIENTE_APROBACION_SUFICIENCIA`, tanto el Cuadro Comparativo como el Anexo Técnico quedan en **solo lectura** (editar y eliminar se deshabilitan).
-- La **Orden de compra** se habilita únicamente cuando Servicios Administrativos la autoriza (`AUTORIZA_ORDEN_COMPRA`), después de la segunda validación de Suficiencia (decisión 11-dic).
-- **Rechazo por Recursos Materiales:** puede rechazar la solicitud (`RECHAZA_RECURSOS`) **en cualquier momento antes de enviarla a segunda revisión de Suficiencia** (mientras esté en `AUTORIZA_SUFICIENCIA` o `EN_REVISION_RECURSOS`, en cualquiera de las 4 modalidades), exigiendo justificación obligatoria. Si la solicitud tenía un Cuadro Comparativo o un Anexo Técnico guardado, el sistema advierte antes de confirmar y **los elimina al momento del rechazo**, además de limpiar `purchase_type`, `awarded_provider_id` y los montos finales. Una vez enviada a `PENDIENTE_APROBACION_SUFICIENCIA`, Recursos Materiales ya no puede rechazarla.
+- Al confirmar el envío a `PENDIENTE_APROBACION_SUFICIENCIA`, o al registrar el proveedor y el monto final en Invitación y Licitación, tanto el Cuadro Comparativo como el Anexo Técnico quedan en **solo lectura** (editar y eliminar se deshabilitan).
+- La **Orden de compra** se habilita únicamente cuando Servicios Administrativos la autoriza (`AUTORIZA_ORDEN_COMPRA`), después de la segunda validación de Suficiencia (decisión 11-dic). En Invitación y Licitación no hay orden de compra.
+- **Rechazo por Recursos Materiales:** puede rechazar la solicitud (`RECHAZA_RECURSOS`) **en cualquier momento antes de enviarla a segunda revisión de Suficiencia o, en Invitación y Licitación, antes de registrar el proveedor y el monto final** (mientras esté en `AUTORIZA_SUFICIENCIA` o `EN_REVISION_RECURSOS`, en cualquiera de las 4 modalidades), exigiendo justificación obligatoria. Si la solicitud tenía un Cuadro Comparativo o un Anexo Técnico guardado, el sistema advierte antes de confirmar y **los elimina al momento del rechazo**, además de limpiar `purchase_type`, `awarded_provider_id` y los montos finales. Una vez enviada a `PENDIENTE_APROBACION_SUFICIENCIA`, Recursos Materiales ya no puede rechazarla.
 - **Proveedores:** solo Recursos Materiales puede dar de alta, editar y desactivar proveedores desde su bandeja `"Proveedores"` (ver [sección 13](#13-proveedores-recursos-materiales)).
 - ✅ **Orden de compra** en `AUTORIZA_ORDEN_COMPRA`: ver [sección 15](#15-orden-de-compra).
 - 🔜 Por definir: registro de impresión y la asignación individual de cada solicitud a una persona.
@@ -172,7 +173,7 @@ La Orden de compra está documentada en la [sección 15](#15-orden-de-compra). L
 - Al aprobar solo confirma (justificación opcional). **Una vez aprobada la segunda revisión (`APRUEBA_SUFICIENCIA`), la solicitud ya no puede modificarse ni devolverse.**
 - Al rechazar (`RECHAZA_SUFICIENCIA_FINAL`) exige justificación obligatoria, **elimina al momento** el Cuadro Comparativo y/o Anexo Técnico guardados (limpiando modalidad, proveedor adjudicado y montos finales) y **regresa la solicitud al solicitante** para que la edite y reinicie el flujo desde `SOLICITADO`.
 - Si el monto final excede el estimado, el sistema muestra una alerta visual con la diferencia, pero la decisión queda a criterio de Suficiencia (sin bloqueo automático ni consulta a líderes).
-- Aplica igual en las 4 modalidades de compra y de forma independiente para folios originales y subfolios derivados.
+- Aplica igual en `COMPRA_MOSTRADOR` y `COMPRA_ADJ_DIRECTA`, y de forma independiente para folios originales y subfolios derivados. Invitación y Licitación no pasan por esta revisión.
 - Al aprobar:
   - La solicitud pasa **automáticamente** a Servicios Administrativos ("Revisa", `servicios_administrativos`).
   - Aparece en **Aprobadas** en las bandejas de Suficiencia y Recursos Materiales (aviso en bandeja).
@@ -180,7 +181,7 @@ La Orden de compra está documentada en la [sección 15](#15-orden-de-compra). L
 
 **Servicios Administrativos ("Revisa")**
 
-- Recibe la solicitud en `APRUEBA_SUFICIENCIA` (bandeja **"Por autorizar"**).
+- Recibe la solicitud en `APRUEBA_SUFICIENCIA` (bandeja **"Por autorizar"**). No recibe solicitudes de Invitación ni Licitación.
 - Ve el detalle completo de la solicitud con sus montos estimados y reales, incluyendo su **Cuadro Comparativo y/o Anexo Técnico en solo lectura** dentro del detalle.
 - Tiene dos acciones (ver [sección 14](#14-servicios-administrativos-revisa-y-reverso-de-solicitud)): **`Autorizar orden de compra`** y, cuando Recursos Materiales ya generó la orden, **`Finalizar`**. No rechaza ni exige candados extra sobre datos opcionales del proveedor.
 - Al finalizar, la solicitud pasa a **`FINALIZADA`** y habilita al solicitante el botón **`Imprimir reverso de solicitud`** (por ahora vista previa del formato página 2).
@@ -297,7 +298,7 @@ Fotos del proceso actual en papel. Sirven como referencia de qué datos maneja c
 | [Distribución por actividad](evidencia/distribucion-por-actividad.jpeg) | Cómo se reparte el total entre actividades de distintos componentes. Cada bloque lo firma el líder de esa actividad, y cada líder ve **solo su bloque** | La partida de gasto en cada bloque: en el sistema la partida pertenece solo a los productos |
 | [Una actividad con varias fuentes](evidencia/distribucion-actividad-varias-fuentes.jpeg) | La misma actividad (0401) repartida entre dos fuentes de financiamiento (Estatal y Federal). Por eso el `UNIQUE` de las filas incluye `funding_source_id` | La columna de partida |
 
-Referencias adicionales usadas para el Cuadro Comparativo ([sección 10](#10-cuadro-comparativo-adjudicación-directa-invitación-y-licitación)):
+Referencias adicionales usadas para el Cuadro Comparativo ([sección 10](#10-cuadro-comparativo-adjudicación-directa)):
 
 - **Formato oficial e Instructivo de llenado del Cuadro Comparativo** (ITSOEH / SGI Grupo 4 Multisitios, 24 campos numerados; el sistema genera un archivo **Excel (`.xlsx`)** con los campos 1–20 y sin los campos de firma 21–24; el archivo deja bloques marcados para que Recursos Materiales pegue el encabezado y las firmas).
 - **Instructivo de Adjudicaciones Directas** (10 páginas; clasificación de proveedores en pág. 3, criterios de evaluación y mecánica en págs. 4–5 y secuencia de etapas en págs. 6–8).
@@ -315,11 +316,11 @@ Referencias adicionales usadas para el Reporte de Evaluación a Proveedores ([se
 - [Formato oficial del Reporte de Evaluación a Proveedores](evidencia/formato-reporte-proveedores.jpg) e [Instructivo del Reporte de Evaluación a Proveedores](evidencia/instructivo-reporte-proveedores.jpg) (ITSOEH / SGI Grupo 4 Multisitios, campos numerados 1–5; en SIGMAS los puntajes de los 5 criterios se toman tal como están guardados en el Cuadro Comparativo en escala `0–9` con total `0–45`, en lugar de `1–2`, y el resultado se clasifica con umbral `>= 6` `CONFIABLE` / `<= 5` `NO CONFIABLE`, sujeto a cambios a último momento).
 - [Ejemplo real del Reporte de Evaluación a Proveedores, página 1](evidencia/ejemplo-reporte-proveedores1.jpg) y [página 2](evidencia/ejemplo-reporte-proveedores2.jpg) (confirman las 8 columnas de la tabla, el orden alfabético por proveedor y las firmas `ELABORÓ` / `Vo. Bo.`; en SIGMAS no se agregan columnas de `Fecha / No. Solicitud` por ahora y el archivo `.xlsx` omite logos, encabezado institucional y firmas dejando bloques marcados para pegarlos).
 
-## 10. Cuadro comparativo (Adjudicación directa, Invitación y Licitación)
+## 10. Cuadro comparativo (Adjudicación directa)
 
 ### 10.1 Alcance y relación con el flujo
 
-El **Cuadro Comparativo** es el estudio de mercado formal que captura el Departamento de Recursos Materiales y Servicios durante el estado `EN_REVISION_RECURSOS` de forma **obligatoria** en **`COMPRA_ADJ_DIRECTA`** (Adjudicación directa) y de forma **opcional** en **`COMPRA_INVITACION`** (Invitación a tres personas) y **`COMPRA_LICITACION`** (Licitación pública).
+El **Cuadro Comparativo** es el estudio de mercado formal que captura el Departamento de Recursos Materiales y Servicios durante el estado `EN_REVISION_RECURSOS` de forma **obligatoria** en **`COMPRA_ADJ_DIRECTA`** (Adjudicación directa). No aplica en **`COMPRA_INVITACION`** ni **`COMPRA_LICITACION`**, cuyo estudio de mercado se hace fuera del sistema ([sección 11.5](#115-registro-final-en-invitación-y-licitación-decisión-15-dic)).
 
 - **Clasificación previa:** Recursos Materiales recibe la solicitud sin clasificar (`purchase_type = NULL`) en `AUTORIZA_SUFICIENCIA`; al elegir el tipo de compra, la solicitud pasa automáticamente a `EN_REVISION_RECURSOS` y entra en la bandeja correspondiente a ese tipo. Mientras siga en `EN_REVISION_RECURSOS`, puede cambiar el `purchase_type` (si no tiene un Cuadro Comparativo ni un Anexo Técnico guardado) o segmentarla en subfolios ([sección 5.3](#53-segmentación-de-solicitudes)).
 - **Edición y eliminación controlada sin borradores:** La captura se realiza completa en una sola exhibición (no existen borradores parciales). Mientras la solicitud siga en `EN_REVISION_RECURSOS`, se permite **editar** el Cuadro Comparativo (enviándolo completo) o **eliminarlo** (lo cual también desbloquea la segmentación o el cambio de modalidad cuando no hay Anexo Técnico guardado).
@@ -337,13 +338,13 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 
 | ID | Patrón EARS | Regla | Verif. | Origen |
 |---|---|---|---|---|
-| `CC-01` | Complejo | Mientras una solicitud esté en estado `EN_REVISION_RECURSOS` y su `purchase_type` sea `COMPRA_ADJ_DIRECTA`, `COMPRA_INVITACION` o `COMPRA_LICITACION`, el sistema debe habilitar la captura, edición y eliminación del Cuadro Comparativo. | `T` | Flujo / Decisión 26-nov |
+| `CC-01` | Complejo | Mientras una solicitud esté en estado `EN_REVISION_RECURSOS` y su `purchase_type` sea `COMPRA_ADJ_DIRECTA`, el sistema debe habilitar la captura, edición y eliminación del Cuadro Comparativo, y rechazarlo en cualquier otra modalidad. | `T` | Flujo / Decisión 26-nov / 15-dic |
 | `CC-02` | Ubicuo | El sistema no debe aplicar validaciones de umbrales en UMAs para habilitar ni restringir el Cuadro Comparativo. | `I` | Regla 3 |
 | `CC-03` | Ubicuo | El sistema debe restringir la captura, edición, eliminación, listado en bandeja, descarga del Excel (`.xlsx`) y envío a Suficiencia del Cuadro Comparativo exclusivamente a usuarios activos con el rol `recursos_materiales`, permitiendo su consulta en solo lectura dentro del detalle de solicitud únicamente a `recursos_materiales` y `servicios_administrativos`. | `T` | Seguridad / Sec. 1, 6 y 14 |
 | `CC-04` | Si/entonces | Si se intenta guardar o actualizar un Cuadro Comparativo incompleto (faltan proveedores, cotizaciones válidas, criterios de evaluación o puntaje ganador), entonces el sistema debe rechazar la operación sin persistir un borrador parcial. | `T` | Regla 4 |
 | `CC-05` | Complejo | Cada solicitud puede tener como máximo 1 Cuadro Comparativo; mientras la solicitud permanezca en `EN_REVISION_RECURSOS`, el sistema debe permitir editar ese Cuadro Comparativo (enviándolo completo) o eliminarlo; una vez que pase a `PENDIENTE_APROBACION_SUFICIENCIA` o posterior debe mantenerlo en solo lectura rechazando cualquier edición, eliminación o creación adicional por el usuario (eliminándose automáticamente si la solicitud es rechazada en `RECHAZA_RECURSOS` o `RECHAZA_SUFICIENCIA_FINAL`). | `T` | Relación 1:1 / Decisión 26-nov / 10-dic |
 | `CC-06` | Cuando | Cuando Recursos Materiales guarda, actualiza o elimina un Cuadro Comparativo, el sistema debe mantener el estado de la solicitud en `EN_REVISION_RECURSOS` sin realizar transición automática. | `T` | Regla 4 |
-| `CC-07` | Complejo | Mientras una solicitud esté en estado `EN_REVISION_RECURSOS` y cumpla el documento obligatorio de su modalidad (Cuadro Comparativo para `COMPRA_ADJ_DIRECTA`, o Anexo Técnico según `AT-05` para `COMPRA_INVITACION` y `COMPRA_LICITACION`), cuando Recursos Materiales confirme la acción explícita de enviar a segunda revisión de Suficiencia, el sistema debe cambiar el estado de la solicitud a `PENDIENTE_APROBACION_SUFICIENCIA` (tomando los montos del Cuadro Comparativo si existe, o de la captura `proveedor + subtotal + IVA` según `AT-06` en Invitación/Licitación sin Cuadro Comparativo). | `T` | Regla 4 / Decisión 7-dic |
+| `CC-07` | Complejo | Mientras una solicitud en `COMPRA_ADJ_DIRECTA` esté en estado `EN_REVISION_RECURSOS` y cuente con Cuadro Comparativo guardado, cuando Recursos Materiales confirme la acción explícita de enviar a segunda revisión de Suficiencia, el sistema debe cambiar el estado de la solicitud a `PENDIENTE_APROBACION_SUFICIENCIA`, tomando los montos del Cuadro Comparativo. | `T` | Regla 4 / Decisión 7-dic / 15-dic |
 | `CC-32` | Si/entonces | Si una solicitud cuenta con un Cuadro Comparativo guardado, entonces el sistema debe rechazar su segmentación (o cambio de `purchase_type`) hasta que el Cuadro Comparativo sea eliminado en estado `EN_REVISION_RECURSOS` (regla equivalente al Anexo Técnico en `AT-08`). | `T` | Decisión 26-nov |
 
 > **Nota de flujo (clasificación):** La transición de `AUTORIZA_SUFICIENCIA` a `EN_REVISION_RECURSOS` ocurre cuando Recursos Materiales asigna `purchase_type`. Mientras la solicitud continúe en `EN_REVISION_RECURSOS` y no tenga Cuadro Comparativo ni Anexo Técnico guardado, puede cambiar `purchase_type` o segmentar la solicitud ([sección 5.3](#53-segmentación-de-solicitudes)).
@@ -461,14 +462,12 @@ En la evidencia del folio `00267` (Cuadro Comparativo del `17/07/2026` y Solicit
 El **Anexo Técnico** es el documento técnico que captura el Departamento de Recursos Materiales y Servicios durante el estado `EN_REVISION_RECURSOS` para describir las características técnicas de los bienes o servicios solicitados. Tiene una relación **1:1 por solicitud** y su obligatoriedad depende de la modalidad:
 
 - **Obligatoriedad por modalidad:**
-  - En **`COMPRA_INVITACION`** y **`COMPRA_LICITACION`**, el Anexo Técnico es **obligatorio** antes de enviar la solicitud a segunda revisión de Suficiencia (`PENDIENTE_APROBACION_SUFICIENCIA`), mientras que el Cuadro Comparativo es **opcional**.
+  - En **`COMPRA_INVITACION`** y **`COMPRA_LICITACION`**, el Anexo Técnico es **obligatorio** antes de registrar el proveedor y el monto final ([sección 11.5](#115-registro-final-en-invitación-y-licitación-decisión-15-dic)). El Cuadro Comparativo no aplica.
   - En **`COMPRA_ADJ_DIRECTA`**, el Anexo Técnico es **opcional** (el Cuadro Comparativo sigue siendo obligatorio).
   - En **`COMPRA_MOSTRADOR`** o cuando `purchase_type = NULL`, el Anexo Técnico **no aplica**.
 - **Independencia total de la solicitud y del Cuadro Comparativo:** El Anexo Técnico **no modifica** ningún dato de la solicitud original (`purchase_requests`, `request_components` ni `product_items`); únicamente **precarga** los datos de la solicitud para consulta y para inicializar `Especificaciones técnicas` y `P.E.`. Los precios unitarios e importes por partida capturados en el Anexo Técnico son exclusivamente para este documento y **nunca alteran** `product_items.final_amount`, `final_subtotal`, `final_iva` ni `total_amount_final`.
-- **Envío a 2ª revisión de Suficiencia en Invitación y Licitación:** Al confirmar el envío a `PENDIENTE_APROBACION_SUFICIENCIA`:
-  - Si la solicitud **sí** cuenta con Cuadro Comparativo guardado, el proveedor adjudicado y los montos finales se toman del Cuadro Comparativo (`CC-26`, `CC-27`).
-  - Si la solicitud **no** cuenta con Cuadro Comparativo guardado, Recursos Materiales captura manualmente **1 proveedor activo** (`awarded_provider_id`), **subtotal** (`final_subtotal > $0.00`) e **IVA** (`final_iva >= $0.00`), con retenciones en `0.00`, `product_items.final_amount` en `0.00` y mostrando el monto final calculado **`total_amount_final = final_subtotal + final_iva`**.
-- **Edición y eliminación sin borradores, solo lectura y bandeja propia:** La captura se guarda completa en una sola exhibición (sin borradores parciales). Mientras la solicitud siga en `EN_REVISION_RECURSOS`, puede editarse (enviándolo completo) o eliminarse (lo que desbloquea la segmentación o el cambio de `purchase_type` si tampoco hay Cuadro Comparativo guardado). Al confirmar el envío a `PENDIENTE_APROBACION_SUFICIENCIA`, el Anexo Técnico queda en **solo lectura**. Si la solicitud es rechazada por Recursos Materiales (`RECHAZA_RECURSOS`, previo aviso al usuario) o en segunda validación de Suficiencia (`RECHAZA_SUFICIENCIA_FINAL`), el Anexo Técnico guardado se **elimina automáticamente al momento del rechazo**. Se consulta tanto desde el detalle de la solicitud como en una **bandeja dedicada `"Anexo técnico"`** en Recursos Materiales.
+- **Registro final en Invitación y Licitación:** con el Anexo Técnico se hacen, fuera del sistema, el procedimiento y el contrato. Después Recursos Materiales registra **1 proveedor activo** (`awarded_provider_id`), **subtotal** (`final_subtotal > $0.00`) e **IVA** (`final_iva >= $0.00`), con retenciones en `0.00`, `product_items.final_amount` en `0.00` y mostrando el monto final calculado **`total_amount_final = final_subtotal + final_iva`**. La solicitud pasa a `FINALIZADA` ([sección 11.5](#115-registro-final-en-invitación-y-licitación-decisión-15-dic)).
+- **Edición y eliminación sin borradores, solo lectura y bandeja propia:** La captura se guarda completa en una sola exhibición (sin borradores parciales). Mientras la solicitud siga en `EN_REVISION_RECURSOS`, puede editarse (enviándolo completo) o eliminarse (lo que desbloquea la segmentación o el cambio de `purchase_type` si tampoco hay Cuadro Comparativo guardado). Al confirmar el envío a `PENDIENTE_APROBACION_SUFICIENCIA` (Adjudicación directa) o al registrar el proveedor y el monto final (Invitación y Licitación), el Anexo Técnico queda en **solo lectura**. Si la solicitud es rechazada por Recursos Materiales (`RECHAZA_RECURSOS`, previo aviso al usuario) o en segunda validación de Suficiencia (`RECHAZA_SUFICIENCIA_FINAL`), el Anexo Técnico guardado se **elimina automáticamente al momento del rechazo**. Se consulta tanto desde el detalle de la solicitud como en una **bandeja dedicada `"Anexo técnico"`** en Recursos Materiales.
 - **Sin `VARIOS` y sin bloques de totales ni firmas:** En el Anexo Técnico no se permite escribir `VARIOS` (si una solicitud tiene más de 1 fila de distribución, se rechaza la creación del Anexo Técnico hasta que se defina el flujo multi-actividad). Los campos **15 (`Subtotal`), 16 (`IVA`) y 17 (`Total`)** del instructivo oficial quedan **descartados** (no se guardan ni imprimen), al igual que los apartados de firmas, rúbricas, hoja 2 y oficio de solicitud.
 
 ### 11.2 Reglas de negocio verificables (EARS)
@@ -481,11 +480,11 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 |---|---|---|---|---|
 | `AT-01` | Complejo | Mientras una solicitud esté en estado `EN_REVISION_RECURSOS` y su `purchase_type` sea `COMPRA_ADJ_DIRECTA`, `COMPRA_INVITACION` o `COMPRA_LICITACION`, el sistema debe habilitar la captura, edición y eliminación del Anexo Técnico (y rechazarlo si `purchase_type` es `COMPRA_MOSTRADOR` o `NULL`). | `T` | Flujo / Decisión 7-dic |
 | `AT-02` | Ubicuo | El sistema debe restringir la captura, edición, eliminación, listado en bandeja y descarga del Excel (`.xlsx`) del Anexo Técnico exclusivamente a usuarios activos con el rol `recursos_materiales`, permitiendo su consulta en solo lectura dentro del detalle de solicitud únicamente a `recursos_materiales` y `servicios_administrativos`. | `T` | Seguridad / Sec. 1, 6 y 14 |
-| `AT-03` | Complejo | Cada solicitud puede tener como máximo 1 Anexo Técnico; mientras la solicitud permanezca en `EN_REVISION_RECURSOS`, el sistema debe permitir editarlo (enviándolo completo, sin borradores parciales) o eliminarlo; una vez que pase a `PENDIENTE_APROBACION_SUFICIENCIA` o posterior debe mantenerlo en solo lectura rechazando cualquier edición, eliminación o creación adicional por el usuario (eliminándose automáticamente si la solicitud es rechazada en `RECHAZA_RECURSOS` o `RECHAZA_SUFICIENCIA_FINAL`). | `T` | Relación 1:1 / Decisión 7-dic / 10-dic |
+| `AT-03` | Complejo | Cada solicitud puede tener como máximo 1 Anexo Técnico; mientras la solicitud permanezca en `EN_REVISION_RECURSOS`, el sistema debe permitir editarlo (enviándolo completo, sin borradores parciales) o eliminarlo; una vez que pase a `PENDIENTE_APROBACION_SUFICIENCIA` o posterior (o a `FINALIZADA` en Invitación y Licitación) debe mantenerlo en solo lectura rechazando cualquier edición, eliminación o creación adicional por el usuario (eliminándose automáticamente si la solicitud es rechazada en `RECHAZA_RECURSOS` o `RECHAZA_SUFICIENCIA_FINAL`). | `T` | Relación 1:1 / Decisión 7-dic / 10-dic / 15-dic |
 | `AT-04` | Cuando | Cuando Recursos Materiales guarda, actualiza o elimina un Anexo Técnico, el sistema debe mantener el estado de la solicitud en `EN_REVISION_RECURSOS` sin realizar transición automática. | `T` | Flujo / Decisión 7-dic |
-| `AT-05` | Si/entonces | Si Recursos Materiales intenta enviar una solicitud con `purchase_type` en `{COMPRA_INVITACION, COMPRA_LICITACION}` a `PENDIENTE_APROBACION_SUFICIENCIA` sin contar con un Anexo Técnico guardado, entonces el sistema debe rechazar la transición; en `COMPRA_ADJ_DIRECTA`, el Anexo Técnico debe ser opcional. | `T` | Decisión 7-dic |
-| `AT-06` | Complejo | Mientras una solicitud con `purchase_type` en `{COMPRA_INVITACION, COMPRA_LICITACION}` esté en `EN_REVISION_RECURSOS`, cuente con Anexo Técnico guardado y **no** tenga Cuadro Comparativo guardado, cuando Recursos Materiales confirme el envío a `PENDIENTE_APROBACION_SUFICIENCIA`, el sistema debe exigir un proveedor activo (`awarded_provider_id`), un subtotal (`final_subtotal > $0.00`, 2 decimales) y un IVA (`final_iva >= $0.00`, 2 decimales), fijar `final_retention_iva = 0.00`, `final_retention_isr = 0.00`, dejar `product_items.final_amount = 0.00` y calcular `total_amount_final = redondear(final_subtotal + final_iva, 2)`. | `T` | Decisión 7-dic |
-| `AT-07` | Si/entonces | Si al enviar a `PENDIENTE_APROBACION_SUFICIENCIA` una solicitud en `COMPRA_INVITACION` o `COMPRA_LICITACION` sin Cuadro Comparativo el proveedor no existe o está inactivo, `final_subtotal <= $0.00` o `final_iva < $0.00`, entonces el sistema debe rechazar la transición. | `T` | Integridad financiera / Decisión 7-dic |
+| `AT-05` | Si/entonces | Si Recursos Materiales intenta registrar el proveedor y el monto final de una solicitud con `purchase_type` en `{COMPRA_INVITACION, COMPRA_LICITACION}` sin contar con un Anexo Técnico guardado, entonces el sistema debe rechazar el registro; en `COMPRA_ADJ_DIRECTA`, el Anexo Técnico debe ser opcional. | `T` | Decisión 7-dic / 15-dic |
+| `AT-06` | Complejo | Mientras una solicitud con `purchase_type` en `{COMPRA_INVITACION, COMPRA_LICITACION}` esté en `EN_REVISION_RECURSOS` y cuente con Anexo Técnico guardado, cuando Recursos Materiales confirme el registro del proveedor y el monto final, el sistema debe exigir un proveedor activo (`awarded_provider_id`), un subtotal (`final_subtotal > $0.00`, 2 decimales) y un IVA (`final_iva >= $0.00`, 2 decimales), fijar `final_retention_iva = 0.00`, `final_retention_isr = 0.00`, dejar `product_items.final_amount = 0.00` y calcular `total_amount_final = redondear(final_subtotal + final_iva, 2)`. | `T` | Decisión 7-dic / 15-dic |
+| `AT-07` | Si/entonces | Si al registrar el proveedor y el monto final de una solicitud en `COMPRA_INVITACION` o `COMPRA_LICITACION` el proveedor no existe o está inactivo, `final_subtotal <= $0.00` o `final_iva < $0.00`, entonces el sistema debe rechazar el registro. | `T` | Integridad financiera / Decisión 7-dic / 15-dic |
 | `AT-08` | Si/entonces | Si una solicitud cuenta con un Anexo Técnico guardado, entonces el sistema debe rechazar su segmentación (o cambio de `purchase_type`) hasta que el Anexo Técnico sea eliminado en estado `EN_REVISION_RECURSOS`. | `T` | Integridad de flujo / Decisión 7-dic |
 | `AT-09` | Si/entonces | Si una solicitud cuenta con más de 1 fila de distribución en `request_components`, entonces el sistema debe rechazar la creación del Anexo Técnico sin permitir sustituir los datos por `VARIOS`. | `T` | Decisión 7-dic |
 
@@ -494,7 +493,7 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 | ID | Patrón EARS | Regla | Verif. | Origen |
 |---|---|---|---|---|
 | `AT-10` | Ubicuo | El sistema debe tomar automáticamente de la solicitud (sin permitir alterarlos en el Anexo Técnico): la clave de componente del catálogo (`components.code`, sin prefijos adicionales), la clave de actividad (`activities.code`), la clave de unidad responsable (`administrative_units.code`), el nombre del presupuesto a afectar (`funding_sources.name`, sin código numérico), la partida COG (`budget_items.code`), la cantidad (`product_items.quantity`), el nombre de la unidad de medida (`measurement_units.name`) y el nombre completo del solicitante (`users.first_name` + `users.last_name`, sin título). | `T` | Campos formato 1–7 y 11 / Decisión 7-dic |
-| `AT-11` | Ubicuo | El Anexo Técnico no debe modificar ningún dato de `purchase_requests`, `request_components` ni `product_items`, y los `P.U.` e importes capturados en el Anexo Técnico nunca deben alterar `product_items.final_amount`, `final_subtotal`, `final_iva` ni `total_amount_final` de la solicitud. | `T` | Decisión 7-dic |
+| `AT-11` | Ubicuo | El Anexo Técnico no debe modificar ningún dato de `purchase_requests`, `request_components` ni `product_items`, y los `P.U.` e importes del Anexo Técnico nunca deben alterar `product_items.final_amount`, `final_subtotal`, `final_iva` ni `total_amount_final` de la solicitud. | `T` | Decisión 7-dic |
 | `AT-12` | Cuando | Cuando se guarda o actualiza un Anexo Técnico, el sistema debe registrar automáticamente el identificador del usuario autenticado (`created_by` / `updated_by`) y las marcas de tiempo (`created_at` / `updated_at`). | `T` | Auditoría |
 
 #### Partidas, campos editables y cálculos
@@ -502,8 +501,8 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 | ID | Patrón EARS | Regla | Verif. | Origen |
 |---|---|---|---|---|
 | `AT-13` | Ubicuo | Cada Anexo Técnico debe incluir exactamente el conjunto completo de artículos de `product_items` de la solicitud respetando su `position` original, sin permitir omitir, agregar ni reordenar renglones ni persistir borradores parciales. | `T` | Integridad 1:1 |
-| `AT-14` | Ubicuo | Para cada artículo del Anexo Técnico, el sistema debe precargar `Especificaciones técnicas` con `product_items.description`, permitir su edición/ampliación dentro del Anexo Técnico sin modificar `product_items.description` y exigir texto no vacío (ni solo espacios) de máximo `5000` caracteres. | `T` | Campo formato 8 / Decisión 7-dic |
-| `AT-15` | Ubicuo | Para cada artículo del Anexo Técnico, el sistema debe exigir `P.U.` sin IVA obligatorio mayor o igual a `$0.00` (con precisión de 2 decimales) y calcular automáticamente `IMPORTE = redondear(cantidad × P.U., 2)`. | `T` | Campos formato 9–10 / Decisión 7-dic |
+| `AT-14` | Ubicuo | Para cada artículo del Anexo Técnico, el sistema debe tomar `Especificaciones técnicas` de `product_items.description`, sin permitir editarlas dentro del Anexo Técnico. | `T` | Campo formato 8 / Decisión 7-dic, actualizada 15-dic |
+| `AT-15` | Ubicuo | Para cada artículo del Anexo Técnico, el sistema debe calcular `P.U. = redondear(product_items.estimated_amount ÷ cantidad, 2)` sin permitir editarlo, y `IMPORTE = redondear(cantidad × P.U., 2)`. | `T` | Campos formato 9–10 / Decisión 7-dic, actualizada 15-dic |
 | `AT-16` | Ubicuo | El sistema no debe calcular, guardar ni imprimir los campos 15 (`Subtotal`), 16 (`IVA`) y 17 (`Total`) del formato oficial dentro del Anexo Técnico. | `I` | Decisión 7-dic |
 | `AT-17` | Ubicuo | Cada Anexo Técnico debe capturar una sola vez a nivel de documento (repitiéndose en cada renglón al exportar) los 4 campos opcionales: `P.E.` (precargado con `requester.department.name` y editable), `Clave de proyecto`, `Nombre del proyecto` y `Mes de programación del recurso` (formato año y mes `YYYY-MM`, ej. `2026-08`). | `T` | Campos formato 12–14 y ejemplo real / Decisión 7-dic |
 
@@ -526,8 +525,8 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 | `5` | Número de partida del COG | `product_items` → `budget_items.code` (respetando `product_items.position`) | `AT-10`, `AT-13` |
 | `6` | Cantidad | `product_items.quantity` | `AT-10`, `AT-13` |
 | `7` | Unidad | `product_items` → `measurement_units.name` | `AT-10`, `AT-13` |
-| `8` | Especificaciones técnicas | Precargado con `product_items.description`, editable en el Anexo (1–5000 caracteres) | `AT-11`, `AT-14`, `AT-20` |
-| `9` | P.U. | Capturado manualmente sin IVA por artículo en el Anexo (`>= $0.00`, 2 decimales) | `AT-11`, `AT-15` |
+| `8` | Especificaciones técnicas | `product_items.description`, sin edición en el Anexo | `AT-11`, `AT-14`, `AT-20` |
+| `9` | P.U. | `redondear(product_items.estimated_amount ÷ cantidad, 2)`, sin edición en el Anexo | `AT-11`, `AT-15` |
 | `10` | Importe | Calculado por artículo como `redondear(cantidad × P.U., 2)` | `AT-11`, `AT-15` |
 | `11` | Nombre del solicitante | `users.first_name + ' ' + users.last_name` de `requested_by` (sin `title`) | `AT-10` |
 | `12` | P.E. | Nivel documento (repetido por fila): precargado con `requester.department.name`, editable y opcional | `AT-17` |
@@ -540,11 +539,25 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 
 En el formato e instructivo oficial se contempla la combinación `Federal/Fiscal`. Esta fuente de financiamiento se agregará más adelante al catálogo `funding_sources` sin cambiar las reglas de esta sección.
 
+### 11.5 Registro final en Invitación y Licitación (decisión 15-dic)
+
+En `COMPRA_INVITACION` y `COMPRA_LICITACION` no hay Cuadro Comparativo, segunda revisión de Suficiencia, Servicios Administrativos ni orden de compra. Con el Anexo Técnico, el procedimiento (estudio de mercado) y el contrato se hacen **fuera del sistema**; el presupuesto también se resuelve por fuera. Al terminar, Recursos Materiales registra el proveedor y el monto final, y con eso termina la solicitud.
+
+| ID | Patrón EARS | Regla | Verif. | Origen |
+|---|---|---|---|---|
+| `IL-01` | Complejo | Mientras una solicitud con `purchase_type` en `{COMPRA_INVITACION, COMPRA_LICITACION}` esté en `EN_REVISION_RECURSOS` y cuente con Anexo Técnico guardado, cuando Recursos Materiales confirme el registro del proveedor y el monto final (`AT-06`, `AT-07`), el sistema debe cambiar el estado a `FINALIZADA` y registrar la decisión `APROBADO` en `purchase_request_history`. | `T` | Decisión 15-dic |
+| `IL-02` | Ubicuo | El sistema no debe enviar a `PENDIENTE_APROBACION_SUFICIENCIA` ninguna solicitud de `COMPRA_INVITACION` o `COMPRA_LICITACION`, ni validar su monto final contra lo aprobado en la primera revisión de Suficiencia. | `T` | Decisión 15-dic |
+| `IL-03` | Ubicuo | El sistema no debe permitir autorizar, generar ni consultar orden de compra en solicitudes de `COMPRA_INVITACION` o `COMPRA_LICITACION`, y no debe mostrarlas en la bandeja de `servicios_administrativos`. | `T` | Decisión 15-dic |
+| `IL-04` | Mientras | Mientras una solicitud de `COMPRA_INVITACION` o `COMPRA_LICITACION` esté en `FINALIZADA`, el sistema debe permitir al solicitante ver y descargar la página 1 y el reverso (página 2). | `T` | Decisión 15-dic |
+| `IL-05` | Ubicuo | En el reverso de `COMPRA_INVITACION` y `COMPRA_LICITACION`, el importe neto y su cantidad con letra deben salir de `total_amount_final`, el banco, la CLABE y el correo del proveedor registrado, y la fecha de pedido y la fecha de entrega deben quedar en blanco para llenado manual. | `T` | Decisión 15-dic |
+| `IL-06` | Ubicuo | En la página 1 de `COMPRA_INVITACION` y `COMPRA_LICITACION`, el importe de cada renglón debe quedar en blanco (porque `product_items.final_amount = 0.00`) y solo deben imprimirse el subtotal, el IVA y el total registrados. | `T` | Decisión 15-dic |
+| `IL-07` | Ubicuo | Ningún estado del sistema debe llevar la palabra "contrato": el estado final de Invitación y Licitación es `FINALIZADA`. | `I` | Decisión 15-dic |
+
 ## 12. Segunda validación de suficiencia presupuestal (montos finales)
 
 ### 12.1 Alcance y relación con el flujo
 
-La **segunda validación de suficiencia presupuestal** ocurre cuando Recursos Materiales concluye el estudio de mercado (en cualquiera de las 4 modalidades: `COMPRA_MOSTRADOR`, `COMPRA_ADJ_DIRECTA`, `COMPRA_INVITACION` o `COMPRA_LICITACION`) y confirma el envío explícito de la solicitud a `PENDIENTE_APROBACION_SUFICIENCIA`, quedando el Cuadro Comparativo y el Anexo Técnico en solo lectura.
+La **segunda validación de suficiencia presupuestal** ocurre cuando Recursos Materiales concluye el estudio de mercado (en `COMPRA_MOSTRADOR` o `COMPRA_ADJ_DIRECTA`; Invitación y Licitación no pasan por aquí, ver [sección 11.5](#115-registro-final-en-invitación-y-licitación-decisión-15-dic)) y confirma el envío explícito de la solicitud a `PENDIENTE_APROBACION_SUFICIENCIA`, quedando el Cuadro Comparativo y el Anexo Técnico en solo lectura.
 
 - **Independencia por folio:** Cada solicitud original y cada subfolio derivado (`segment_number > 0`) sigue este flujo de manera independiente en su propia validación.
 - **Criterio presupuestal sin bloqueo ni vuelta a líderes:** Cuando `total_amount_final` supera a `total_amount_estimated`, el sistema muestra una alerta visual destacada con la diferencia, pero la decisión queda a criterio de Suficiencia (no hay bloqueo automático ni regreso a los líderes de actividad).
@@ -564,7 +577,7 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 | `SF-02` | Ubicuo | El sistema debe restringir la ejecución de la segunda validación presupuestal exclusivamente a usuarios activos con el rol `suficiencia_presupuestal` en la base de datos. | `T` | Seguridad / Sec. 1 y 6 |
 | `SF-03` | Si/entonces | Si se intenta ejecutar la segunda validación presupuestal sobre una solicitud cuyo estado sea distinto de `PENDIENTE_APROBACION_SUFICIENCIA`, entonces el sistema debe rechazar la operación sin modificar la solicitud ni registrar historial (respondiendo no encontrada si la solicitud aún no es visible para Suficiencia, o error de transición inválida `InvalidStatusTransitionError` si ya es visible). | `T` | Integridad de flujo / Sec. 5 y 6 |
 | `SF-04` | Si/entonces | Si una solicitud en `PENDIENTE_APROBACION_SUFICIENCIA` carece de proveedor adjudicado (`awarded_provider_id = NULL`) o tiene `total_amount_final <= $0.00`, entonces el sistema debe rechazar la aprobación en segunda validación sin cambiar su estado. | `T` | Integridad financiera / Decisión 8-dic |
-| `SF-05` | Ubicuo | El sistema debe aplicar las mismas reglas de segunda validación presupuestal a las 4 modalidades (`COMPRA_MOSTRADOR`, `COMPRA_ADJ_DIRECTA`, `COMPRA_INVITACION`, `COMPRA_LICITACION`) y evaluar de forma independiente cada solicitud original y cada subfolio derivado (`segment_number > 0`). | `T` | Sec. 5.3 / Decisión 8-dic |
+| `SF-05` | Ubicuo | El sistema debe aplicar las mismas reglas de segunda validación presupuestal a `COMPRA_MOSTRADOR` y `COMPRA_ADJ_DIRECTA` y evaluar de forma independiente cada solicitud original y cada subfolio derivado (`segment_number > 0`). | `T` | Sec. 5.3 / Decisión 8-dic / 15-dic |
 
 #### Decisión, montos e historial
 
@@ -600,7 +613,7 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 
 ## 14. Servicios Administrativos ("Revisa") y Reverso de Solicitud
 
-- **Llegada a la bandeja:** cuando Suficiencia aprueba en segunda validación (`APRUEBA_SUFICIENCIA`), la solicitud llega a la bandeja de `servicios_administrativos` (único usuario activo con ese rol).
+- **Llegada a la bandeja:** cuando Suficiencia aprueba en segunda validación (`APRUEBA_SUFICIENCIA`), la solicitud llega a la bandeja de `servicios_administrativos` (único usuario activo con ese rol). Invitación y Licitación no llegan a esta bandeja ([sección 11.5](#115-registro-final-en-invitación-y-licitación-decisión-15-dic)).
 - **Vistas de la bandeja:** muestra **"Por autorizar"** (`APRUEBA_SUFICIENCIA`), **"En proceso"** (`AUTORIZA_ORDEN_COMPRA`) y **"Finalizadas"** (`FINALIZADA`), con acceso al detalle completo de cada solicitud.
 - **Detalle completo con estudio en solo lectura:** dentro del detalle de cada solicitud, `servicios_administrativos` visualiza toda la información (cabecera, actividades, productos, montos estimados y montos finales/reales, proveedor adjudicado e historial), incluyendo el **Cuadro Comparativo y/o Anexo Técnico en solo lectura** si la solicitud cuenta con alguno.
 - **Acciones `Autorizar orden de compra` y `Finalizar` (decisión 11-dic):** `servicios_administrativos` no rechaza ni edita la solicitud.
@@ -612,12 +625,12 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 | Campo del formato página 2 | Origen en SIGMAS |
 |---|---|
 | `Realizar pago a nombre de:` (28) | Nombre del proveedor adjudicado (`awardedProvider.name`) |
-| `Importe neto $` (28) | Total de la orden de compra y su `(Cantidad con letra)` debajo |
+| `Importe neto $` (28) | Total de la orden de compra y su `(Cantidad con letra)` debajo. En Invitación y Licitación, `total_amount_final` (`IL-05`) |
 | `Banco:` (28) | Banco del proveedor (`awardedProvider.bank`) |
 | `Clabe interbancaria:` (28) | CLABE interbancaria del proveedor (`awardedProvider.clabe`) |
 | `Correo electrónico para confirmación de transferencia:` (28) | Correo del proveedor (`awardedProvider.email`) |
 | `Proveedor:` (30) | Nombre del proveedor adjudicado (`awardedProvider.name`) |
-| `Fecha de pedido:` y `Fecha de entrega:` (30) | Fecha de la orden de compra y su fecha de entrega |
+| `Fecha de pedido:` y `Fecha de entrega:` (30) | Fecha de la orden de compra y su fecha de entrega. En Invitación y Licitación, en blanco (`IL-05`) |
 | Campo `29` (*Recibí a mi entera satisfacción*), sellos, `No. Factura` y `Fecha de factura` (30) | En blanco para llenado físico/manual |
 
 - **Descarga `.xlsx`:** el solicitante descarga el reverso en cuanto existe la orden de compra (`GET /purchase-requests/mine/:id/reverse/xlsx`), con la misma distribución que el formato impreso. Ver la [sección 14.1](#141-documentos-por-rol-decisión-14-dic).
@@ -626,11 +639,11 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 
 | Documento | Descarga (`.xlsx`) | Desde | Solo consulta (vista previa) |
 |---|---|---|---|
-| Solicitud, página 1 (campos 1–27) | Solicitante | `APRUEBA_SUFICIENCIA`, para recabar firmas | Servicios Administrativos |
+| Solicitud, página 1 (campos 1–27) | Solicitante | `APRUEBA_SUFICIENCIA`, para recabar firmas (en Invitación y Licitación, `FINALIZADA`) | Servicios Administrativos |
 | Cuadro comparativo | Recursos Materiales | Al guardarlo | Servicios Administrativos |
 | Anexo técnico | Recursos Materiales | Al guardarlo | Servicios Administrativos |
 | Orden de compra | Recursos Materiales | Al generarla (`AUTORIZA_ORDEN_COMPRA`) | Servicios Administrativos |
-| Solicitud, página 2 (reverso, campos 28–30) | Solicitante | Al existir la orden de compra | Servicios Administrativos |
+| Solicitud, página 2 (reverso, campos 28–30) | Solicitante | Al existir la orden de compra (en Invitación y Licitación, `FINALIZADA`) | Servicios Administrativos |
 | Reporte de Evaluación a Proveedores | Recursos Materiales | Desde la bandeja de Proveedores (solicitudes `FINALIZADA` con Cuadro Comparativo en el periodo) | — |
 
 - La página 1 y la página 2 se descargan **por separado**: la página 1 se imprime y se firma primero; el reverso se imprime después sobre la misma hoja.
@@ -644,7 +657,7 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 
 ### 15.1 Alcance y relación con el flujo
 
-- Recursos Materiales genera **una sola** Orden de compra por solicitud, cuando la solicitud está en `AUTORIZA_ORDEN_COMPRA` (después de que Servicios Administrativos la autoriza). La puede consultar y descargar también en `FINALIZADA`. Aplica a todos los tipos de compra, incluida la Compra de mostrador.
+- Recursos Materiales genera **una sola** Orden de compra por solicitud, cuando la solicitud está en `AUTORIZA_ORDEN_COMPRA` (después de que Servicios Administrativos la autoriza). La puede consultar y descargar también en `FINALIZADA`. Aplica a la Compra de mostrador y a la Adjudicación directa; en Invitación y Licitación no hay orden de compra (`IL-03`).
 - La orden **se guarda en la base de datos** (`purchase_orders` y `purchase_order_items`). Copia los datos del proveedor y de los renglones, para que la orden emitida no cambie si después se edita el catálogo o la solicitud.
 - No cambia el estado de la solicitud.
 - No hay formulario largo: el diálogo es la misma vista previa del Excel y solo se capturan los datos que no están en el sistema.
@@ -684,7 +697,7 @@ El **Reporte de Evaluación a Proveedores** permite al Departamento de Recursos 
 
 - **Acceso y permisos:** Se genera exclusivamente por usuarios activos con el rol **`recursos_materiales`** directamente desde la bandeja **`"Proveedores"`** ([sección 13](#13-proveedores-recursos-materiales)).
 - **Selección de periodo:** En la interfaz se define el rango de fechas mediante un calendario (`startDate` y `endDate`, inclusivos y con `startDate <= endDate`), que se formatea en el encabezado del reporte como `PERIODO DEL __ AL __ DEL __`.
-- **Qué solicitudes entran al periodo:** Únicamente las solicitudes en estado **`FINALIZADA`** (finalizadas por Servicios Administrativos) cuya fecha de finalización caiga dentro del periodo elegido y que cuenten con un **Cuadro Comparativo** guardado. Esto excluye automáticamente a `COMPRA_MOSTRADOR` y a las solicitudes de `COMPRA_INVITACION` o `COMPRA_LICITACION` finalizadas sin Cuadro Comparativo.
+- **Qué solicitudes entran al periodo:** Únicamente las solicitudes en estado **`FINALIZADA`** (finalizadas por Servicios Administrativos) cuya fecha de finalización caiga dentro del periodo elegido y que cuenten con un **Cuadro Comparativo** guardado. Esto excluye automáticamente a `COMPRA_MOSTRADOR`, `COMPRA_INVITACION` y `COMPRA_LICITACION`, que no tienen Cuadro Comparativo.
 - **Proveedor evaluado y deduplicación:** De cada Cuadro Comparativo se toma únicamente al **proveedor adjudicado** (`awarded_provider_id`). El reporte muestra **una fila por proveedor** en orden alfabético por nombre (`providers.name`); si un mismo proveedor resultó adjudicado en más de una solicitud finalizada dentro del periodo, se toma **su última evaluación** (la de la solicitud con fecha/hora de finalización más reciente; criterio sujeto a cambios a último momento).
 - **Origen de los puntajes:** Los 5 criterios (`PRECIO`, `TIEMPO_ENTREGA`, `TIEMPO_RESPUESTA`, `FINANCIAMIENTO`, `GARANTIA`) y el `TOTAL` se toman **tal como están guardados** en el Cuadro Comparativo (`comparative_chart_evaluations.score` en escala `0–9` y `comparative_chart_providers.total_score` en escala `0–45`), sin convertirlos a la escala `1–2` del instructivo en papel.
 - **Clasificación del resultado:** Si el puntaje total es **`>= 6`**, el resultado es **`CONFIABLE`**; si es **`<= 5`**, el resultado es **`NO CONFIABLE`** *(umbral sujeto a cambios a último momento; debe mantenerse centralizado en una sola constante de dominio)*.
@@ -723,7 +736,7 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 
 ## 17. Pendientes por definir
 
-1. Recursos materiales: el Cuadro Comparativo ya quedó definido en la [sección 10](#10-cuadro-comparativo-adjudicación-directa-invitación-y-licitación) y el Anexo Técnico en la [sección 11](#11-anexo-técnico-adjudicación-directa-invitación-y-licitación), así como la captura directa de 1 proveedor + 1 importe final para `COMPRA_MOSTRADOR`, la segmentación en subfolios ([sección 5.3](#53-segmentación-de-solicitudes)), el rechazo previo a 2ª Suficiencia ([sección 5.2](#52-rechazos)) y la gestión de proveedores ([sección 13](#13-proveedores-recursos-materiales)). Siguen pendientes:
+1. Recursos materiales: el Cuadro Comparativo ya quedó definido en la [sección 10](#10-cuadro-comparativo-adjudicación-directa) y el Anexo Técnico en la [sección 11](#11-anexo-técnico-adjudicación-directa-invitación-y-licitación), así como la captura directa de 1 proveedor + 1 importe final para `COMPRA_MOSTRADOR`, la segmentación en subfolios ([sección 5.3](#53-segmentación-de-solicitudes)), el rechazo previo a 2ª Suficiencia ([sección 5.2](#52-rechazos)) y la gestión de proveedores ([sección 13](#13-proveedores-recursos-materiales)). Siguen pendientes:
    - El reparto presupuestal de `request_components` y actualización de `total_amount_estimated` entre la solicitud original y el subfolio derivado al segmentar.
    - Cómo se asigna cada solicitud a una persona dentro del área y si existe un caso "sin proveedor".
    - Agregar la fuente de financiamiento `Federal/Fiscal` al catálogo `funding_sources`.
@@ -748,7 +761,7 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
    - Endpoints ya implementados para esto (ver `API_CHANGES.md`):
      - `GET /api/v1/providers` y filtros `unclassified` / `purchaseTypes` en `/resources`,
      - clasificar/cambiar tipo, segmentar en subfolios, capturar Mostrador, CRUD de Cuadro Comparativo y envío a segunda validación (`PENDIENTE_APROBACION_SUFICIENCIA`).
-   - Ya implementado: módulo completo de BD/API/UI del **Anexo técnico** (`/api/v1/technical-annexes`) y el envío a `PENDIENTE_APROBACION_SUFICIENCIA` que exige Anexo Técnico en `COMPRA_INVITACION` / `COMPRA_LICITACION` (con captura `proveedor + subtotal + IVA` cuando no exista Cuadro Comparativo).
+   - Ya implementado: módulo completo de BD/API/UI del **Anexo técnico** (`/api/v1/technical-annexes`) y el envío a `PENDIENTE_APROBACION_SUFICIENCIA` que exige Anexo Técnico en `COMPRA_INVITACION` / `COMPRA_LICITACION` (con captura `proveedor + subtotal + IVA`). Pendiente: cambiarlo al registro final de la [sección 11.5](#115-registro-final-en-invitación-y-licitación-decisión-15-dic).
    - Pendiente de implementación: generación de archivos `.xlsx` **en el servidor** del Anexo Técnico, del frente de la solicitud (`formato-solicitud`) y del reverso (`formato-pagina2-solicitud`), según la [sección 14.1](#141-documentos-por-rol-decisión-14-dic). El Cuadro Comparativo y la Orden de compra ya se generan en el servidor.
 2. **Reporte de Evaluación a Proveedores:** ya quedó definido en la [sección 16](#16-reporte-de-evaluación-a-proveedores) (backend implementado; pendiente de implementación en frontend). La clasificación `Críticos` / `Únicos` / `Menores` queda descartada porque no aplica al sistema. El CRUD sobre las columnas actuales de proveedores ya quedó definido en la [sección 13](#13-proveedores-recursos-materiales).
 3. **Frente oficial de la solicitud:** la Orden de compra ya está hecha (ver [sección 15](#15-orden-de-compra)); solo falta la impresión del frente de la Solicitud de Materiales y/o Servicios (campos 1–27), así como los campos de llenado posterior en RMyS (fecha de pedido, factura y recepción a entera satisfacción).

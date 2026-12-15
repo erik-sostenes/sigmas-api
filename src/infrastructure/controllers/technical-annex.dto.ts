@@ -1,10 +1,6 @@
 import {
-  ArrayMinSize,
-  IsArray,
   IsIn,
   IsInt,
-  IsNotEmpty,
-  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
@@ -13,7 +9,6 @@ import {
   MaxLength,
   Min,
   ValidateIf,
-  ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import {
@@ -21,7 +16,6 @@ import {
   PROJECT_CODE_MAX_LENGTH,
   PROJECT_NAME_MAX_LENGTH,
   RESOURCE_SCHEDULE_MONTH_REGEX,
-  TECHNICAL_SPECIFICATIONS_MAX_LENGTH,
 } from '../../business/technical-annex.model';
 import {
   REQUEST_STATUSES,
@@ -63,25 +57,7 @@ export class ListTechnicalAnnexesQueryDto {
   limit?: number = 10;
 }
 
-export class TechnicalAnnexItemDto {
-  @IsUUID('all', { message: 'productItemId debe ser un UUID válido.' })
-  productItemId: string;
-
-  @IsString({ message: 'technicalSpecifications debe ser texto.' })
-  @IsNotEmpty({ message: 'technicalSpecifications es obligatoria.' })
-  @MaxLength(TECHNICAL_SPECIFICATIONS_MAX_LENGTH, {
-    message: `technicalSpecifications no puede exceder ${TECHNICAL_SPECIFICATIONS_MAX_LENGTH} caracteres.`,
-  })
-  technicalSpecifications: string;
-
-  @IsNumber(
-    { maxDecimalPlaces: 2 },
-    { message: 'unitPrice debe tener máximo 2 decimales.' },
-  )
-  @Min(0, { message: 'unitPrice debe ser mayor o igual a 0.' })
-  unitPrice: number;
-}
-
+// Solo los campos opcionales: los renglones salen de la solicitud (AT-14, AT-15).
 export class UpdateTechnicalAnnexDto {
   @IsOptional()
   @ValidateIf(
@@ -129,12 +105,6 @@ export class UpdateTechnicalAnnexDto {
       'resourceScheduleMonth debe tener formato YYYY-MM (por ejemplo, 2026-08).',
   })
   resourceScheduleMonth?: string | null;
-
-  @IsArray({ message: 'items debe ser un arreglo.' })
-  @ArrayMinSize(1, { message: 'Debe incluir al menos 1 artículo.' })
-  @ValidateNested({ each: true })
-  @Type(() => TechnicalAnnexItemDto)
-  items: TechnicalAnnexItemDto[];
 }
 
 export class CreateTechnicalAnnexDto extends UpdateTechnicalAnnexDto {

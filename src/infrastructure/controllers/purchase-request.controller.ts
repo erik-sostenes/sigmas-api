@@ -39,6 +39,7 @@ import {
   ResourcesInboxQueryDto,
   SaveCounterPurchaseDto,
   SegmentPurchaseRequestDto,
+  RegisterFinalAwardDto,
   SendToSufficiencyDto,
   SufficiencyDecisionDto,
   FinalSufficiencyDecisionDto,
@@ -450,6 +451,22 @@ export class PurchaseRequestController {
     @Body() dto: SendToSufficiencyDto,
   ): Promise<PurchaseRequestView> {
     return await this.purchaseRequestLogic.sendToSufficiency({
+      purchaseRequestId: id,
+      userId: viewer.userId,
+      componentFinalAmounts: dto.componentFinalAmounts,
+    });
+  }
+
+  // Invitación y Licitación: cierra la solicitud en FINALIZADA (IL-01).
+  @Post('resources/:id/register-final')
+  @RequireRole(ROLE.RECURSOS_MATERIALES)
+  @HttpCode(HttpStatus.OK)
+  async registerFinalAward(
+    @CurrentViewer() viewer: Viewer,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: RegisterFinalAwardDto,
+  ): Promise<PurchaseRequestView> {
+    return await this.purchaseRequestLogic.registerFinalAward({
       purchaseRequestId: id,
       userId: viewer.userId,
       awardedProviderId: dto.awardedProviderId,

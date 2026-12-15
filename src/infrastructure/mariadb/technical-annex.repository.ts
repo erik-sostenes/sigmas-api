@@ -22,7 +22,6 @@ import {
   validateAndComputeTechnicalAnnex,
   type ComputedTechnicalAnnex,
   type TechnicalAnnexHeaderInput,
-  type TechnicalAnnexItemInput,
 } from '../../business/technical-annex.model';
 import {
   TechnicalAnnexAlreadyExistsError,
@@ -407,7 +406,6 @@ export class TechnicalAnnexRepository
         tx,
         input.purchaseRequestId,
         input,
-        input.items,
       );
 
       const inserted = await this.executeOn(
@@ -464,7 +462,6 @@ export class TechnicalAnnexRepository
         tx,
         purchaseRequestId,
         input,
-        input.items,
       );
 
       await this.executeOn(
@@ -547,11 +544,10 @@ export class TechnicalAnnexRepository
     tx: Tx,
     purchaseRequestId: string,
     headerInput: TechnicalAnnexHeaderInput,
-    itemsInput: TechnicalAnnexItemInput[],
   ): Promise<ComputedTechnicalAnnex> {
     const productRows = await this.executeOn(
       tx,
-      `SELECT id, quantity
+      `SELECT id, quantity, description, estimated_amount
        FROM product_items
        WHERE purchase_request_id = ?
        ORDER BY position ASC`,
@@ -560,10 +556,11 @@ export class TechnicalAnnexRepository
 
     return validateAndComputeTechnicalAnnex(
       headerInput,
-      itemsInput,
       productRows.map((p) => ({
         id: String(p.id),
         quantity: Number(p.quantity),
+        description: String(p.description),
+        estimatedAmount: Number(p.estimated_amount),
       })),
     );
   }

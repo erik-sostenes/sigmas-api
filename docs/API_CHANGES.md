@@ -32,6 +32,9 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 | `GET /api/v1/purchase-requests/mine/:id/reverse/xlsx` | ✅ | Nuevo (14-dic). El solicitante descarga el reverso (página 2) en Excel cuando ya existe la orden de compra |
 | `/api/v1/purchase-orders`                                                    | ✅      | Nuevo. Orden de compra: consultar, generar y descargar en Excel                                                |
 | `GET /api/v1/providers/evaluation-report` y `/xlsx`                          | ✅      | Nuevo (14-dic). Vista previa JSON y descarga Excel del Reporte de Evaluación a Proveedores por periodo (`recursos_materiales`) |
+| `POST .../resources/:id/register-final` | ✅ | Nuevo (15-dic). Invitación y Licitación: Recursos Materiales registra proveedor y monto final → `FINALIZADA` |
+| `POST .../resources/:id/send-to-sufficiency` | ✅ | Actualización (15-dic). Solo Mostrador y Adjudicación directa; el body queda con `componentFinalAmounts` |
+| `GET .../mine/:id/form`, `/xlsx`, `/reverse` y `/reverse/xlsx` | ✅ | Actualización (15-dic). Invitación y Licitación: disponibles en `FINALIZADA` sin orden; importe por renglón y fechas en `null` |
 
 ---
 
@@ -582,6 +585,8 @@ Cada solicitud ahora incluye:
 
 ### Regla actualizada de `POST /api/v1/purchase-requests/resources/:id/send-to-sufficiency`
 
+> **Reemplazado el 15-dic para Invitación y Licitación:** esas modalidades ya no usan `send-to-sufficiency`. Ver "Registro final en Invitación y Licitación" al final de este documento.
+
 La obligatoriedad antes de pasar a `PENDIENTE_APROBACION_SUFICIENCIA` queda por modalidad:
 
 | Modalidad                                 | Documento obligatorio                           | Cómo se obtienen proveedor y montos finales                                                                                                                                                           |
@@ -610,6 +615,8 @@ La obligatoriedad antes de pasar a `PENDIENTE_APROBACION_SUFICIENCIA` queda por 
   - `422 ProviderNotFoundOrInactiveError`: el `awardedProviderId` no existe o está inactivo.
 
 ### Nuevos endpoints de Anexo Técnico (`/api/v1/technical-annexes`)
+
+> **Actualizado el 15-dic:** `POST` y `PUT` ya no reciben `items`. Ver "Anexo Técnico: partidas tomadas de la solicitud" al final de este documento.
 
 Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualquier otro rol):
 
@@ -1129,4 +1136,84 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
 **Qué hacer en el front (`sigmas`):**
 - La vista previa del anexo se ve igual que el Excel.
 - El botón "Descargar Excel (.xlsx)" se habilita y llama a esta ruta.
-'
+
+---
+
+## ✅ Registro final en Invitación y Licitación
+
+**Por qué:** en Invitación y Licitación el estudio de mercado, el presupuesto y el contrato se resuelven fuera del sistema. Cuando Recursos Materiales captura el proveedor y el monto, ya son los definitivos, así que la solicitud termina ahí. Reglas `IL-01` a `IL-07` (sección 11.5), `CC-01` y `AT-06` en `BUSINESS_RULES.md`.
+
+### Nuevo: `POST /api/v1/purchase-requests/resources/:id/register-final`
+
+- Solo `recursos_materiales`. Solo en `EN_REVISION_RECURSOS` y con modalidad `COMPRA_INVITACION` o `COMPRA_LICITACION`.
+- Exige el Anexo Técnico guardado.
+- Pasa la solicitud a `FINALIZADA` y registra el historial con `APROBADO` (`IL-01`). No pasa por Suficiencia ni por Servicios Administrativos (`IL-02`, `IL-03`).
+- **Body:**
+  ```json
+  {
+    "awardedProviderId": 12,
+    "finalSubtotal": 10101.9,
+    "finalIva": 1616.3,
+    "componentFinalAmounts": [
+      { "requestComponentId": "uuid", "finalAmount": 11718.2 }
+    ]
+  }
+  ```
+  - `awardedProviderId`, `finalSubtotal` (`> 0`) y `finalIva` (`>= 0`) son obligatorios.
+  - `componentFinalAmounts` es opcional, igual que en `send-to-sufficiency`: si hay varias actividades, reparte el monto final entre ellas.
+- Guarda `totalAmountFinal = round(finalSubtotal + finalIva, 2)`, retenciones en `0` y `product_items[].finalAmount` en `0`, porque el importe por partida no se conoce (`IL-06`).
+- **Respuesta:** `200` con el `PurchaseRequestView` actualizado.
+- **Errores:**
+  - `400` si falta un campo del body o no cumple.
+  - `403` sin rol `recursos_materiales`.
+  - `404` si la solicitud no existe.
+  - `409 InvalidStatusTransitionError` si la solicitud no está en `EN_REVISION_RECURSOS`.
+  - `409 InvalidPurchaseTypeForActionError` si la modalidad no es Invitación ni Licitación.
+  - `409 TechnicalAnnexRequiredError` si falta el Anexo Técnico.
+  - `422 ProviderNotFoundOrInactiveError` si el proveedor no existe o está inactivo.
+
+### Cambios en rutas existentes
+
+- **`POST /resources/:id/send-to-sufficiency`:**
+  - Solo acepta `COMPRA_MOSTRADOR` y `COMPRA_ADJ_DIRECTA`. Con Invitación o Licitación responde `409 InvalidPurchaseTypeForActionError`.
+  - El body queda solo con `componentFinalAmounts` (opcional). Ya no recibe `awardedProviderId`, `finalSubtotal` ni `finalIva`.
+  - Se elimina `TechnicalAnnexAwardIncompleteError`.
+- **Cuadro Comparativo:** solo se permite en `COMPRA_ADJ_DIRECTA` (`CC-01`). En Invitación y Licitación, crear un cuadro responde `409 ComparativeChartRequestInvalidError` ("Esta modalidad de compra no utiliza Cuadro Comparativo.").
+- **Bandeja de Servicios Administrativos (`GET /purchase-requests/review`):** ya no muestra solicitudes de Invitación ni Licitación (`IL-03`).
+- **Estados:** se permite la transición `EN_REVISION_RECURSOS → FINALIZADA`, solo por esta ruta.
+
+### Documentos del solicitante en Invitación y Licitación (sin orden de compra)
+
+- **Página 1** (`GET /mine/:id/form` y `/mine/:id/xlsx`): disponible en `FINALIZADA`. `items[].amount` llega en `null` y el Excel deja el importe de cada renglón en blanco (`IL-06`). Los totales sí salen del registro final.
+- **Reverso** (`GET /mine/:id/reverse` y `/mine/:id/reverse/xlsx`): disponible en `FINALIZADA` sin orden de compra (`IL-04`).
+  - `providerName` y los datos bancarios salen del proveedor registrado.
+  - `netAmount` es `totalAmountFinal` y `amountInWords` se calcula de ese monto.
+  - `orderDate` y `deliveryDate` llegan en `null` y el Excel las deja en blanco (`IL-05`).
+- **Cambio de tipo en la respuesta:** `RequestFormItem.amount` pasa a `number | null` y `RequestReverseForm.orderDate` / `deliveryDate` pasan a `string | null`. En las demás modalidades siguen llegando con valor.
+- **Errores:** antes de `FINALIZADA` responden `409 RequestDocumentNotAvailableError` con "… está disponible cuando Recursos Materiales registra el proveedor y el monto final."
+
+**Qué hacer en el front (`sigmas`):**
+- En Recursos Materiales, para Invitación y Licitación, cambiar "Enviar a Suficiencia" por "Registrar proveedor y monto final", que llama esta ruta con el mismo formulario de proveedor, subtotal e IVA.
+- Quitar la opción de Cuadro Comparativo en esas modalidades.
+- `send-to-sufficiency` deja de mandar `awardedProviderId`, `finalSubtotal` y `finalIva`.
+- En "Mis solicitudes", habilitar "Imprimir solicitud" y el reverso en `FINALIZADA` para Invitación y Licitación, sin esperar la orden de compra. Las vistas previas muestran en blanco el importe `null` y las fechas `null`.
+
+---
+
+## ✅ Anexo Técnico: partidas tomadas de la solicitud
+
+**Por qué:** las especificaciones y el P.U. de cada partida no se editan en el Anexo. Si los mandara el front, se podrían alterar llamando la API directo. Reglas `AT-14` y `AT-15` en `BUSINESS_RULES.md`.
+
+### Cambio en `POST /api/v1/technical-annexes` y `PUT /api/v1/technical-annexes/:id`
+
+- El body ya **no lleva `items`**. Solo `educationalProgram`, `projectCode`, `projectName` y `resourceScheduleMonth` (todos opcionales), más `purchaseRequestId` en `POST`.
+- Si se manda `items`, responde `400` (campo no permitido).
+- La API arma cada renglón con la partida de la solicitud:
+  - `technicalSpecifications` = descripción del producto.
+  - `unitPrice` = `redondear(estimatedAmount ÷ quantity, 2)`.
+  - `amount` = `redondear(quantity × unitPrice, 2)`.
+- La respuesta (`TechnicalAnnexDetailView`) no cambia.
+
+**Qué hacer en el front (`sigmas`):**
+- La tabla de partidas del anexo queda solo de lectura, también al editar.
+- Dejar de mandar `items` al guardar o actualizar.

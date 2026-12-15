@@ -6,10 +6,7 @@ import type {
   StatusGroup,
   StatusGroupCondition,
 } from './purchase-request.ports';
-import type {
-  TechnicalAnnexHeaderInput,
-  TechnicalAnnexItemInput,
-} from './technical-annex.model';
+import type { TechnicalAnnexHeaderInput } from './technical-annex.model';
 
 export interface TechnicalAnnexSummaryItem {
   id: string;
@@ -109,12 +106,10 @@ export interface ListTechnicalAnnexesRepoQuery {
 
 export interface SaveTechnicalAnnexInput extends TechnicalAnnexHeaderInput {
   purchaseRequestId: string;
-  items: TechnicalAnnexItemInput[];
 }
 
-export interface UpdateTechnicalAnnexInput extends TechnicalAnnexHeaderInput {
-  items: TechnicalAnnexItemInput[];
-}
+// Solo los campos opcionales: los renglones salen de la solicitud (AT-14, AT-15).
+export type UpdateTechnicalAnnexInput = TechnicalAnnexHeaderInput;
 
 export abstract class TechnicalAnnexLogicI {
   abstract list(

@@ -29,7 +29,6 @@ import {
   PurchaseRequestNotFoundError,
   RequestComponentNotFoundError,
   RequestNotAwaitingLeadersError,
-  TechnicalAnnexAwardIncompleteError,
   TechnicalAnnexLocksRequestError,
   TechnicalAnnexRequiredError,
 } from '../../business/purchase-request.errors';
@@ -66,7 +65,6 @@ export class PurchaseRequestExceptionFilter implements ExceptionFilter {
       error instanceof PurchaseOrderRequiredError ||
       error instanceof RequestDocumentNotAvailableError ||
       error instanceof TechnicalAnnexRequiredError ||
-      error instanceof TechnicalAnnexAwardIncompleteError ||
       error instanceof CounterPurchaseIncompleteError ||
       error instanceof FinalSufficiencyDataIncompleteError ||
       error instanceof InvalidPurchaseTypeForActionError
