@@ -31,6 +31,7 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 | `GET /api/v1/purchase-requests/mine/:id/xlsx` | ✅ | Nuevo (14-dic). El solicitante descarga la página 1 de la solicitud en Excel desde `APRUEBA_SUFICIENCIA` |
 | `GET /api/v1/purchase-requests/mine/:id/reverse/xlsx` | ✅ | Nuevo (14-dic). El solicitante descarga el reverso (página 2) en Excel cuando ya existe la orden de compra |
 | `/api/v1/purchase-orders`                                                    | ✅      | Nuevo. Orden de compra: consultar, generar y descargar en Excel                                                |
+| `GET /api/v1/providers/evaluation-report` y `/xlsx`                          | ✅      | Nuevo (14-dic). Vista previa JSON y descarga Excel del Reporte de Evaluación a Proveedores por periodo (`recursos_materiales`) |
 
 ---
 
@@ -1045,6 +1046,50 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
 
 ---
 
+## ✅ Reporte de Evaluación a Proveedores
+
+**Por qué:** Recursos Materiales genera el *Reporte de Evaluación a Proveedores* directamente desde la bandeja `"Proveedores"` seleccionando un rango de fechas en calendario, con base en las solicitudes `FINALIZADA` que cuentan con Cuadro Comparativo (`BUSINESS_RULES.md`, sección 16).
+
+### Nuevo: `GET /api/v1/providers/evaluation-report?startDate=YYYY-MM-DD&endDate=YYYY-MM-DD`
+
+- Solo usuarios activos con rol `recursos_materiales`.
+- Query params obligatorios: `startDate` y `endDate` en formato `YYYY-MM-DD`, con `startDate <= endDate`.
+- Respuesta:
+  ```json
+  {
+    "startDate": "2026-04-01",
+    "endDate": "2026-06-30",
+    "periodLabel": "PERIODO DEL 01 DE ABRIL AL 30 DE JUNIO DEL 2026",
+    "rows": [
+      {
+        "providerId": 12,
+        "providerName": "GSAU Pachuca, S.A. de C.V.",
+        "precio": 9,
+        "tiempoEntrega": 8,
+        "tiempoRespuesta": 9,
+        "financiamiento": 7,
+        "garantia": 8,
+        "total": 41,
+        "result": "CONFIABLE"
+      }
+    ]
+  }
+  ```
+- Incluye únicamente proveedores adjudicados en solicitudes `FINALIZADA` con Cuadro Comparativo dentro del periodo; muestra una fila por proveedor en orden alfabético (tomando su evaluación finalizada más reciente si ganó más de una vez en el periodo). Si no hay registros, responde `200` con `rows: []`.
+- Los puntajes de los 5 criterios (`0–9`) y `total` (`0–45`) se toman tal como están guardados en el Cuadro Comparativo; `result` es `"CONFIABLE"` cuando `total >= 6` y `"NO CONFIABLE"` cuando `total <= 5`.
+- **Errores:**
+  - `400 Bad Request` (`ValidationPipe` / validación de rango): falta `startDate` o `endDate`, formato distinto a `YYYY-MM-DD` o `startDate > endDate`.
+  - `403 Forbidden`: sin rol `recursos_materiales` o usuario inactivo.
+
+### Nuevo: `GET /api/v1/providers/evaluation-report/xlsx?startDate=YYYY-MM-DD&endDate=YYYY-MM-DD`
+
+- Mismos permisos, query params y errores que `GET /api/v1/providers/evaluation-report`.
+- Responde el archivo con `Content-Type` de Excel y `Content-Disposition` usando el nombre `reporte-evaluacion-proveedores-{startDate}_{endDate}.xlsx`.
+- Contenido: título del reporte, `periodLabel`, tabla con las 8 columnas del formato oficial (`PROVEEDORES`, 5 criterios, `TOTAL` y `RESULTADO`, sin `Fecha` ni `No. Solicitud`) y bloques marcados para pegar el encabezado institucional arriba y las firmas (`ELABORÓ` / `Vo. Bo.`) al final; sin logos, encabezado, firmas ni fórmulas.
+
+**Base de datos:** no requiere tablas ni columnas nuevas; consulta `purchase_requests`, `purchase_request_history`, `comparative_charts`, `comparative_chart_providers`, `comparative_chart_evaluations` y `providers`.
+
+**Qué hacer en el front (`sigmas`):** desde la bandeja `"Proveedores"`, habilitar el acceso al Reporte de Evaluación a Proveedores con selector de rango de fechas en calendario (`startDate`, `endDate`), mostrar la vista previa con los datos de `GET /api/v1/providers/evaluation-report` (sin recalcular totales ni resultados en el front, mostrando estado vacío cuando `rows` venga vacío) y el botón `"Descargar Excel"` llamando a `GET /api/v1/providers/evaluation-report/xlsx` con `responseType: 'blob'` y `descargarArchivo`.
 ## ✅ Documentos en solo lectura para Servicios Administrativos
 
 **Por qué:** Servicios Administrativos autoriza y finaliza la solicitud, así que necesita ver todos los documentos. Solo los consulta; no descarga ninguno. Reglas en `BUSINESS_RULES.md`, sección 14.1.
@@ -1084,3 +1129,4 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
 **Qué hacer en el front (`sigmas`):**
 - La vista previa del anexo se ve igual que el Excel.
 - El botón "Descargar Excel (.xlsx)" se habilita y llama a esta ruta.
+'

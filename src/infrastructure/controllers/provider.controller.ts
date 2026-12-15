@@ -9,16 +9,21 @@ import {
   Patch,
   Post,
   Query,
+  StreamableFile,
   UseFilters,
   UseGuards,
 } from '@nestjs/common';
 import type { Provider } from '../../business/provider.model';
+import type { ProviderEvaluationReport } from '../../business/provider-evaluation-report';
 import { ProviderLogicI } from '../../business/provider.ports';
 import { ROLE } from '../../business/role-codes';
+import { ProviderEvaluationReportXlsx } from '../xlsx/provider-evaluation-report.xlsx';
+import { XLSX_MIME_TYPE, attachmentDisposition } from '../xlsx/xlsx-layout';
 import { ClerkAuthGuard } from './guards/clerk-auth.guard';
 import { RequireRole, RolesGuard } from './guards/roles.guard';
 import {
   CreateProviderDto,
+  ProviderEvaluationReportQueryDto,
   ProviderQueryDto,
   UpdateProviderDto,
 } from './provider.dto';
@@ -29,7 +34,10 @@ import { ProviderExceptionFilter } from './provider-exception.filter';
 @UseFilters(ProviderExceptionFilter)
 @RequireRole(ROLE.RECURSOS_MATERIALES)
 export class ProviderController {
-  constructor(private readonly providerLogic: ProviderLogicI) {}
+  constructor(
+    private readonly providerLogic: ProviderLogicI,
+    private readonly evaluationReportXlsx: ProviderEvaluationReportXlsx,
+  ) {}
 
   @Get()
   @HttpCode(HttpStatus.OK)
@@ -37,6 +45,35 @@ export class ProviderController {
     return await this.providerLogic.getProviders({
       activeOnly: query.active !== false,
       search: query.search,
+    });
+  }
+
+  @Get('evaluation-report')
+  @HttpCode(HttpStatus.OK)
+  async getEvaluationReport(
+    @Query() query: ProviderEvaluationReportQueryDto,
+  ): Promise<ProviderEvaluationReport> {
+    return await this.providerLogic.getEvaluationReport({
+      startDate: query.startDate,
+      endDate: query.endDate,
+    });
+  }
+
+  @Get('evaluation-report/xlsx')
+  @HttpCode(HttpStatus.OK)
+  async downloadEvaluationReportXlsx(
+    @Query() query: ProviderEvaluationReportQueryDto,
+  ): Promise<StreamableFile> {
+    const report = await this.providerLogic.getEvaluationReport({
+      startDate: query.startDate,
+      endDate: query.endDate,
+    });
+    const file = await this.evaluationReportXlsx.build(report);
+    return new StreamableFile(file, {
+      type: XLSX_MIME_TYPE,
+      disposition: attachmentDisposition(
+        `reporte-evaluacion-proveedores-${report.startDate}_${report.endDate}.xlsx`,
+      ),
     });
   }
 

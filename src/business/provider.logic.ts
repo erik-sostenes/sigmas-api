@@ -8,6 +8,12 @@ import {
   normalizeRfc,
   normalizeRequiredTaxAddress,
 } from './provider.model';
+import {
+  buildProviderEvaluationReport,
+  validateEvaluationPeriod,
+  type ProviderEvaluationPeriod,
+  type ProviderEvaluationReport,
+} from './provider-evaluation-report';
 import { ProviderNotFoundError } from './provider.errors';
 import {
   type ListProvidersFilter,
@@ -69,5 +75,14 @@ export class ProviderLogic implements ProviderLogicI {
       throw new ProviderNotFoundError(id);
     }
     return updated;
+  }
+
+  async getEvaluationReport(
+    period: ProviderEvaluationPeriod,
+  ): Promise<ProviderEvaluationReport> {
+    const normalizedPeriod = validateEvaluationPeriod(period);
+    const sourceRows =
+      await this.providerRepository.findEvaluationReportRows(normalizedPeriod);
+    return buildProviderEvaluationReport(normalizedPeriod, sourceRows);
   }
 }

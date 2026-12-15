@@ -28,6 +28,22 @@ export class ProviderQueryDto {
   search?: string;
 }
 
+export class ProviderEvaluationReportQueryDto {
+  @IsNotEmpty({ message: 'startDate es obligatorio.' })
+  @IsString({ message: 'startDate debe ser texto.' })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'startDate debe tener formato YYYY-MM-DD.',
+  })
+  startDate: string;
+
+  @IsNotEmpty({ message: 'endDate es obligatorio.' })
+  @IsString({ message: 'endDate debe ser texto.' })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'endDate debe tener formato YYYY-MM-DD.',
+  })
+  endDate: string;
+}
+
 export class ProviderTaxAddressDto {
   @IsNotEmpty({ message: 'tipo_vialidad es obligatorio.' })
   @IsString({ message: 'tipo_vialidad debe ser texto.' })

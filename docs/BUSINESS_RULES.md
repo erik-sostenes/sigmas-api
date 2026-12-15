@@ -1,6 +1,6 @@
 # Reglas de negocio: solicitudes de compra (SIGMAS)
 
-Última actualización: 11 de diciembre de 2026
+Última actualización: 14 de diciembre de 2026
 
 Este documento es la **fuente de verdad** de las reglas de negocio. Si algo del código o de otro documento lo contradice, gana este archivo.
 
@@ -310,6 +310,11 @@ Referencias adicionales usadas para el Anexo Técnico ([sección 11](#11-anexo-t
 - [Formato oficial del Anexo Técnico](evidencia/formato-anexo-tecnico.jpg) y [Instructivo para requisitar el Anexo Técnico](evidencia/instructivo-anexo.tecnico.jpg) (ITSOEH, campos numerados 1–17; en SIGMAS los campos 15–17 de `Subtotal`, `IVA` y `Total` quedan descartados y no se guardan ni imprimen, al igual que los apartados de firmas y la hoja 2 / oficio de solicitud).
 - [Ejemplo real de Anexo Técnico](evidencia/ejemplo-anexo-tecnico.jpg) (proyecto de investigación en Ingeniería en Sistemas Computacionales), que incorpora la columna 15 `MES DE PROGRAMACIÓN DEL RECURSO` (`ago-26`), mantiene `CLAVE DE PROYECTO` opcional y refleja cómo la redacción libre en especificaciones cubre los requisitos del instructivo. Donde las claves del ejemplo (`PZ03`) o el cálculo de importe difieren del catálogo y reglas de SIGMAS, ganan las claves del catálogo del sistema y el cálculo `redondear(cantidad × P.U., 2)`.
 
+Referencias adicionales usadas para el Reporte de Evaluación a Proveedores ([sección 16](#16-reporte-de-evaluación-a-proveedores)):
+
+- [Formato oficial del Reporte de Evaluación a Proveedores](evidencia/formato-reporte-proveedores.jpg) e [Instructivo del Reporte de Evaluación a Proveedores](evidencia/instructivo-reporte-proveedores.jpg) (ITSOEH / SGI Grupo 4 Multisitios, campos numerados 1–5; en SIGMAS los puntajes de los 5 criterios se toman tal como están guardados en el Cuadro Comparativo en escala `0–9` con total `0–45`, en lugar de `1–2`, y el resultado se clasifica con umbral `>= 6` `CONFIABLE` / `<= 5` `NO CONFIABLE`, sujeto a cambios a último momento).
+- [Ejemplo real del Reporte de Evaluación a Proveedores, página 1](evidencia/ejemplo-reporte-proveedores1.jpg) y [página 2](evidencia/ejemplo-reporte-proveedores2.jpg) (confirman las 8 columnas de la tabla, el orden alfabético por proveedor y las firmas `ELABORÓ` / `Vo. Bo.`; en SIGMAS no se agregan columnas de `Fecha / No. Solicitud` por ahora y el archivo `.xlsx` omite logos, encabezado institucional y firmas dejando bloques marcados para pegarlos).
+
 ## 10. Cuadro comparativo (Adjudicación directa, Invitación y Licitación)
 
 ### 10.1 Alcance y relación con el flujo
@@ -321,7 +326,7 @@ El **Cuadro Comparativo** es el estudio de mercado formal que captura el Departa
 - **Descarga en Excel (`.xlsx`):** Guardar o actualizar el Cuadro Comparativo **no** cambia el estado de la solicitud ni inicia flujos digitales nuevos; habilita la descarga del archivo **Excel (`.xlsx`)** con cabecera, productos, cotizaciones, totales, criterios de evaluación, proveedor adjudicado, justificación y fecha de entrega, **sin logos, encabezado ni firmas**: el archivo deja bloques marcados para que Recursos Materiales los pegue. Sin fórmulas.
 - **Paso a Suficiencia, solo lectura y eliminación al rechazar:** La solicitud avanza a `PENDIENTE_APROBACION_SUFICIENCIA` únicamente cuando Recursos Materiales confirma el envío explícito a la segunda revisión de Suficiencia Presupuestal. A partir de ese momento, el Cuadro Comparativo queda en **solo lectura** (editar y eliminar se deshabilitan). Si la solicitud es rechazada por Recursos Materiales (`RECHAZA_RECURSOS`, previo aviso al usuario) o en segunda validación de Suficiencia (`RECHAZA_SUFICIENCIA_FINAL`), el Cuadro Comparativo guardado se **elimina automáticamente al momento del rechazo**.
 - **Fuera del alcance de esta sección** (el Anexo Técnico se documenta en la [sección 11](#11-anexo-técnico-adjudicación-directa-invitación-y-licitación), la administración de proveedores en la [sección 13](#13-proveedores-recursos-materiales), y los demás puntos se documentan aparte más adelante):
-  - Clasificación de proveedores (`Críticos` / `Únicos` / `Menores`) y evaluación trimestral acumulada de proveedores (*Reporte de Evaluación a Proveedores*, rangos 8–10 Confiable / 5–7 No confiable).
+  - **Reporte de Evaluación a Proveedores** (a partir de los puntajes guardados en el Cuadro Comparativo para solicitudes finalizadas): ver [sección 16](#16-reporte-de-evaluación-a-proveedores). (La clasificación `Críticos` / `Únicos` / `Menores` queda descartada: no aplica al sistema.)
   - Flujo de **Orden de Compra**: ver [sección 15](#15-orden-de-compra).
 
 ### 10.2 Reglas de negocio verificables (EARS)
@@ -545,7 +550,7 @@ La **segunda validación de suficiencia presupuestal** ocurre cuando Recursos Ma
 - **Criterio presupuestal sin bloqueo ni vuelta a líderes:** Cuando `total_amount_final` supera a `total_amount_estimated`, el sistema muestra una alerta visual destacada con la diferencia, pero la decisión queda a criterio de Suficiencia (no hay bloqueo automático ni regreso a los líderes de actividad).
 - **Decisión y retorno tras rechazo:** Aprobar (`APRUEBA_SUFICIENCIA`) solo requiere confirmación (justificación opcional), **no** genera archivos nuevos todavía y deja la solicitud sin posibilidad de modificación o devolución hacia atrás. Rechazar (`RECHAZA_SUFICIENCIA_FINAL`) exige justificación obligatoria, **elimina al momento** el Cuadro Comparativo y/o Anexo Técnico guardados (limpiando modalidad, proveedor adjudicado y montos finales) y **regresa la solicitud al solicitante** para que la edite y reinicie el flujo completo desde `SOLICITADO`.
 - **Exclusividad de documentos del estudio:** El Cuadro Comparativo (`CC-03`) y el Anexo Técnico (`AT-02`) permanecen bloqueados para Suficiencia; únicamente `recursos_materiales` los captura/edita y `servicios_administrativos` puede consultarlos en solo lectura dentro del detalle al finalizar.
-- **Fuera del alcance de esta sección:** La generación real en servidor de archivos `.xlsx` y el flujo de Orden de compra (ver [sección 14](#14-servicios-administrativos-revisa-y-reverso-de-solicitud) y [sección 16](#16-pendientes-por-definir)).
+- **Fuera del alcance de esta sección:** La generación real en servidor de archivos `.xlsx` y el flujo de Orden de compra (ver [sección 14](#14-servicios-administrativos-revisa-y-reverso-de-solicitud) y [sección 17](#17-pendientes-por-definir)).
 
 ### 12.2 Reglas de negocio verificables (EARS)
 
@@ -591,6 +596,7 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 - **Registro desde la bandeja `"Proveedores"`:** no existe agregado rápido desde las pantallas de compra; todo proveedor nuevo debe registrarse directamente desde la bandeja `"Proveedores"` de Recursos Materiales antes de seleccionarlo en una compra o cuadro comparativo.
 - **Bandeja de Proveedores (CRUD):** Recursos Materiales cuenta con una bandeja dedicada `"Proveedores"` para listar, buscar por nombre o RFC, filtrar por activos/inactivos, dar de alta proveedores (`rfc` de 12–13 caracteres normalizado a mayúsculas y único en BD, `name` y domicilio fiscal completo obligatorios, y campos opcionales `phone`, `email`, `bank` y `clabe`), editar sus datos y **desactivar** o reactivar proveedores (`is_active`).
 - **Sin borrado físico:** al eliminar un proveedor desde la bandeja solo se **desactiva** (`is_active = FALSE`) para preservar la integridad histórica de solicitudes y cuadros comparativos; un proveedor inactivo no puede seleccionarse en nuevas compras ni cuadros comparativos.
+- **Reporte de Evaluación a Proveedores:** desde la misma bandeja `"Proveedores"`, Recursos Materiales puede consultar la vista previa por periodo y descargar en Excel (`.xlsx`) el *Reporte de Evaluación a Proveedores* (ver [sección 16](#16-reporte-de-evaluación-a-proveedores)).
 
 ## 14. Servicios Administrativos ("Revisa") y Reverso de Solicitud
 
@@ -625,14 +631,14 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 | Anexo técnico | Recursos Materiales | Al guardarlo | Servicios Administrativos |
 | Orden de compra | Recursos Materiales | Al generarla (`AUTORIZA_ORDEN_COMPRA`) | Servicios Administrativos |
 | Solicitud, página 2 (reverso, campos 28–30) | Solicitante | Al existir la orden de compra | Servicios Administrativos |
+| Reporte de Evaluación a Proveedores | Recursos Materiales | Desde la bandeja de Proveedores (solicitudes `FINALIZADA` con Cuadro Comparativo en el periodo) | — |
 
 - La página 1 y la página 2 se descargan **por separado**: la página 1 se imprime y se firma primero; el reverso se imprime después sobre la misma hoja.
 - Servicios Administrativos **no descarga** documentos. Ve en solo lectura todos los que existan para la solicitud, según su tipo de compra, porque es quien autoriza y finaliza el trámite.
 - Servicios Administrativos consulta la página 1, la orden y el reverso con sus propias rutas (`review/:id/form`, `review/:id/purchase-order` y `review/:id/reverse`). La orden y el reverso aparecen cuando Recursos Materiales genera la orden.
 - Ningún archivo incluye logos ni encabezado institucional: dejan un bloque marcado para pegarlos.
 - El solicitante ve la página 1 en una vista previa antes de descargarla. La vista previa y el Excel salen de los mismos datos (`buildRequestForm`), con la cabecera en mayúsculas como el formato impreso.
-- La Solicitud (página 1) lleva los 6 recuadros de firma del formato con su cargo; el sistema precarga el nombre del solicitante y del líder de la actividad (con varias filas, el de la primera), y los demás se escriben en el Excel. El Cuadro Comparativo, el Anexo y la Orden de compra conservan el bloque para pegar firmas.
-- 🔜 Reporte de proveedores (Recursos Materiales): por definir.
+- La Solicitud (página 1) lleva los 6 recuadros de firma del formato con su cargo; el sistema precarga el nombre del solicitante y del líder de la actividad (con varias filas, el de la primera), y los demás se escriben en el Excel. El Cuadro Comparativo, el Anexo, la Orden de compra y el Reporte de Evaluación a Proveedores conservan el bloque para pegar firmas.
 
 ## 15. Orden de compra
 
@@ -670,7 +676,52 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 - Incluye la nota: "Para el procedimiento de pago, es necesario que el presente documento esté aceptado y firmado por el proveedor".
 - Se quitó la frase "La entrega de los bienes será en las instalaciones del ITSOEH", porque el domicilio de entrega se captura en cada orden.
 
-## 16. Pendientes por definir
+## 16. Reporte de Evaluación a Proveedores
+
+### 16.1 Alcance y relación con el flujo
+
+El **Reporte de Evaluación a Proveedores** permite al Departamento de Recursos Materiales y Servicios consultar en vista previa y descargar en Excel (`.xlsx`) la evaluación de proveedores adjudicados durante un periodo de fechas elegido en el calendario, sin crear una bandeja aparte ni requerir captura manual adicional ni tablas nuevas en base de datos.
+
+- **Acceso y permisos:** Se genera exclusivamente por usuarios activos con el rol **`recursos_materiales`** directamente desde la bandeja **`"Proveedores"`** ([sección 13](#13-proveedores-recursos-materiales)).
+- **Selección de periodo:** En la interfaz se define el rango de fechas mediante un calendario (`startDate` y `endDate`, inclusivos y con `startDate <= endDate`), que se formatea en el encabezado del reporte como `PERIODO DEL __ AL __ DEL __`.
+- **Qué solicitudes entran al periodo:** Únicamente las solicitudes en estado **`FINALIZADA`** (finalizadas por Servicios Administrativos) cuya fecha de finalización caiga dentro del periodo elegido y que cuenten con un **Cuadro Comparativo** guardado. Esto excluye automáticamente a `COMPRA_MOSTRADOR` y a las solicitudes de `COMPRA_INVITACION` o `COMPRA_LICITACION` finalizadas sin Cuadro Comparativo.
+- **Proveedor evaluado y deduplicación:** De cada Cuadro Comparativo se toma únicamente al **proveedor adjudicado** (`awarded_provider_id`). El reporte muestra **una fila por proveedor** en orden alfabético por nombre (`providers.name`); si un mismo proveedor resultó adjudicado en más de una solicitud finalizada dentro del periodo, se toma **su última evaluación** (la de la solicitud con fecha/hora de finalización más reciente; criterio sujeto a cambios a último momento).
+- **Origen de los puntajes:** Los 5 criterios (`PRECIO`, `TIEMPO_ENTREGA`, `TIEMPO_RESPUESTA`, `FINANCIAMIENTO`, `GARANTIA`) y el `TOTAL` se toman **tal como están guardados** en el Cuadro Comparativo (`comparative_chart_evaluations.score` en escala `0–9` y `comparative_chart_providers.total_score` en escala `0–45`), sin convertirlos a la escala `1–2` del instructivo en papel.
+- **Clasificación del resultado:** Si el puntaje total es **`>= 6`**, el resultado es **`CONFIABLE`**; si es **`<= 5`**, el resultado es **`NO CONFIABLE`** *(umbral sujeto a cambios a último momento; debe mantenerse centralizado en una sola constante de dominio)*.
+- **Columnas del reporte:** Respeta las 8 columnas del formato oficial (`PROVEEDORES`, los 5 criterios, `TOTAL` y `RESULTADO`), sin agregar columnas de `Fecha` ni `No. Solicitud` *(sujeto a cambios a último momento)*.
+- **Vista previa y descarga `.xlsx`:** La vista previa en pantalla y el archivo Excel (`.xlsx`) se generan a partir de los mismos datos calculados por el servidor. El `.xlsx` omite logos, encabezado institucional y firmas (`ELABORÓ` / `Vo. Bo.`), dejando bloques marcados para pegarlos (misma regla que Cuadro Comparativo, Anexo Técnico y Orden de Compra), y no incluye fórmulas.
+- **Descarte explícito:** La clasificación de proveedores (`Críticos` / `Únicos` / `Menores`) **no aplica** al sistema y queda descartada.
+
+### 16.2 Reglas de negocio verificables (EARS)
+
+Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A** = Análisis o cálculo (`Analysis`), **I** = Inspección de código/documento (`Inspection`), **D** = Demostración funcional (`Demonstration`).
+
+| ID | Patrón EARS | Regla | Verif. | Origen |
+|---|---|---|---|---|
+| `EP-01` | Ubicuo | El sistema debe restringir la consulta, vista previa y descarga del Excel (`.xlsx`) del *Reporte de Evaluación a Proveedores* exclusivamente a usuarios activos con el rol `recursos_materiales`, accediendo desde la bandeja `"Proveedores"`. | `T` | Seguridad / Decisión 14-dic |
+| `EP-02` | Si/entonces | Si se solicita el reporte sin `startDate` o `endDate`, con formato distinto a `YYYY-MM-DD`, o con `startDate > endDate`, entonces el sistema debe rechazar la petición con error de validación (`400`). | `T` | Integridad de consulta / Decisión 14-dic |
+| `EP-03` | Mientras | Cuando se consulta un periodo válido (`startDate` a `endDate`, inclusivos), el sistema debe incluir únicamente solicitudes en estado `FINALIZADA` cuya fecha de finalización pertenezca al rango y que cuenten con un Cuadro Comparativo guardado (excluyendo `COMPRA_MOSTRADOR` y solicitudes sin Cuadro Comparativo). | `T` | Flujo / Decisión 14-dic |
+| `EP-04` | Ubicuo | Por cada solicitud incluida, el sistema debe tomar únicamente la evaluación del proveedor adjudicado (`awarded_provider_id`) en el Cuadro Comparativo, ignorando a los otros dos proveedores cotizados. | `T` | Decisión 14-dic |
+| `EP-05` | Donde | Donde un mismo proveedor cuente con dos o más solicitudes finalizadas con Cuadro Comparativo dentro del mismo periodo, el sistema debe mostrar una sola fila para ese proveedor conservando únicamente los puntajes de su evaluación finalizada más reciente. | `T` | Decisión 14-dic |
+| `EP-06` | Ubicuo | El sistema debe ordenar las filas del reporte alfabéticamente por el nombre del proveedor (`providers.name`). | `T` | Ejemplo real / Decisión 14-dic |
+| `EP-07` | Ubicuo | El sistema debe reportar los 5 criterios (`PRECIO`, `TIEMPO_ENTREGA`, `TIEMPO_RESPUESTA`, `FINANCIAMIENTO`, `GARANTIA`) y el `TOTAL` tal como están guardados en el Cuadro Comparativo (`0–9` por criterio y `0–45` en total), sin transformarlos a escala `1–2`. | `T` | Decisión 14-dic |
+| `EP-08` | Ubicuo | El sistema debe calcular el resultado como `CONFIABLE` cuando `total >= 6` y `NO CONFIABLE` cuando `total <= 5`, manteniendo el umbral en una única constante de negocio. | `T` | Decisión 14-dic |
+| `EP-09` | Si/entonces | Si no existen solicitudes `FINALIZADA` con Cuadro Comparativo dentro del periodo consultado, entonces el sistema debe responder con éxito devolviendo la lista de filas vacía (y generar el `.xlsx` sin filas de datos) sin lanzar error. | `T` | Usabilidad / Decisión 14-dic |
+| `EP-10` | Ubicuo | La vista previa JSON y el archivo Excel (`.xlsx`) deben construirse a partir de los mismos datos y mostrar exactamente las 8 columnas del formato oficial (sin `Fecha` ni `No. Solicitud`). | `I` | Consistencia / Sec. 14.1 |
+| `EP-11` | Ubicuo | El archivo Excel (`.xlsx`) del reporte no debe incluir logos, encabezado institucional, nombres/firmas físicas (`ELABORÓ`, `Vo. Bo.`) ni fórmulas; debe dejar bloques marcados para que Recursos Materiales pegue encabezado y firmas. | `I` | Decisión 14-dic / `CC-30` |
+
+### 16.3 Trazabilidad contra el formato oficial (campos 1–5)
+
+| Campo del formato oficial | Nombre en el instructivo | Origen en SIGMAS / salida Excel (`.xlsx`) | Regla |
+|---|---|---|---|
+| `1` | Periodo de evaluación | `PERIODO DEL __ AL __ DEL __` formado con `startDate` y `endDate` del calendario | `EP-02`, `EP-10` |
+| `2` | Proveedores | `providers.name` del proveedor adjudicado (`awarded_provider_id`), 1 fila por proveedor en orden alfabético | `EP-04`, `EP-05`, `EP-06` |
+| `3` | Valores de los 5 criterios (`Precio`, `Tiempo de entrega`, `Tiempo de respuesta`, `Financiamiento`, `Garantía`) | `comparative_chart_evaluations.score` (`0–9`) de la última solicitud `FINALIZADA` del proveedor en el periodo | `EP-03`, `EP-05`, `EP-07` |
+| `4` | Total | `comparative_chart_providers.total_score` (`0–45`) guardado en el Cuadro Comparativo | `EP-07` |
+| `5` | Resultado | `CONFIABLE` (`total >= 6`) o `NO CONFIABLE` (`total <= 5`) | `EP-08` |
+| Pie | `ELABORÓ` / `Vo. Bo.` | **Excluidos del Excel (`.xlsx`).** El archivo deja un bloque marcado para pegar firmas | `EP-11` |
+
+## 17. Pendientes por definir
 
 1. Recursos materiales: el Cuadro Comparativo ya quedó definido en la [sección 10](#10-cuadro-comparativo-adjudicación-directa-invitación-y-licitación) y el Anexo Técnico en la [sección 11](#11-anexo-técnico-adjudicación-directa-invitación-y-licitación), así como la captura directa de 1 proveedor + 1 importe final para `COMPRA_MOSTRADOR`, la segmentación en subfolios ([sección 5.3](#53-segmentación-de-solicitudes)), el rechazo previo a 2ª Suficiencia ([sección 5.2](#52-rechazos)) y la gestión de proveedores ([sección 13](#13-proveedores-recursos-materiales)). Siguen pendientes:
    - El reparto presupuestal de `request_components` y actualización de `total_amount_estimated` entre la solicitud original y el subfolio derivado al segmentar.
@@ -699,7 +750,7 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
      - clasificar/cambiar tipo, segmentar en subfolios, capturar Mostrador, CRUD de Cuadro Comparativo y envío a segunda validación (`PENDIENTE_APROBACION_SUFICIENCIA`).
    - Ya implementado: módulo completo de BD/API/UI del **Anexo técnico** (`/api/v1/technical-annexes`) y el envío a `PENDIENTE_APROBACION_SUFICIENCIA` que exige Anexo Técnico en `COMPRA_INVITACION` / `COMPRA_LICITACION` (con captura `proveedor + subtotal + IVA` cuando no exista Cuadro Comparativo).
    - Pendiente de implementación: generación de archivos `.xlsx` **en el servidor** del Anexo Técnico, del frente de la solicitud (`formato-solicitud`) y del reverso (`formato-pagina2-solicitud`), según la [sección 14.1](#141-documentos-por-rol-decisión-14-dic). El Cuadro Comparativo y la Orden de compra ya se generan en el servidor.
-2. **Clasificación y evaluación trimestral de proveedores:** clasificación `Críticos` / `Únicos` / `Menores` y el *Reporte de Evaluación a Proveedores* trimestral (rangos 8–10 Confiable / 5–7 No confiable). El CRUD sobre las columnas actuales ya quedó definido en la [sección 13](#13-proveedores-recursos-materiales).
+2. **Reporte de Evaluación a Proveedores:** ya quedó definido en la [sección 16](#16-reporte-de-evaluación-a-proveedores) (backend implementado; pendiente de implementación en frontend). La clasificación `Críticos` / `Únicos` / `Menores` queda descartada porque no aplica al sistema. El CRUD sobre las columnas actuales de proveedores ya quedó definido en la [sección 13](#13-proveedores-recursos-materiales).
 3. **Frente oficial de la solicitud:** la Orden de compra ya está hecha (ver [sección 15](#15-orden-de-compra)); solo falta la impresión del frente de la Solicitud de Materiales y/o Servicios (campos 1–27), así como los campos de llenado posterior en RMyS (fecha de pedido, factura y recepción a entera satisfacción).
 4. **Solicitudes con varios componentes, actividades o fuentes de financiamiento:**
    - **Acuerdo conceptual:** el solicitante distribuye manualmente los montos estimados entre filas; después del estudio de mercado, Recursos Materiales distribuye los montos reales entre las actividades y la suma de esas distribuciones es el total final que aprueba Suficiencia en segunda revisión. Al generar/imprimir la Solicitud con varias filas, la cabecera muestra `VARIOS` en componente, actividad, fuente de financiamiento y sus claves (sin guardar estados ni registros nuevos) y el firmante del líder muestra el primer registro guardado.
