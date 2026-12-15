@@ -3,6 +3,11 @@ import type {
   Provider,
   UpdateProviderInput,
 } from './provider.model';
+import type {
+  ProviderEvaluationPeriod,
+  ProviderEvaluationReport,
+  ProviderEvaluationSourceRow,
+} from './provider-evaluation-report';
 
 export interface ListProvidersFilter {
   activeOnly?: boolean;
@@ -17,6 +22,9 @@ export abstract class ProviderLogicI {
     id: number,
     input: UpdateProviderInput,
   ): Promise<Provider>;
+  abstract getEvaluationReport(
+    period: ProviderEvaluationPeriod,
+  ): Promise<ProviderEvaluationReport>;
 }
 
 export abstract class ProviderRepositoryI {
@@ -29,4 +37,7 @@ export abstract class ProviderRepositoryI {
     id: number,
     input: UpdateProviderInput,
   ): Promise<Provider | null>;
+  abstract findEvaluationReportRows(
+    period: ProviderEvaluationPeriod,
+  ): Promise<ProviderEvaluationSourceRow[]>;
 }

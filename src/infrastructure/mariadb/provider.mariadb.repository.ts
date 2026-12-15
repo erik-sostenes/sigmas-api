@@ -11,6 +11,10 @@ import {
   type TaxAddressKey,
   type UpdateProviderInput,
 } from '../../business/provider.model';
+import type {
+  ProviderEvaluationPeriod,
+  ProviderEvaluationSourceRow,
+} from '../../business/provider-evaluation-report';
 import { ProviderRfcAlreadyExistsError } from '../../business/provider.errors';
 import {
   type ListProvidersFilter,
@@ -46,6 +50,17 @@ type ProviderRow = {
   bank: string | null;
   clabe: string | null;
 } & Record<TaxAddressColumn, string | null>;
+
+type ProviderEvaluationReportDbRow = {
+  provider_id: number | bigint;
+  provider_name: string;
+  precio: number | bigint | string;
+  tiempo_entrega: number | bigint | string;
+  tiempo_respuesta: number | bigint | string;
+  financiamiento: number | bigint | string;
+  garantia: number | bigint | string;
+  total: number | bigint | string;
+};
 
 export const TAX_ADDRESS_COLUMN_LIST = TAX_ADDRESS_KEYS.map(
   (key) => TAX_ADDRESS_COLUMNS[key],
@@ -230,6 +245,69 @@ export class ProviderMariaDBRepository implements ProviderRepositoryI {
     }
 
     return await this.findById(id);
+  }
+
+  async findEvaluationReportRows(
+    period: ProviderEvaluationPeriod,
+  ): Promise<ProviderEvaluationSourceRow[]> {
+    const rows = await this.pool.execute<ProviderEvaluationReportDbRow[]>(
+      `WITH finalized_requests AS (
+         SELECT pr.id AS purchase_request_id,
+                MAX(prh.created_at) AS finalized_at
+         FROM purchase_requests pr
+         INNER JOIN purchase_request_history prh
+           ON prh.purchase_request_id = pr.id
+          AND prh.status_after = 'FINALIZADA'
+         WHERE pr.status = 'FINALIZADA'
+         GROUP BY pr.id
+       ),
+       ranked_evaluations AS (
+         SELECT cc.awarded_provider_id AS provider_id,
+                p.name AS provider_name,
+                ccp.id AS comparative_chart_provider_id,
+                ccp.total_score AS total,
+                ROW_NUMBER() OVER (
+                  PARTITION BY cc.awarded_provider_id
+                  ORDER BY fr.finalized_at DESC, fr.purchase_request_id DESC
+                ) AS rn
+         FROM finalized_requests fr
+         INNER JOIN comparative_charts cc
+           ON cc.purchase_request_id = fr.purchase_request_id
+         INNER JOIN comparative_chart_providers ccp
+           ON ccp.comparative_chart_id = cc.id
+          AND ccp.provider_id = cc.awarded_provider_id
+         INNER JOIN providers p
+           ON p.id = cc.awarded_provider_id
+         WHERE fr.finalized_at >= TIMESTAMP(?)
+           AND fr.finalized_at < TIMESTAMP(DATE_ADD(?, INTERVAL 1 DAY))
+       )
+       SELECT re.provider_id,
+              re.provider_name,
+              COALESCE(MAX(CASE WHEN cce.criterion = 'PRECIO' THEN cce.score END), 0) AS precio,
+              COALESCE(MAX(CASE WHEN cce.criterion = 'TIEMPO_ENTREGA' THEN cce.score END), 0) AS tiempo_entrega,
+              COALESCE(MAX(CASE WHEN cce.criterion = 'TIEMPO_RESPUESTA' THEN cce.score END), 0) AS tiempo_respuesta,
+              COALESCE(MAX(CASE WHEN cce.criterion = 'FINANCIAMIENTO' THEN cce.score END), 0) AS financiamiento,
+              COALESCE(MAX(CASE WHEN cce.criterion = 'GARANTIA' THEN cce.score END), 0) AS garantia,
+              re.total
+       FROM ranked_evaluations re
+       LEFT JOIN comparative_chart_evaluations cce
+         ON cce.comparative_chart_provider_id = re.comparative_chart_provider_id
+       WHERE re.rn = 1
+       GROUP BY re.provider_id, re.provider_name, re.total
+       ORDER BY re.provider_name ASC`,
+      [period.startDate, period.endDate],
+    );
+
+    return rows.map((row) => ({
+      providerId: Number(row.provider_id),
+      providerName: row.provider_name,
+      precio: Number(row.precio),
+      tiempoEntrega: Number(row.tiempo_entrega),
+      tiempoRespuesta: Number(row.tiempo_respuesta),
+      financiamiento: Number(row.financiamiento),
+      garantia: Number(row.garantia),
+      total: Number(row.total),
+    }));
   }
 
   private mapRow(row: ProviderRow): Provider {
