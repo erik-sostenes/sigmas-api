@@ -31,7 +31,7 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 | `GET /api/v1/purchase-requests/mine/:id/xlsx` | ✅ | Nuevo (14-dic). El solicitante descarga la página 1 de la solicitud en Excel desde `APRUEBA_SUFICIENCIA` |
 | `GET /api/v1/purchase-requests/mine/:id/reverse/xlsx` | ✅ | Nuevo (14-dic). El solicitante descarga el reverso (página 2) en Excel cuando ya existe la orden de compra |
 | `/api/v1/purchase-orders`                                                    | ✅      | Nuevo. Orden de compra: consultar, generar y descargar en Excel                                                |
-| `GET /api/v1/providers/evaluation-report` y `/xlsx`                          | 🔜      | Nuevo (14-dic). Vista previa JSON y descarga Excel del Reporte de Evaluación a Proveedores por periodo (`recursos_materiales`) |
+| `GET /api/v1/providers/evaluation-report` y `/xlsx`                          | ✅      | Nuevo (14-dic). Vista previa JSON y descarga Excel del Reporte de Evaluación a Proveedores por periodo (`recursos_materiales`) |
 
 ---
 
@@ -1046,7 +1046,7 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
 
 ---
 
-## 🔜 Reporte de Evaluación a Proveedores
+## ✅ Reporte de Evaluación a Proveedores
 
 **Por qué:** Recursos Materiales genera el *Reporte de Evaluación a Proveedores* directamente desde la bandeja `"Proveedores"` seleccionando un rango de fechas en calendario, con base en las solicitudes `FINALIZADA` que cuentan con Cuadro Comparativo (`BUSINESS_RULES.md`, sección 16).
 
