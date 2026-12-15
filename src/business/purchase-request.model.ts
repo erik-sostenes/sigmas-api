@@ -60,6 +60,15 @@ export const FINAL_REGISTRATION_PURCHASE_TYPES: readonly PurchaseType[] = [
   'COMPRA_LICITACION',
 ];
 
+export function usesFinalRegistration(
+  purchaseType: PurchaseType | null,
+): boolean {
+  return (
+    purchaseType !== null &&
+    FINAL_REGISTRATION_PURCHASE_TYPES.includes(purchaseType)
+  );
+}
+
 export type PurchaseRequestProps = {
   id?: PurchaseRequestID;
   parentRequestId?: string | null;

@@ -1,12 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import {
   EDITABLE_REJECTION_STATUSES,
-  FINAL_REGISTRATION_PURCHASE_TYPES,
   PurchaseRequest,
   type PurchaseRequestID,
   type PurchaseRequestProps,
   type PurchaseType,
   type RequestStatus,
+  usesFinalRegistration,
 } from '../../business/purchase-request.model';
 import {
   RequestComponent,
@@ -1008,10 +1008,7 @@ export class PurchaseRequestRepository
       if (!row) {
         return false;
       }
-      if (
-        !row.purchase_type ||
-        !FINAL_REGISTRATION_PURCHASE_TYPES.includes(row.purchase_type)
-      ) {
+      if (!usesFinalRegistration(row.purchase_type)) {
         throw new InvalidPurchaseTypeForActionError(action, row.purchase_type);
       }
 

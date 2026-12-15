@@ -34,6 +34,7 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 | `GET /api/v1/providers/evaluation-report` y `/xlsx`                          | ✅      | Nuevo (14-dic). Vista previa JSON y descarga Excel del Reporte de Evaluación a Proveedores por periodo (`recursos_materiales`) |
 | `POST .../resources/:id/register-final` | ✅ | Nuevo (15-dic). Invitación y Licitación: Recursos Materiales registra proveedor y monto final → `FINALIZADA` |
 | `POST .../resources/:id/send-to-sufficiency` | ✅ | Actualización (15-dic). Solo Mostrador y Adjudicación directa; el body queda con `componentFinalAmounts` |
+| `GET .../mine/:id/form`, `/xlsx`, `/reverse` y `/reverse/xlsx` | ✅ | Actualización (15-dic). Invitación y Licitación: disponibles en `FINALIZADA` sin orden; importe por renglón y fechas en `null` |
 
 ---
 
@@ -1180,7 +1181,18 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
 - **Bandeja de Servicios Administrativos (`GET /purchase-requests/review`):** ya no muestra solicitudes de Invitación ni Licitación (`IL-03`).
 - **Estados:** se permite la transición `EN_REVISION_RECURSOS → FINALIZADA`, solo por esta ruta.
 
+### Documentos del solicitante en Invitación y Licitación (sin orden de compra)
+
+- **Página 1** (`GET /mine/:id/form` y `/mine/:id/xlsx`): disponible en `FINALIZADA`. `items[].amount` llega en `null` y el Excel deja el importe de cada renglón en blanco (`IL-06`). Los totales sí salen del registro final.
+- **Reverso** (`GET /mine/:id/reverse` y `/mine/:id/reverse/xlsx`): disponible en `FINALIZADA` sin orden de compra (`IL-04`).
+  - `providerName` y los datos bancarios salen del proveedor registrado.
+  - `netAmount` es `totalAmountFinal` y `amountInWords` se calcula de ese monto.
+  - `orderDate` y `deliveryDate` llegan en `null` y el Excel las deja en blanco (`IL-05`).
+- **Cambio de tipo en la respuesta:** `RequestFormItem.amount` pasa a `number | null` y `RequestReverseForm.orderDate` / `deliveryDate` pasan a `string | null`. En las demás modalidades siguen llegando con valor.
+- **Errores:** antes de `FINALIZADA` responden `409 RequestDocumentNotAvailableError` con "… está disponible cuando Recursos Materiales registra el proveedor y el monto final."
+
 **Qué hacer en el front (`sigmas`):**
 - En Recursos Materiales, para Invitación y Licitación, cambiar "Enviar a Suficiencia" por "Registrar proveedor y monto final", que llama esta ruta con el mismo formulario de proveedor, subtotal e IVA.
 - Quitar la opción de Cuadro Comparativo en esas modalidades.
 - `send-to-sufficiency` deja de mandar `awardedProviderId`, `finalSubtotal` y `finalIva`.
+- En "Mis solicitudes", habilitar "Imprimir solicitud" y el reverso en `FINALIZADA` para Invitación y Licitación, sin esperar la orden de compra. Las vistas previas muestran en blanco el importe `null` y las fechas `null`.
