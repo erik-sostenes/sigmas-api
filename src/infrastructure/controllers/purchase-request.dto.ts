@@ -307,31 +307,31 @@ export class ComponentFinalAmountDto {
 
 export class SendToSufficiencyDto {
   @IsOptional()
+  @IsArray({ message: 'componentFinalAmounts debe ser un arreglo.' })
+  @ValidateNested({ each: true })
+  @Type(() => ComponentFinalAmountDto)
+  componentFinalAmounts?: ComponentFinalAmountDto[];
+}
+
+// Invitación y Licitación: proveedor y monto final del procedimiento (AT-06).
+export class RegisterFinalAwardDto extends SendToSufficiencyDto {
   @IsInt({ message: 'awardedProviderId debe ser un número entero.' })
   @Min(1, { message: 'awardedProviderId debe ser al menos 1.' })
-  awardedProviderId?: number;
+  awardedProviderId: number;
 
-  @IsOptional()
   @IsNumber(
     { maxDecimalPlaces: 2 },
     { message: 'finalSubtotal debe tener máximo 2 decimales.' },
   )
   @Min(0.01, { message: 'finalSubtotal debe ser mayor a 0.' })
-  finalSubtotal?: number;
+  finalSubtotal: number;
 
-  @IsOptional()
   @IsNumber(
     { maxDecimalPlaces: 2 },
     { message: 'finalIva debe tener máximo 2 decimales.' },
   )
   @Min(0, { message: 'finalIva debe ser mayor o igual a 0.' })
-  finalIva?: number;
-
-  @IsOptional()
-  @IsArray({ message: 'componentFinalAmounts debe ser un arreglo.' })
-  @ValidateNested({ each: true })
-  @Type(() => ComponentFinalAmountDto)
-  componentFinalAmounts?: ComponentFinalAmountDto[];
+  finalIva: number;
 }
 
 export class FinalizeReviewDto {

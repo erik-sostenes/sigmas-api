@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
+  FINAL_REGISTRATION_PURCHASE_TYPES,
   PurchaseRequest,
   PurchaseRequestID,
   type RequestStatus,
@@ -16,6 +17,7 @@ import {
   type PaginatedPurchaseRequests,
   type DocumentInbox,
   type PurchaseRequestView,
+  type RegisterFinalAwardInput,
   type SaveCounterPurchaseInput,
   type SegmentRequestInput,
   type SegmentRequestResult,
@@ -77,7 +79,11 @@ const INBOX_VISIBILITY: Record<Inbox, InboxVisibility> = {
   leader: { kind: 'leader' },
   sufficiency: { kind: 'statuses', statuses: SUFFICIENCY_VISIBLE_STATUSES },
   resources: { kind: 'statuses', statuses: RESOURCES_VISIBLE_STATUSES },
-  review: { kind: 'statuses', statuses: REVIEW_VISIBLE_STATUSES },
+  review: {
+    kind: 'statuses',
+    statuses: REVIEW_VISIBLE_STATUSES,
+    excludedPurchaseTypes: FINAL_REGISTRATION_PURCHASE_TYPES,
+  },
 };
 
 @Injectable()
@@ -321,6 +327,21 @@ export class PurchaseRequestLogic implements PurchaseRequestLogicI {
   ): Promise<PurchaseRequestView> {
     const found =
       await this.purchaseRequestRepository.sendToSufficiencyWithLock(input);
+    if (!found) {
+      throw new PurchaseRequestNotFoundError(input.purchaseRequestId);
+    }
+    return await this.getInboxItem(
+      'resources',
+      input.userId,
+      input.purchaseRequestId,
+    );
+  }
+
+  async registerFinalAward(
+    input: RegisterFinalAwardInput,
+  ): Promise<PurchaseRequestView> {
+    const found =
+      await this.purchaseRequestRepository.registerFinalAwardWithLock(input);
     if (!found) {
       throw new PurchaseRequestNotFoundError(input.purchaseRequestId);
     }

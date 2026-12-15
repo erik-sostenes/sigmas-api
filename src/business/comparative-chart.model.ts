@@ -19,10 +19,9 @@ export const EVALUATION_CRITERION_LABELS: Record<EvaluationCriterion, string> =
     GARANTIA: 'Garantía por defecto o vicio oculto',
   };
 
+// Invitación y Licitación hacen su estudio de mercado fuera del sistema (CC-01).
 export const COMPARATIVE_CHART_PURCHASE_TYPES: readonly PurchaseType[] = [
   'COMPRA_ADJ_DIRECTA',
-  'COMPRA_INVITACION',
-  'COMPRA_LICITACION',
 ];
 
 export interface ChartProductReference {
