@@ -1136,7 +1136,6 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
 **Qué hacer en el front (`sigmas`):**
 - La vista previa del anexo se ve igual que el Excel.
 - El botón "Descargar Excel (.xlsx)" se habilita y llama a esta ruta.
-'
 
 ---
 
