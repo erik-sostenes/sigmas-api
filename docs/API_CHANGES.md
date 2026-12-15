@@ -1110,4 +1110,23 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
 - Los mensajes del `409` cambian a "… está disponible cuando …", porque ahora también los recibe quien solo consulta. El código de error no cambia.
 
 **Qué hacer en el front (`sigmas`):** en el detalle de Revisa, una fila de documentos con Solicitud, Cuadro o Anexo, Orden de compra y Reverso. Abren las mismas vistas previas sin el botón de descargar. Orden y reverso quedan deshabilitados con aviso ámbar mientras `hasPurchaseOrder` sea `false`.
+
+---
+
+## ✅ Excel del Anexo Técnico
+
+**Por qué:** el Anexo Técnico solo tenía vista previa en pantalla y el botón de descarga estaba deshabilitado. Reglas `AT-16`, `AT-19` y `AT-20` en `BUSINESS_RULES.md`.
+
+### Nuevo: `GET /api/v1/technical-annexes/:id/xlsx`
+
+- Solo `recursos_materiales`, igual que guardar o editar el anexo. Servicios Administrativos lo consulta con `GET /technical-annexes/:id`, sin descarga.
+- Nombre del archivo: `anexo-tecnico-{folio}.xlsx`.
+- Contenido: hoja horizontal con las 15 columnas de `previewRows` (campos 1 a 14 del formato oficial más "MES DE PROGRAMACIÓN DEL RECURSO"), un renglón por partida.
+- Igual que el ejemplo real, no lleva el renglón con los números de campo (1 a 14), Subtotal, IVA, Total ni firmas.
+- El encabezado institucional va como bloque marcado para pegarlo, igual que en los otros formatos.
+- **Errores:** `403` sin rol `recursos_materiales` y `404 TechnicalAnnexNotFoundError` si no existe.
+
+**Qué hacer en el front (`sigmas`):**
+- La vista previa del anexo se ve igual que el Excel.
+- El botón "Descargar Excel (.xlsx)" se habilita y llama a esta ruta.
 '

@@ -9,6 +9,7 @@ import {
   TechnicalAnnexRepositoryI,
 } from './business/technical-annex.ports';
 import { TechnicalAnnexRepository } from './infrastructure/mariadb/technical-annex.repository';
+import { TechnicalAnnexXlsx } from './infrastructure/xlsx/technical-annex.xlsx';
 
 @Module({
   imports: [MariaDbModule, ViewerModule, PurchaseRequestModule],
@@ -19,6 +20,7 @@ import { TechnicalAnnexRepository } from './infrastructure/mariadb/technical-ann
       provide: TechnicalAnnexRepositoryI,
       useClass: TechnicalAnnexRepository,
     },
+    TechnicalAnnexXlsx,
   ],
 })
 export class TechnicalAnnexModule {}
