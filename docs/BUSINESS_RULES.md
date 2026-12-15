@@ -635,6 +635,7 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 
 - La página 1 y la página 2 se descargan **por separado**: la página 1 se imprime y se firma primero; el reverso se imprime después sobre la misma hoja.
 - Servicios Administrativos **no descarga** documentos. Ve en solo lectura todos los que existan para la solicitud, según su tipo de compra, porque es quien autoriza y finaliza el trámite.
+- Servicios Administrativos consulta la página 1, la orden y el reverso con sus propias rutas (`review/:id/form`, `review/:id/purchase-order` y `review/:id/reverse`). La orden y el reverso aparecen cuando Recursos Materiales genera la orden.
 - Ningún archivo incluye logos ni encabezado institucional: dejan un bloque marcado para pegarlos.
 - El solicitante ve la página 1 en una vista previa antes de descargarla. La vista previa y el Excel salen de los mismos datos (`buildRequestForm`), con la cabecera en mayúsculas como el formato impreso.
 - La Solicitud (página 1) lleva los 6 recuadros de firma del formato con su cargo; el sistema precarga el nombre del solicitante y del líder de la actividad (con varias filas, el de la primera), y los demás se escriben en el Excel. El Cuadro Comparativo, el Anexo, la Orden de compra y el Reporte de Evaluación a Proveedores conservan el bloque para pegar firmas.

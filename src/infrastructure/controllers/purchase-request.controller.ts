@@ -25,6 +25,7 @@ import {
 import { PurchaseRequest } from '../../business/purchase-request.model';
 import { RequestComponent } from '../../business/request-component.model';
 import { ProductItem } from '../../business/product-item.model';
+import type { PurchaseOrderView } from '../../business/purchase-order.ports';
 import type { RequestForm } from '../../business/request-form';
 import type { RequestReverseForm } from '../../business/request-reverse-form';
 import { ROLE } from '../../business/role-codes';
@@ -131,7 +132,8 @@ export class PurchaseRequestController {
     @CurrentViewer() viewer: Viewer,
     @Param('id', new ParseUUIDPipe()) id: string,
   ): Promise<RequestForm> {
-    return await this.purchaseRequestLogic.getRequestFormAsRequester(
+    return await this.purchaseRequestLogic.getRequestForm(
+      'mine',
       viewer.userId,
       id,
     );
@@ -145,7 +147,8 @@ export class PurchaseRequestController {
     @CurrentViewer() viewer: Viewer,
     @Param('id', new ParseUUIDPipe()) id: string,
   ): Promise<StreamableFile> {
-    const form = await this.purchaseRequestLogic.getRequestFormAsRequester(
+    const form = await this.purchaseRequestLogic.getRequestForm(
+      'mine',
       viewer.userId,
       id,
     );
@@ -164,7 +167,8 @@ export class PurchaseRequestController {
     @CurrentViewer() viewer: Viewer,
     @Param('id', new ParseUUIDPipe()) id: string,
   ): Promise<RequestReverseForm> {
-    return await this.purchaseRequestLogic.getReverseFormAsRequester(
+    return await this.purchaseRequestLogic.getReverseForm(
+      'mine',
       viewer.userId,
       id,
     );
@@ -178,7 +182,8 @@ export class PurchaseRequestController {
     @CurrentViewer() viewer: Viewer,
     @Param('id', new ParseUUIDPipe()) id: string,
   ): Promise<StreamableFile> {
-    const form = await this.purchaseRequestLogic.getReverseFormAsRequester(
+    const form = await this.purchaseRequestLogic.getReverseForm(
+      'mine',
       viewer.userId,
       id,
     );
@@ -507,6 +512,48 @@ export class PurchaseRequestController {
   ): Promise<PurchaseRequestView> {
     return await this.purchaseRequestLogic.getInboxItem(
       'review',
+      viewer.userId,
+      id,
+    );
+  }
+
+  // Documentos en solo lectura para Servicios Administrativos (sección 14.1).
+  @Get('review/:id/form')
+  @RequireRole(ROLE.SERVICIOS_ADMINISTRATIVOS)
+  @HttpCode(HttpStatus.OK)
+  async getReviewForm(
+    @CurrentViewer() viewer: Viewer,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ): Promise<RequestForm> {
+    return await this.purchaseRequestLogic.getRequestForm(
+      'review',
+      viewer.userId,
+      id,
+    );
+  }
+
+  @Get('review/:id/reverse')
+  @RequireRole(ROLE.SERVICIOS_ADMINISTRATIVOS)
+  @HttpCode(HttpStatus.OK)
+  async getReviewReverseForm(
+    @CurrentViewer() viewer: Viewer,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ): Promise<RequestReverseForm> {
+    return await this.purchaseRequestLogic.getReverseForm(
+      'review',
+      viewer.userId,
+      id,
+    );
+  }
+
+  @Get('review/:id/purchase-order')
+  @RequireRole(ROLE.SERVICIOS_ADMINISTRATIVOS)
+  @HttpCode(HttpStatus.OK)
+  async getReviewPurchaseOrder(
+    @CurrentViewer() viewer: Viewer,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ): Promise<PurchaseOrderView> {
+    return await this.purchaseRequestLogic.getPurchaseOrderAsReview(
       viewer.userId,
       id,
     );
