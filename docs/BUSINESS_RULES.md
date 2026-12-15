@@ -537,7 +537,7 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 
 ### 11.4 Nota sobre catálogo de presupuestos
 
-En el formato e instructivo oficial se contempla la combinación `Federal/Fiscal`. Esta fuente de financiamiento se agregará más adelante al catálogo `funding_sources` sin cambiar las reglas de esta sección.
+En el formato e instructivo oficial se contempla la combinación `Federal/Fiscal`. Ya está en el catálogo `funding_sources` con la clave `25/11` ("Recurso Federal/Fiscal") y no cambia las reglas de esta sección.
 
 ### 11.5 Registro final en Invitación y Licitación (decisión 15-dic)
 
@@ -739,7 +739,6 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 1. Recursos materiales: el Cuadro Comparativo ya quedó definido en la [sección 10](#10-cuadro-comparativo-adjudicación-directa) y el Anexo Técnico en la [sección 11](#11-anexo-técnico-adjudicación-directa-invitación-y-licitación), así como la captura directa de 1 proveedor + 1 importe final para `COMPRA_MOSTRADOR`, la segmentación en subfolios ([sección 5.3](#53-segmentación-de-solicitudes)), el rechazo previo a 2ª Suficiencia ([sección 5.2](#52-rechazos)) y la gestión de proveedores ([sección 13](#13-proveedores-recursos-materiales)). Siguen pendientes:
    - El reparto presupuestal de `request_components` y actualización de `total_amount_estimated` entre la solicitud original y el subfolio derivado al segmentar.
    - Cómo se asigna cada solicitud a una persona dentro del área y si existe un caso "sin proveedor".
-   - Agregar la fuente de financiamiento `Federal/Fiscal` al catálogo `funding_sources`.
    - Estructura confirmada de bandejas de Recursos Materiales:
 
      | Bandeja | Contenido |
