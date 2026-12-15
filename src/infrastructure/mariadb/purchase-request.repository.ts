@@ -66,6 +66,7 @@ import {
 } from '../../business/purchase-request.stages';
 import { ROLE } from '../../business/role-codes';
 import { MariaDBRepository, type Row, type Tx } from './mariadb.repository';
+import { roundMoney } from '../../business/money';
 
 type DatabasePurchaseRequestRow = {
   id: string;
@@ -178,9 +179,6 @@ type FinalAward = {
   finalRetentionIsr: number;
   finalTotal: number;
 };
-
-const roundMoney = (value: number): number =>
-  Math.round((value + Number.EPSILON) * 100) / 100;
 
 type VisibilitySql = {
   // Condición del WHERE sobre pr (puede usar me.uid)

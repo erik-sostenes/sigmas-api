@@ -17,6 +17,7 @@ import {
   RejectionJustificationRequiredError,
   FinalSufficiencyDataIncompleteError,
 } from './purchase-request.errors';
+import { roundMoney } from './money';
 
 export type PurchaseRequestID = string;
 
@@ -190,9 +191,6 @@ const assertValidIsoIds = (isoIds: number[]): number[] => {
   }
   return normalized;
 };
-
-const roundMoney = (value: number): number =>
-  Math.round((value + Number.EPSILON) * 100) / 100;
 
 export class PurchaseRequest {
   readonly id?: PurchaseRequestID;
