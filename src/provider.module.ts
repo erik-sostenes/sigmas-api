@@ -5,6 +5,7 @@ import { ProviderController } from './infrastructure/controllers/provider.contro
 import { ProviderLogic } from './business/provider.logic';
 import { ProviderLogicI, ProviderRepositoryI } from './business/provider.ports';
 import { ProviderMariaDBRepository } from './infrastructure/mariadb/provider.mariadb.repository';
+import { ProviderEvaluationReportXlsx } from './infrastructure/xlsx/provider-evaluation-report.xlsx';
 
 @Module({
   imports: [MariaDbModule, ViewerModule],
@@ -12,6 +13,7 @@ import { ProviderMariaDBRepository } from './infrastructure/mariadb/provider.mar
   providers: [
     { provide: ProviderLogicI, useClass: ProviderLogic },
     { provide: ProviderRepositoryI, useClass: ProviderMariaDBRepository },
+    ProviderEvaluationReportXlsx,
   ],
   exports: [ProviderLogicI, ProviderRepositoryI],
 })
