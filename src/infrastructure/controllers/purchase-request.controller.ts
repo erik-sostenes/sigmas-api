@@ -26,6 +26,7 @@ import { PurchaseRequest } from '../../business/purchase-request.model';
 import { RequestComponent } from '../../business/request-component.model';
 import { ProductItem } from '../../business/product-item.model';
 import type { PurchaseOrderView } from '../../business/purchase-order.ports';
+import type { RaasReport } from '../../business/raas-report';
 import type { RequestForm } from '../../business/request-form';
 import type { RequestReverseForm } from '../../business/request-reverse-form';
 import { ROLE } from '../../business/role-codes';
@@ -47,6 +48,8 @@ import {
   FinalizeReviewDto,
 } from './purchase-request.dto';
 import { PurchaseRequestExceptionFilter } from './domain-exception.filter';
+import { ReportPeriodQueryDto } from './report-period.dto';
+import { ReportPeriodExceptionFilter } from './report-period-exception.filter';
 import { PurchaseRequestXlsx } from '../xlsx/purchase-request.xlsx';
 import { PurchaseRequestReverseXlsx } from '../xlsx/purchase-request-reverse.xlsx';
 import { XLSX_MIME_TYPE, attachmentDisposition } from '../xlsx/xlsx-layout';
@@ -74,7 +77,7 @@ const toInboxFilters = (
 // El usuario siempre sale del token; el cliente no manda nada que amplíe lo que ve.
 @Controller('api/v1/purchase-requests')
 @UseGuards(ClerkAuthGuard, RolesGuard)
-@UseFilters(PurchaseRequestExceptionFilter)
+@UseFilters(PurchaseRequestExceptionFilter, ReportPeriodExceptionFilter)
 export class PurchaseRequestController {
   constructor(
     private readonly purchaseRequestLogic: PurchaseRequestLogicI,
@@ -367,6 +370,19 @@ export class PurchaseRequestController {
       viewer.userId,
       toInboxFilters(query),
     );
+  }
+
+  // Antes de 'resources/:id': si no, 'raas' se interpretaría como id.
+  @Get('resources/raas')
+  @RequireRole(ROLE.RECURSOS_MATERIALES)
+  @HttpCode(HttpStatus.OK)
+  async getRaasReport(
+    @Query() query: ReportPeriodQueryDto,
+  ): Promise<RaasReport> {
+    return await this.purchaseRequestLogic.getRaasReport({
+      startDate: query.startDate,
+      endDate: query.endDate,
+    });
   }
 
   // Antes de 'resources/:id': si no, 'summary' se interpretaría como id.
