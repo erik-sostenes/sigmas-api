@@ -1,5 +1,5 @@
 import type { PurchaseType, RequestStatus } from './purchase-request.model';
-import { formatMoney, roundMoney } from './money';
+import { formatMoney, MAX_UNIT_PRICE, roundMoney } from './money';
 import {
   PurchaseOrderRequestInvalidError,
   PurchaseOrderValidationError,
@@ -110,6 +110,11 @@ function priceLines(
       unitPrice,
       `El precio unitario del renglón ${line.position + 1}`,
     );
+    if (rounded > MAX_UNIT_PRICE) {
+      throw new PurchaseOrderValidationError(
+        `El precio unitario del renglón ${line.position + 1} no puede ser mayor a ${formatMoney(MAX_UNIT_PRICE)}.`,
+      );
+    }
     return {
       ...line,
       unitPrice: rounded,

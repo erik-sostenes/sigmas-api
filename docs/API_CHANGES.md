@@ -37,6 +37,7 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 | `GET .../mine/:id/form`, `/xlsx`, `/reverse` y `/reverse/xlsx` | ✅ | Actualización (15-dic). Invitación y Licitación: disponibles en `FINALIZADA` sin orden; importe por renglón y fechas en `null` |
 | `GET .../mine/:id/xlsx` y `POST`/`PUT /api/v1/comparative-charts` | ✅ | Corrección (15-dic). La FECHA del Excel y la fecha por omisión del Cuadro Comparativo salen en la hora de México |
 | Todas las respuestas con fechas y horas (`createdAt`, `history[].createdAt`, etc.) | ✅ | Corrección (15-dic). Ya no llegan recorridas cuando la base y la API corren en zonas horarias distintas |
+| `POST`/`PUT /api/v1/purchase-requests`, `POST`/`PUT /api/v1/comparative-charts` y `POST /api/v1/purchase-orders` | ✅ | Validación nueva (16-dic). El precio unitario no puede pasar de $999,999.99. Responde 400 |
 
 ---
 
@@ -1249,3 +1250,19 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
 - **Datos ya guardados:** las fechas que la API guardó desde un `Date` (por ejemplo, las decisiones de los líderes) quedaron recorridas y se verán recorridas al revés. En desarrollo, recrear la base y volver a cargar `db/inserts.sql`. En el servidor, revisarlo antes de desplegar.
 
 **Qué hacer en el front (`sigmas`):** nada.
+
+---
+
+## ✅ Tope del precio unitario
+
+**Por qué:** el precio unitario se limita a 6 enteros y 2 decimales (máximo **$999,999.99**). Es una regla de negocio (decisión 16-dic, ver `BUSINESS_RULES.md`, sección 4).
+
+### Qué cambia
+
+- La constante es `MAX_UNIT_PRICE` en `src/business/money.ts`.
+- **Solicitud** (`POST /api/v1/purchase-requests` y `PUT /api/v1/purchase-requests/mine/:id`): la solicitud no guarda el precio unitario, así que se valida que el `estimatedAmount` de cada producto no pase de `quantity × 999999.99`. Si pasa, responde `400` con `El precio unitario de un producto no puede ser mayor a $999,999.99.`
+- **Cuadro Comparativo** (`POST` y `PUT /api/v1/comparative-charts`): un `unitCost` mayor responde `400` con `El proveedor N tiene un costo unitario mayor a $999,999.99.`
+- **Orden de compra** (`POST /api/v1/purchase-orders`): un `unitPrice` mayor responde `400` con `El precio unitario del renglón N no puede ser mayor a $999,999.99.`
+- El body y la respuesta no cambian. No hay cambios en la base de datos.
+
+**Qué hacer en el front (`sigmas`):** no dejar escribir más de 6 enteros en los precios unitarios de "Nueva solicitud", del Cuadro Comparativo y de la Orden de compra. Si llega el `400`, se muestra el `message` como cualquier otro error de validación.

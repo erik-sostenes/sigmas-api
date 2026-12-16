@@ -1,6 +1,6 @@
 # Reglas de negocio: solicitudes de compra (SIGMAS)
 
-Última actualización: 15 de diciembre de 2026
+Última actualización: 16 de diciembre de 2026
 
 Este documento es la **fuente de verdad** de las reglas de negocio. Si algo del código o de otro documento lo contradice, gana este archivo.
 
@@ -86,6 +86,7 @@ Cada fila tiene componente, actividad, fuente de financiamiento ("presupuesto a 
   - Cada actividad tiene que tener un líder asignado. Si alguna no lo tiene, la solicitud no se crea.
   - La actividad pertenece al componente de su fila.
   - Suma de importes de las filas = suma de importes de los productos, con tolerancia de $0.01.
+  - El precio unitario de cada producto no puede pasar de **$999,999.99** (6 enteros y 2 decimales; decisión 16-dic). La solicitud no guarda el precio unitario, así que el backend lo valida como `importe ≤ cantidad × 999999.99`. El mismo tope aplica al costo unitario del Cuadro Comparativo y al precio unitario de la Orden de compra (constante `MAX_UNIT_PRICE` en `src/business/money.ts`).
   - `final_amount` es 0 en filas y productos.
 - Al crear, solo se ofrecen las actividades con un **líder activo**, y los componentes que tienen al menos una. Es la misma condición que valida el backend al guardar.
   - El componente se ofrece por sus actividades, no por su líder de componente, que es solo de seguimiento.
@@ -363,7 +364,7 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 |---|---|---|---|---|
 | `CC-11` | Ubicuo | Cada Cuadro Comparativo debe asociar exactamente 3 proveedores distintos seleccionados del catálogo de proveedores activos del sistema. | `T` | Campo formato 11 / Regla 2 |
 | `CC-12` | Si/entonces | Si la captura del Cuadro Comparativo incluye una cantidad de proveedores distinta de 3, repite un mismo proveedor o referencia un proveedor inexistente o inactivo, entonces el sistema debe rechazar el guardado. | `T` | Regla 2 |
-| `CC-13` | Ubicuo | Para cada artículo cotizado por un proveedor, el sistema debe exigir un costo unitario sin IVA mayor o igual a `$0.00` (con precisión de 2 decimales) y calcular automáticamente el costo total de línea como `cantidad × costo_unitario` redondeado a 2 decimales. | `T` | Campo formato 12 / Regla 3 |
+| `CC-13` | Ubicuo | Para cada artículo cotizado por un proveedor, el sistema debe exigir un costo unitario sin IVA mayor o igual a `$0.00` y menor o igual a `$999,999.99` (con precisión de 2 decimales) y calcular automáticamente el costo total de línea como `cantidad × costo_unitario` redondeado a 2 decimales. | `T` | Campo formato 12 / Regla 3 |
 | `CC-14` | Donde | Donde un proveedor no cotice un artículo específico, el sistema debe permitir registrarlo como "no cotizado" (costo unitario `NULL`), aportando `$0.00` al importe de ese proveedor. | `T` | Evidencia folio `00267` / Regla 2 |
 | `CC-15` | Si/entonces | Si alguno de los 3 proveedores tiene todos los artículos de la solicitud marcados como "no cotizado", entonces el sistema debe rechazar el guardado. | `T` | Integridad de cotización |
 | `CC-16` | Ubicuo | Para cada proveedor, el sistema debe calcular automáticamente `importe` como la suma exacta de los costos totales de línea (sin IVA) de los artículos que cotizó, redondeada a 2 decimales. | `T` | Campo formato 13 |
@@ -681,6 +682,8 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 | Con Cuadro Comparativo | Cotización del proveedor adjudicado. No se edita | Los importes deben sumar el subtotal aprobado |
 | Sin Cuadro, con Anexo Técnico | P.U. del Anexo, precargado. Se puede corregir | Los importes deben sumar el subtotal aprobado |
 | Compra de mostrador | Se captura por renglón, junto con IVA, RET IVA y RET ISR | Importe + IVA − retenciones debe ser igual al total aprobado |
+
+En todos los casos, el precio unitario no puede pasar de $999,999.99 (decisión 16-dic).
 
 ### 15.3 Excel (`.xlsx`)
 

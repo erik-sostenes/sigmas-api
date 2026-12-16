@@ -2,8 +2,10 @@ import type { PurchaseRequestID } from './purchase-request.model';
 import {
   InvalidFieldError,
   InvalidAmountError,
+  InvalidPurchaseRequestError,
   FinalAmountNotAllowedOnCreateError,
 } from './purchase-request.errors';
+import { formatMoney, MAX_UNIT_PRICE, roundMoney } from './money';
 
 export type ProductItemID = string;
 
@@ -81,6 +83,13 @@ export class ProductItem {
       throw new InvalidAmountError(
         'estimatedAmount',
         'el importe del producto no puede ser 0',
+      );
+    }
+
+    // La solicitud no guarda el precio unitario: se valida con cantidad × precio máximo.
+    if (props.estimatedAmount > roundMoney(props.quantity * MAX_UNIT_PRICE)) {
+      throw new InvalidPurchaseRequestError(
+        `El precio unitario de un producto no puede ser mayor a ${formatMoney(MAX_UNIT_PRICE)}.`,
       );
     }
 
