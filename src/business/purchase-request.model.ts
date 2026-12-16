@@ -45,6 +45,12 @@ export const EDITABLE_REJECTION_STATUSES: readonly RequestStatus[] = [
   'RECHAZA_SUFICIENCIA_FINAL',
 ];
 
+// Rechazos de Recursos Materiales o de Suficiencia final: descartan el estudio de mercado.
+export const STUDY_CLEARING_REJECTION_STATUSES: readonly RequestStatus[] = [
+  'RECHAZA_RECURSOS',
+  'RECHAZA_SUFICIENCIA_FINAL',
+];
+
 export const PURCHASE_TYPES = [
   'COMPRA_MOSTRADOR',
   'COMPRA_ADJ_DIRECTA',

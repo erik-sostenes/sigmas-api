@@ -6,6 +6,7 @@ import {
   type PurchaseRequestProps,
   type PurchaseType,
   type RequestStatus,
+  STUDY_CLEARING_REJECTION_STATUSES,
   usesFinalRegistration,
 } from '../../business/purchase-request.model';
 import {
@@ -239,16 +240,7 @@ export class PurchaseRequestRepository
         throw new InvalidStatusTransitionError(existing.status, 'SOLICITADO');
       }
 
-      await this.executeOn(
-        tx,
-        'DELETE FROM comparative_charts WHERE purchase_request_id = ?',
-        [id],
-      );
-      await this.executeOn(
-        tx,
-        'DELETE FROM technical_annexes WHERE purchase_request_id = ?',
-        [id],
-      );
+      await this.deleteStudyDocuments(tx, id);
 
       await this.executeOn(
         tx,
@@ -507,10 +499,7 @@ export class PurchaseRequestRepository
         [request.status, id],
       );
 
-      if (
-        request.status === 'RECHAZA_RECURSOS' ||
-        request.status === 'RECHAZA_SUFICIENCIA_FINAL'
-      ) {
+      if (STUDY_CLEARING_REJECTION_STATUSES.includes(request.status)) {
         await this.clearMarketStudyOnRejection(tx, id);
       }
 
@@ -1194,7 +1183,7 @@ export class PurchaseRequestRepository
     );
   }
 
-  private async clearMarketStudyOnRejection(
+  private async deleteStudyDocuments(
     tx: Tx,
     id: PurchaseRequestID,
   ): Promise<void> {
@@ -1208,6 +1197,13 @@ export class PurchaseRequestRepository
       'DELETE FROM technical_annexes WHERE purchase_request_id = ?',
       [id],
     );
+  }
+
+  private async clearMarketStudyOnRejection(
+    tx: Tx,
+    id: PurchaseRequestID,
+  ): Promise<void> {
+    await this.deleteStudyDocuments(tx, id);
     await this.executeOn(
       tx,
       'UPDATE request_components SET final_amount = 0.00 WHERE purchase_request_id = ?',
