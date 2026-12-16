@@ -4,10 +4,10 @@ import type {
   UpdateProviderInput,
 } from './provider.model';
 import type {
-  ProviderEvaluationPeriod,
   ProviderEvaluationReport,
   ProviderEvaluationSourceRow,
 } from './provider-evaluation-report';
+import type { ReportPeriod } from './report-period';
 
 export interface ListProvidersFilter {
   activeOnly?: boolean;
@@ -23,7 +23,7 @@ export abstract class ProviderLogicI {
     input: UpdateProviderInput,
   ): Promise<Provider>;
   abstract getEvaluationReport(
-    period: ProviderEvaluationPeriod,
+    period: ReportPeriod,
   ): Promise<ProviderEvaluationReport>;
 }
 
@@ -38,6 +38,6 @@ export abstract class ProviderRepositoryI {
     input: UpdateProviderInput,
   ): Promise<Provider | null>;
   abstract findEvaluationReportRows(
-    period: ProviderEvaluationPeriod,
+    period: ReportPeriod,
   ): Promise<ProviderEvaluationSourceRow[]>;
 }

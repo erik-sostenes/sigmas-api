@@ -10,10 +10,8 @@ import {
   type TaxAddressKey,
   type UpdateProviderInput,
 } from '../../business/provider.model';
-import type {
-  ProviderEvaluationPeriod,
-  ProviderEvaluationSourceRow,
-} from '../../business/provider-evaluation-report';
+import type { ProviderEvaluationSourceRow } from '../../business/provider-evaluation-report';
+import type { ReportPeriod } from '../../business/report-period';
 import { ProviderRfcAlreadyExistsError } from '../../business/provider.errors';
 import {
   type ListProvidersFilter,
@@ -242,7 +240,7 @@ export class ProviderMariaDBRepository
   }
 
   async findEvaluationReportRows(
-    period: ProviderEvaluationPeriod,
+    period: ReportPeriod,
   ): Promise<ProviderEvaluationSourceRow[]> {
     const rows = (await this.execute(
       `WITH finalized_requests AS (

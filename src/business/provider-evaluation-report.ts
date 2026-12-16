@@ -1,31 +1,9 @@
-import { InvalidProviderFieldError } from './provider.errors';
+import { SPANISH_MONTHS, type ReportPeriod } from './report-period';
 
 // Umbral mínimo sobre el puntaje total (0–45) para clasificar como CONFIABLE.
 export const RELIABLE_SCORE_THRESHOLD = 6;
 
-const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
-
-const SPANISH_MONTHS = [
-  'ENERO',
-  'FEBRERO',
-  'MARZO',
-  'ABRIL',
-  'MAYO',
-  'JUNIO',
-  'JULIO',
-  'AGOSTO',
-  'SEPTIEMBRE',
-  'OCTUBRE',
-  'NOVIEMBRE',
-  'DICIEMBRE',
-] as const;
-
 export type ProviderEvaluationResult = 'CONFIABLE' | 'NO CONFIABLE';
-
-export interface ProviderEvaluationPeriod {
-  startDate: string;
-  endDate: string;
-}
 
 export interface ProviderEvaluationSourceRow {
   providerId: number;
@@ -59,35 +37,6 @@ interface DateParts {
   yearText: string;
 }
 
-function parseCalendarDate(raw: string, field: string): string {
-  const normalized = raw.trim();
-  const match = ISO_DATE_PATTERN.exec(normalized);
-  if (!match) {
-    throw new InvalidProviderFieldError(
-      field,
-      'debe ser una fecha válida con formato YYYY-MM-DD',
-    );
-  }
-
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const utcDate = new Date(Date.UTC(year, month - 1, day));
-
-  if (
-    utcDate.getUTCFullYear() !== year ||
-    utcDate.getUTCMonth() + 1 !== month ||
-    utcDate.getUTCDate() !== day
-  ) {
-    throw new InvalidProviderFieldError(
-      field,
-      'debe ser una fecha válida con formato YYYY-MM-DD',
-    );
-  }
-
-  return normalized;
-}
-
 function toDateParts(isoDate: string): DateParts {
   const [yearText, monthText, dayText] = isoDate.split('-');
   const month = Number(monthText);
@@ -99,23 +48,6 @@ function toDateParts(isoDate: string): DateParts {
     monthText: SPANISH_MONTHS[month - 1],
     yearText,
   };
-}
-
-/** Valida el rango de fechas de evaluación y devuelve sus valores normalizados. */
-export function validateEvaluationPeriod(
-  period: ProviderEvaluationPeriod,
-): ProviderEvaluationPeriod {
-  const startDate = parseCalendarDate(period.startDate, 'startDate');
-  const endDate = parseCalendarDate(period.endDate, 'endDate');
-
-  if (startDate > endDate) {
-    throw new InvalidProviderFieldError(
-      'startDate',
-      'no puede ser posterior a endDate',
-    );
-  }
-
-  return { startDate, endDate };
 }
 
 /** Formatea el periodo de evaluación como en el encabezado del formato oficial. */
@@ -139,7 +71,7 @@ export function classifyEvaluationResult(
 
 /** Construye el reporte compartido entre la vista previa JSON y el archivo Excel. */
 export function buildProviderEvaluationReport(
-  period: ProviderEvaluationPeriod,
+  period: ReportPeriod,
   sourceRows: ProviderEvaluationSourceRow[],
 ): ProviderEvaluationReport {
   return {

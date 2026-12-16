@@ -10,10 +10,9 @@ import {
 } from './provider.model';
 import {
   buildProviderEvaluationReport,
-  validateEvaluationPeriod,
-  type ProviderEvaluationPeriod,
   type ProviderEvaluationReport,
 } from './provider-evaluation-report';
+import { validateReportPeriod, type ReportPeriod } from './report-period';
 import { ProviderNotFoundError } from './provider.errors';
 import {
   type ListProvidersFilter,
@@ -78,9 +77,9 @@ export class ProviderLogic implements ProviderLogicI {
   }
 
   async getEvaluationReport(
-    period: ProviderEvaluationPeriod,
+    period: ReportPeriod,
   ): Promise<ProviderEvaluationReport> {
-    const normalizedPeriod = validateEvaluationPeriod(period);
+    const normalizedPeriod = validateReportPeriod(period);
     const sourceRows =
       await this.providerRepository.findEvaluationReportRows(normalizedPeriod);
     return buildProviderEvaluationReport(normalizedPeriod, sourceRows);

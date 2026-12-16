@@ -23,15 +23,16 @@ import { ClerkAuthGuard } from './guards/clerk-auth.guard';
 import { RequireRole, RolesGuard } from './guards/roles.guard';
 import {
   CreateProviderDto,
-  ProviderEvaluationReportQueryDto,
   ProviderQueryDto,
   UpdateProviderDto,
 } from './provider.dto';
 import { ProviderExceptionFilter } from './provider-exception.filter';
+import { ReportPeriodQueryDto } from './report-period.dto';
+import { ReportPeriodExceptionFilter } from './report-period-exception.filter';
 
 @Controller('api/v1/providers')
 @UseGuards(ClerkAuthGuard, RolesGuard)
-@UseFilters(ProviderExceptionFilter)
+@UseFilters(ProviderExceptionFilter, ReportPeriodExceptionFilter)
 @RequireRole(ROLE.RECURSOS_MATERIALES)
 export class ProviderController {
   constructor(
@@ -51,7 +52,7 @@ export class ProviderController {
   @Get('evaluation-report')
   @HttpCode(HttpStatus.OK)
   async getEvaluationReport(
-    @Query() query: ProviderEvaluationReportQueryDto,
+    @Query() query: ReportPeriodQueryDto,
   ): Promise<ProviderEvaluationReport> {
     return await this.providerLogic.getEvaluationReport({
       startDate: query.startDate,
@@ -62,7 +63,7 @@ export class ProviderController {
   @Get('evaluation-report/xlsx')
   @HttpCode(HttpStatus.OK)
   async downloadEvaluationReportXlsx(
-    @Query() query: ProviderEvaluationReportQueryDto,
+    @Query() query: ReportPeriodQueryDto,
   ): Promise<StreamableFile> {
     const report = await this.providerLogic.getEvaluationReport({
       startDate: query.startDate,
