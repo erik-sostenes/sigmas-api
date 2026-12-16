@@ -1,6 +1,6 @@
 import type { PurchaseType } from './purchase-request.model';
 import { ComparativeChartValidationError } from './comparative-chart.errors';
-import { roundMoney } from './money';
+import { formatMoney, MAX_UNIT_PRICE, roundMoney } from './money';
 
 export const EVALUATION_CRITERIA = [
   'PRECIO',
@@ -149,6 +149,11 @@ export function validateAndComputeComparativeChart(
         );
       }
       const roundedUnit = roundMoney(unitCost);
+      if (roundedUnit > MAX_UNIT_PRICE) {
+        throw new ComparativeChartValidationError(
+          `El proveedor ${position} tiene un costo unitario mayor a ${formatMoney(MAX_UNIT_PRICE)}.`,
+        );
+      }
       const totalCost = roundMoney(prod.quantity * roundedUnit);
       subtotal = roundMoney(subtotal + totalCost);
       quotedCount += 1;
