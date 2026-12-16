@@ -38,6 +38,8 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 | `GET .../mine/:id/xlsx` y `POST`/`PUT /api/v1/comparative-charts` | ✅ | Corrección (15-dic). La FECHA del Excel y la fecha por omisión del Cuadro Comparativo salen en la hora de México |
 | Todas las respuestas con fechas y horas (`createdAt`, `history[].createdAt`, etc.) | ✅ | Corrección (15-dic). Ya no llegan recorridas cuando la base y la API corren en zonas horarias distintas |
 | `POST`/`PUT /api/v1/purchase-requests`, `POST`/`PUT /api/v1/comparative-charts` y `POST /api/v1/purchase-orders` | ✅ | Validación nueva (16-dic). El precio unitario no puede pasar de $999,999.99. Responde 400 |
+| `GET /api/v1/purchase-requests/resources/raas` y `/xlsx` | ✅ | Nuevo (16-dic). Vista previa JSON y descarga Excel del RAAS por periodo (`recursos_materiales`) |
+| `GET /api/v1/providers/evaluation-report` y `/xlsx` | ✅ | Actualización (16-dic). Los errores del periodo ahora tienen mensajes claros |
 
 ---
 
@@ -1266,3 +1268,76 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
 - El body y la respuesta no cambian. No hay cambios en la base de datos.
 
 **Qué hacer en el front (`sigmas`):** no dejar escribir más de 6 enteros en los precios unitarios de "Nueva solicitud", del Cuadro Comparativo y de la Orden de compra. Si llega el `400`, se muestra el `message` como cualquier otro error de validación.
+
+---
+
+## ✅ Reporte RAAS
+
+**Por qué:** Recursos Materiales lleva a mano el RAAS trimestral con todas las solicitudes. El sistema ya tiene buena parte de esos datos, así que genera la hoja con lo que conoce y deja vacío lo que se captura fuera (`BUSINESS_RULES.md`, sección 17).
+
+### Nuevo: `GET /api/v1/purchase-requests/resources/raas?startDate=YYYY-MM-DD&endDate=YYYY-MM-DD`
+
+- Solo usuarios activos con rol `recursos_materiales`.
+- Entran todas las solicitudes, en cualquier estado, creadas en el periodo. Un subfolio usa la fecha de su solicitud original.
+- Respuesta (una fila por solicitud o subfolio):
+  ```json
+  {
+    "startDate": "2026-01-01",
+    "endDate": "2026-03-31",
+    "rows": [
+      {
+        "folio": "565",
+        "year": 2026,
+        "month": "FEBRERO",
+        "requestDate": "2026-02-15",
+        "requesterName": "Ing. Ana López",
+        "department": "CIENCIAS BÁSICAS",
+        "administrativeUnit": "1000",
+        "component": "01",
+        "activity": "01",
+        "budgetItems": "211001, 214001",
+        "fundingSources": "Federal/Fiscal",
+        "concept": "Papel bond; Tóner",
+        "marketStudy": [{ "name": "Proveedor 1", "rfc": "AAA010101AAA", "total": 1160.01 }],
+        "modality": "Ad",
+        "contractedProvider": {
+          "name": "Proveedor 1",
+          "rfc": "AAA010101AAA",
+          "email": "ventas@proveedor.test",
+          "clabe": "012180001234567890",
+          "taxAddress": { "calle": "Juárez", "codigo_postal": "42000" }
+        },
+        "deliveryDate": "2026-03-05",
+        "contractAmount": 1160.01,
+        "retentionIsr": 0,
+        "federal": 580,
+        "fiscal": 580.01,
+        "ownIncome": null
+      }
+    ]
+  }
+  ```
+- `concept` son las descripciones de los productos separadas por `; ` (columnas A e AI del Excel).
+- `administrativeUnit`, `component` y `activity` traen `"VARIOS"` cuando hay más de uno.
+- `modality` es `"Ad"`, `"ICTP"`, `"LP"` o `null` si todavía no tiene tipo de compra.
+- `marketStudy` trae hasta 3 proveedores del Cuadro Comparativo por posición. En Mostrador es el proveedor adjudicado. Sin Cuadro, viene vacío.
+- Mientras no haya monto final, `contractedProvider`, `contractAmount`, `retentionIsr`, `federal`, `fiscal` y `ownIncome` vienen en `null`.
+- Federal/Fiscal se divide a la mitad entre `federal` y `fiscal`; el centavo impar va a `fiscal`.
+- Si no hay solicitudes en el periodo, responde `200` con `rows: []`.
+- **Errores:**
+  - `400 Bad Request`: falta una fecha, no es válida o la inicial es posterior a la final. El `message` se puede mostrar tal cual ("La fecha inicial no puede ser posterior a la fecha final.").
+  - `403 Forbidden`: sin rol `recursos_materiales` o usuario inactivo.
+
+### Nuevo: `GET /api/v1/purchase-requests/resources/raas/xlsx?startDate=YYYY-MM-DD&endDate=YYYY-MM-DD`
+
+- Mismos permisos, query params y errores que la vista previa.
+- Responde el archivo `RAAS_{startDate}_{endDate}.xlsx`, idéntico a la hoja trimestral del RAAS (82 columnas, encabezado de 3 renglones). La hoja se llama como el trimestre (`ENE-MAR`, …) si el periodo es uno exacto; si no, `RAAS`.
+
+### Cambio en `GET /api/v1/providers/evaluation-report` y `/xlsx`
+
+- La validación del periodo ahora es compartida con el RAAS. Los mensajes del `400` cambian de `startDate debe tener formato YYYY-MM-DD.` a mensajes como `La fecha inicial no es válida.` y `La fecha inicial no puede ser posterior a la fecha final.`
+- El body, la respuesta y los códigos de estado no cambian.
+
+**Base de datos:** no requiere tablas ni columnas nuevas.
+
+**Qué hacer en el front (`sigmas`):** en la bandeja de Recursos Materiales, agregar el acceso al Reporte RAAS con el mismo selector de periodo que el Reporte de Evaluación. Mostrar la vista previa con `GET .../resources/raas` sin recalcular nada en el front, con estado vacío cuando `rows` venga vacío, y el botón `"Descargar Excel"` con `GET .../resources/raas/xlsx`, `responseType: 'blob'` y `descargarArchivo`.
