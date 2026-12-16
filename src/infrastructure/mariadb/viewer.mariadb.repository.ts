@@ -1,6 +1,5 @@
-import { Inject, Injectable } from '@nestjs/common';
-import type { Pool } from 'mariadb';
-import { MARIADB_POOL } from './mariadb.connection';
+import { Injectable } from '@nestjs/common';
+import { MariaDBRepository } from './mariadb.repository';
 import type { Viewer } from '../../business/viewer.model';
 import type { RoleCode } from '../../business/role-codes';
 import { ViewerRepositoryI } from '../../business/viewer.ports';
@@ -11,11 +10,12 @@ type ViewerRow = {
 };
 
 @Injectable()
-export class ViewerMariaDBRepository implements ViewerRepositoryI {
-  constructor(@Inject(MARIADB_POOL) private readonly pool: Pool) {}
-
+export class ViewerMariaDBRepository
+  extends MariaDBRepository<Viewer>
+  implements ViewerRepositoryI
+{
   async findActiveByClerkId(clerkId: string): Promise<Viewer | null> {
-    const rows = await this.pool.execute<ViewerRow[]>(
+    return this.searchOne(
       `SELECT u.id AS user_id,
          (SELECT JSON_ARRAYAGG(r.code)
           FROM user_roles ur
@@ -26,10 +26,9 @@ export class ViewerMariaDBRepository implements ViewerRepositoryI {
        LIMIT 1`,
       [clerkId],
     );
+  }
 
-    const row = rows[0];
-    if (!row) return null;
-
+  protected toDomain(row: ViewerRow): Viewer {
     return {
       userId: String(row.user_id),
       roleCodes: this.parseRoleCodes(row.role_codes),

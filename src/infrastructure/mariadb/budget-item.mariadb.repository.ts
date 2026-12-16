@@ -1,6 +1,5 @@
-import { Inject, Injectable } from '@nestjs/common';
-import type { Pool } from 'mariadb';
-import { MARIADB_POOL } from './mariadb.connection';
+import { Injectable } from '@nestjs/common';
+import { MariaDBRepository } from './mariadb.repository';
 import { BudgetItem } from '../../business/budget-item.model';
 import { BudgetItemRepositoryI } from '../../business/budget-item.ports';
 
@@ -11,20 +10,23 @@ type BudgetItemRow = {
 };
 
 @Injectable()
-export class BudgetItemMariaDBRepository implements BudgetItemRepositoryI {
-  constructor(@Inject(MARIADB_POOL) private readonly pool: Pool) {}
-
+export class BudgetItemMariaDBRepository
+  extends MariaDBRepository<BudgetItem>
+  implements BudgetItemRepositoryI
+{
   async findAll(): Promise<BudgetItem[]> {
-    const rows = await this.pool.execute<BudgetItemRow[]>(
+    return this.searchMany(
       `SELECT id, code, name
        FROM budget_items
        ORDER BY code ASC`,
     );
+  }
 
-    return rows.map((row) => ({
+  protected toDomain(row: BudgetItemRow): BudgetItem {
+    return {
       id: Number(row.id),
       code: row.code,
       name: row.name,
-    }));
+    };
   }
 }
