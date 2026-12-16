@@ -1,7 +1,6 @@
-import { Inject, Injectable } from '@nestjs/common';
-import type { Pool } from 'mariadb';
-import { MARIADB_POOL } from './mariadb.connection';
+import { Injectable } from '@nestjs/common';
 import { isDuplicateEntry } from './mariadb.errors';
+import { MariaDBRepository } from './mariadb.repository';
 import {
   type CreateProviderInput,
   normalizeTaxAddress,
@@ -90,9 +89,10 @@ function toTaxAddressValues(
 }
 
 @Injectable()
-export class ProviderMariaDBRepository implements ProviderRepositoryI {
-  constructor(@Inject(MARIADB_POOL) private readonly pool: Pool) {}
-
+export class ProviderMariaDBRepository
+  extends MariaDBRepository<Provider>
+  implements ProviderRepositoryI
+{
   async findAll(filter?: ListProvidersFilter): Promise<Provider[]> {
     const conditions: string[] = [];
     const params: unknown[] = [];
@@ -110,59 +110,53 @@ export class ProviderMariaDBRepository implements ProviderRepositoryI {
     const whereSql =
       conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
-    const rows = await this.pool.execute<ProviderRow[]>(
+    return await this.searchMany(
       `SELECT ${PROVIDER_COLUMNS}
        FROM providers
        ${whereSql}
        ORDER BY name ASC`,
       params,
     );
-
-    return rows.map((row) => this.mapRow(row));
   }
 
   async findById(id: number): Promise<Provider | null> {
-    const rows = await this.pool.execute<ProviderRow[]>(
+    return await this.searchOne(
       `SELECT ${PROVIDER_COLUMNS}
        FROM providers
        WHERE id = ?
        LIMIT 1`,
       [id],
     );
-    return rows[0] ? this.mapRow(rows[0]) : null;
   }
 
   async findActiveByIds(ids: number[]): Promise<Provider[]> {
     if (ids.length === 0) return [];
-    const placeholders = ids.map(() => '?').join(', ');
-    const rows = await this.pool.execute<ProviderRow[]>(
+    return await this.searchMany(
       `SELECT ${PROVIDER_COLUMNS}
        FROM providers
-       WHERE is_active = TRUE AND id IN (${placeholders})`,
+       WHERE is_active = TRUE AND id IN (${this.placeholders(ids)})`,
       ids,
     );
-    return rows.map((row) => this.mapRow(row));
   }
 
   async findActiveById(id: number): Promise<Provider | null> {
-    const rows = await this.pool.execute<ProviderRow[]>(
+    return await this.searchOne(
       `SELECT ${PROVIDER_COLUMNS}
        FROM providers
        WHERE is_active = TRUE AND id = ?
        LIMIT 1`,
       [id],
     );
-    return rows[0] ? this.mapRow(rows[0]) : null;
   }
 
   async create(input: CreateProviderInput): Promise<Provider> {
-    const taxAddressPlaceholders = TAX_ADDRESS_COLUMN_LIST.map(() => '?');
     try {
-      const result = await this.pool.execute<{ insertId?: number | bigint }>(
+      const rows = await this.execute(
         `INSERT INTO providers
            (rfc, name, is_active, phone, email, bank, clabe,
             ${TAX_ADDRESS_COLUMN_LIST.join(', ')})
-         VALUES (?, ?, TRUE, ?, ?, ?, ?, ${taxAddressPlaceholders.join(', ')})`,
+         VALUES (?, ?, TRUE, ?, ?, ?, ?, ${this.placeholders(TAX_ADDRESS_COLUMN_LIST)})
+         RETURNING id`,
         [
           input.rfc,
           input.name,
@@ -173,7 +167,7 @@ export class ProviderMariaDBRepository implements ProviderRepositoryI {
           ...toTaxAddressValues(input.taxAddress),
         ],
       );
-      const id = Number(result.insertId);
+      const id = Number(rows[0]?.id);
       const created = await this.findById(id);
       if (!created) {
         throw new Error('No se pudo recuperar el proveedor recién creado.');
@@ -233,7 +227,7 @@ export class ProviderMariaDBRepository implements ProviderRepositoryI {
 
     params.push(id);
     try {
-      await this.pool.execute(
+      await this.execute(
         `UPDATE providers SET ${sets.join(', ')} WHERE id = ?`,
         params,
       );
@@ -250,7 +244,7 @@ export class ProviderMariaDBRepository implements ProviderRepositoryI {
   async findEvaluationReportRows(
     period: ProviderEvaluationPeriod,
   ): Promise<ProviderEvaluationSourceRow[]> {
-    const rows = await this.pool.execute<ProviderEvaluationReportDbRow[]>(
+    const rows = (await this.execute(
       `WITH finalized_requests AS (
          SELECT pr.id AS purchase_request_id,
                 MAX(prh.created_at) AS finalized_at
@@ -296,7 +290,7 @@ export class ProviderMariaDBRepository implements ProviderRepositoryI {
        GROUP BY re.provider_id, re.provider_name, re.total
        ORDER BY re.provider_name ASC`,
       [period.startDate, period.endDate],
-    );
+    )) as ProviderEvaluationReportDbRow[];
 
     return rows.map((row) => ({
       providerId: Number(row.provider_id),
@@ -310,7 +304,7 @@ export class ProviderMariaDBRepository implements ProviderRepositoryI {
     }));
   }
 
-  private mapRow(row: ProviderRow): Provider {
+  protected toDomain(row: ProviderRow): Provider {
     return {
       id: Number(row.id),
       rfc: row.rfc,
