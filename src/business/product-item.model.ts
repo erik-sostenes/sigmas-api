@@ -10,6 +10,7 @@ import { formatMoney, MAX_UNIT_PRICE, roundMoney } from './money';
 export type ProductItemID = string;
 
 export const PRODUCT_DESCRIPTION_MAX_LENGTH = 5000;
+export const MAX_PRODUCT_QUANTITY = 99999.99;
 
 export type ProductItemProps = {
   id?: ProductItemID;
@@ -78,6 +79,12 @@ export class ProductItem {
     assertPositiveInt(props.budgetItemId, 'budgetItemId');
     assertPositiveInt(props.measurementUnitId, 'measurementUnitId');
     assertPositiveNumber(props.quantity, 'quantity');
+    if (props.quantity > MAX_PRODUCT_QUANTITY) {
+      throw new InvalidAmountError(
+        'quantity',
+        'no puede ser mayor a 99,999.99',
+      );
+    }
     assertNonEmpty(props.description, 'description');
     if (props.estimatedAmount <= 0) {
       throw new InvalidAmountError(

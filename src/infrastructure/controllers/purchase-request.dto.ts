@@ -17,7 +17,10 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
-import { PRODUCT_DESCRIPTION_MAX_LENGTH } from '../../business/product-item.model';
+import {
+  MAX_PRODUCT_QUANTITY,
+  PRODUCT_DESCRIPTION_MAX_LENGTH,
+} from '../../business/product-item.model';
 import {
   PURCHASE_TYPES,
   REQUEST_STATUSES,
@@ -84,6 +87,9 @@ export class CreateProductItemDto {
     { message: 'productItems.quantity debe tener máximo 2 decimales.' },
   )
   @Min(0.01, { message: 'productItems.quantity debe ser mayor a 0.' })
+  @Max(MAX_PRODUCT_QUANTITY, {
+    message: 'productItems.quantity no puede ser mayor a 99,999.99.',
+  })
   quantity: number;
 
   @IsString({ message: 'productItems.description debe ser texto.' })

@@ -86,6 +86,7 @@ Cada fila tiene componente, actividad, fuente de financiamiento ("presupuesto a 
   - Cada actividad tiene que tener un líder asignado. Si alguna no lo tiene, la solicitud no se crea.
   - La actividad pertenece al componente de su fila.
   - Suma de importes de las filas = suma de importes de los productos, con tolerancia de $0.01.
+  - La cantidad de cada producto debe estar entre **`0.01` y `99,999.99`** (5 enteros y 2 decimales; decisión 16-dic; constante `MAX_PRODUCT_QUANTITY` en `src/business/product-item.model.ts`).
   - El precio unitario de cada producto no puede pasar de **$999,999.99** (6 enteros y 2 decimales; decisión 16-dic). La solicitud no guarda el precio unitario, así que el backend lo valida como `importe ≤ cantidad × 999999.99`. El mismo tope aplica al costo unitario del Cuadro Comparativo y al precio unitario de la Orden de compra (constante `MAX_UNIT_PRICE` en `src/business/money.ts`).
   - `final_amount` es 0 en filas y productos.
 - Al crear, solo se ofrecen las actividades con un **líder activo**, y los componentes que tienen al menos una. Es la misma condición que valida el backend al guardar.

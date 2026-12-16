@@ -1266,3 +1266,17 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
 - El body y la respuesta no cambian. No hay cambios en la base de datos.
 
 **Qué hacer en el front (`sigmas`):** no dejar escribir más de 6 enteros en los precios unitarios de "Nueva solicitud", del Cuadro Comparativo y de la Orden de compra. Si llega el `400`, se muestra el `message` como cualquier otro error de validación.
+
+---
+
+## ✅ Tope de cantidad por producto
+
+**Por qué:** la cantidad por producto en una solicitud se limita a 5 enteros y 2 decimales (máximo **`99,999.99`**). Es una regla de negocio (decisión 16-dic, ver `BUSINESS_RULES.md`, sección 4).
+
+### Qué cambia
+
+- La constante es `MAX_PRODUCT_QUANTITY` en `src/business/product-item.model.ts`.
+- **Solicitud** (`POST /api/v1/purchase-requests` y `PUT /api/v1/purchase-requests/mine/:id`): `CreateProductItemDto` y `ProductItem.create` rechazan con `400` cualquier `quantity > 99999.99` (`productItems.quantity no puede ser mayor a 99,999.99.`).
+- El body y la respuesta no cambian. No hay cambios en la base de datos.
+
+**Qué hacer en el front (`sigmas`):** no dejar escribir más de 5 enteros en la cantidad de cada renglón en "Nueva solicitud" (`maxIntegerDigits={5}`) y validar que no exceda `99,999.99`.
