@@ -127,7 +127,6 @@ export function validateAndComputeComparativeChart(
       );
     }
 
-    let quotedCount = 0;
     let subtotal = 0;
     const computedItems: ComputedChartItem[] = [];
 
@@ -156,18 +155,11 @@ export function validateAndComputeComparativeChart(
       }
       const totalCost = roundMoney(prod.quantity * roundedUnit);
       subtotal = roundMoney(subtotal + totalCost);
-      quotedCount += 1;
       computedItems.push({
         productItemId: prod.id,
         unitCost: roundedUnit,
         totalCost,
       });
-    }
-
-    if (quotedCount === 0) {
-      throw new ComparativeChartValidationError(
-        `El proveedor ${position} debe cotizar al menos 1 artículo.`,
-      );
     }
 
     const iva = Number(col.iva);
@@ -261,6 +253,12 @@ export function validateAndComputeComparativeChart(
     if (col.totalScore > winner.totalScore) {
       winner = col;
     }
+  }
+
+  if (!winner.items.some((item) => item.unitCost !== null)) {
+    throw new ComparativeChartValidationError(
+      `El proveedor ganador (proveedor ${winner.position}) debe cotizar al menos 1 artículo.`,
+    );
   }
 
   return {
