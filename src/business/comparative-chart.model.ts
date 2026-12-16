@@ -1,5 +1,6 @@
 import type { PurchaseType } from './purchase-request.model';
 import { ComparativeChartValidationError } from './comparative-chart.errors';
+import { roundMoney } from './money';
 
 export const EVALUATION_CRITERIA = [
   'PRECIO',
@@ -73,9 +74,6 @@ export interface ComputedComparativeChart {
   awardedProviderId: number;
   highestScore: number;
 }
-
-const roundMoney = (value: number): number =>
-  Math.round((value + Number.EPSILON) * 100) / 100;
 
 export function validateAndComputeComparativeChart(
   columnsInput: ChartColumnInput[],

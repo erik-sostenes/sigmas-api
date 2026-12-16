@@ -17,6 +17,7 @@ import {
   RejectionJustificationRequiredError,
   FinalSufficiencyDataIncompleteError,
 } from './purchase-request.errors';
+import { roundMoney } from './money';
 
 export type PurchaseRequestID = string;
 
@@ -40,6 +41,12 @@ export type RequestStatus = (typeof REQUEST_STATUSES)[number];
 export const EDITABLE_REJECTION_STATUSES: readonly RequestStatus[] = [
   'RECHAZA_LIDER',
   'RECHAZA_SUFICIENCIA',
+  'RECHAZA_RECURSOS',
+  'RECHAZA_SUFICIENCIA_FINAL',
+];
+
+// Rechazos de Recursos Materiales o de Suficiencia final: descartan el estudio de mercado.
+export const STUDY_CLEARING_REJECTION_STATUSES: readonly RequestStatus[] = [
   'RECHAZA_RECURSOS',
   'RECHAZA_SUFICIENCIA_FINAL',
 ];
@@ -190,9 +197,6 @@ const assertValidIsoIds = (isoIds: number[]): number[] => {
   }
   return normalized;
 };
-
-const roundMoney = (value: number): number =>
-  Math.round((value + Number.EPSILON) * 100) / 100;
 
 export class PurchaseRequest {
   readonly id?: PurchaseRequestID;

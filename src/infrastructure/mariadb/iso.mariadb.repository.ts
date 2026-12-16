@@ -1,6 +1,5 @@
-import { Inject, Injectable } from '@nestjs/common';
-import type { Pool } from 'mariadb';
-import { MARIADB_POOL } from './mariadb.connection';
+import { Injectable } from '@nestjs/common';
+import { MariaDBRepository } from './mariadb.repository';
 import { IsoStandard } from '../../business/iso.model';
 import { IsoRepositoryI } from '../../business/iso.ports';
 
@@ -10,20 +9,22 @@ type IsoRow = {
 };
 
 @Injectable()
-export class IsoMariaDBRepository implements IsoRepositoryI {
-  constructor(@Inject(MARIADB_POOL) private readonly pool: Pool) {}
-
+export class IsoMariaDBRepository
+  extends MariaDBRepository<IsoStandard>
+  implements IsoRepositoryI
+{
   async findAll(): Promise<IsoStandard[]> {
-    const rows = await this.pool.execute<IsoRow[]>(
+    return this.searchMany(
       `SELECT id, name
        FROM isos
        ORDER BY id ASC`,
     );
+  }
 
-    return rows.map((row) => ({
+  protected toDomain(row: IsoRow): IsoStandard {
+    return {
       id: Number(row.id),
       name: row.name,
-    }));
+    };
   }
 }
-

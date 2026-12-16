@@ -36,40 +36,36 @@ export class UserWebhookClerkController {
     const svixSignature = headers['svix-signature'];
     const wh = new Webhook(signingSecret);
 
-    try {
-      wh.verify(payload, {
-        'svix-id': svixId,
-        'svix-timestamp': svixTimestamp,
-        'svix-signature': svixSignature,
-      });
+    wh.verify(payload, {
+      'svix-id': svixId,
+      'svix-timestamp': svixTimestamp,
+      'svix-signature': svixSignature,
+    });
 
-      const evt = JSON.parse(payload.toString('utf8'));
+    const evt = JSON.parse(payload.toString('utf8'));
 
-      if (evt.type !== 'user.created') {
-        return { success: true, ignored: true };
-      }
-
-      const data = evt.data;
-      const clerkId = data.id;
-      const email = data.email_addresses?.[0]?.email_address || '';
-
-      if (!email) {
-        return { success: true, ignored: true, reason: 'Sin email' };
-      }
-
-      const userId = await this.userLogic.createFromInvitation(clerkId, email);
-
-      if (!userId) {
-        return {
-          success: true,
-          ignored: true,
-          reason: 'No hay invitación pendiente',
-        };
-      }
-
-      return { success: true, userId };
-    } catch (error) {
-      throw error;
+    if (evt.type !== 'user.created') {
+      return { success: true, ignored: true };
     }
+
+    const data = evt.data;
+    const clerkId = data.id;
+    const email = data.email_addresses?.[0]?.email_address || '';
+
+    if (!email) {
+      return { success: true, ignored: true, reason: 'Sin email' };
+    }
+
+    const userId = await this.userLogic.createFromInvitation(clerkId, email);
+
+    if (!userId) {
+      return {
+        success: true,
+        ignored: true,
+        reason: 'No hay invitación pendiente',
+      };
+    }
+
+    return { success: true, userId };
   }
 }

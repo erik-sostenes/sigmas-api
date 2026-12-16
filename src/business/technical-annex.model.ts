@@ -1,5 +1,6 @@
 import type { PurchaseType } from './purchase-request.model';
 import { TechnicalAnnexValidationError } from './technical-annex.errors';
+import { roundMoney } from './money';
 
 export const TECHNICAL_ANNEX_PURCHASE_TYPES: readonly PurchaseType[] = [
   'COMPRA_ADJ_DIRECTA',
@@ -56,9 +57,6 @@ export interface ComputedTechnicalAnnex {
   resourceScheduleMonth: string | null;
   items: ComputedTechnicalAnnexItem[];
 }
-
-const roundMoney = (value: number): number =>
-  Math.round((value + Number.EPSILON) * 100) / 100;
 
 function normalizeOptionalText(
   value: string | null | undefined,

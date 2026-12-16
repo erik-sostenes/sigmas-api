@@ -1,6 +1,6 @@
 # Reglas de negocio: solicitudes de compra (SIGMAS)
 
-Última actualización: 14 de diciembre de 2026
+Última actualización: 15 de diciembre de 2026
 
 Este documento es la **fuente de verdad** de las reglas de negocio. Si algo del código o de otro documento lo contradice, gana este archivo.
 
@@ -138,7 +138,7 @@ Cualquier transición que no esté listada se rechaza (`InvalidStatusTransitionE
 
 **Definido y en construcción:** de `SOLICITADO` hasta la finalización por Servicios Administrativos (`FINALIZADA`), cubriendo creación, edición/reenvío de rechazos, aprobación de líderes, primera decisión de suficiencia, estudio de mercado en Recursos Materiales (Mostrador, Adjudicación Directa, Invitación y Licitación), segunda validación de suficiencia, cierre en Servicios Administrativos (`Finalizar`) y vista previa del reverso de solicitud para el solicitante.
 
-La Orden de compra está documentada en la [sección 15](#15-orden-de-compra). Lo pendiente es la generación en el servidor del Excel (`.xlsx`) del Anexo Técnico y del reverso de solicitud.
+La Orden de compra está documentada en la [sección 15](#15-orden-de-compra). Todos los documentos (Solicitud página 1 y reverso, Cuadro Comparativo, Anexo Técnico, Orden de compra y Reporte de Evaluación a Proveedores) ya se generan en Excel (`.xlsx`) en el servidor ([sección 14.1](#141-documentos-por-rol-decisión-14-dic)).
 
 ### Reglas por etapa
 
@@ -254,8 +254,8 @@ El cliente nunca manda parámetros que amplíen lo que puede ver: no hay `scope`
 
 | Bandeja | Por validar ("Por decidir" en el front, salvo para el solicitante) | En proceso | Aprobadas |
 |---|---|---|---|
-| Solicitante | `SOLICITADO` y **ningún** líder ha decidido | `SOLICITADO` con alguna fila aprobada, más `APRUEBA_LIDER`, `AUTORIZA_SUFICIENCIA`, `EN_REVISION_RECURSOS`, `PENDIENTE_APROBACION_SUFICIENCIA`, `APRUEBA_SUFICIENCIA` | `FINALIZADA` |
-| Líder de actividad | `SOLICITADO` con una **fila suya pendiente** | `SOLICITADO` donde ya decidió todas sus filas, más `APRUEBA_LIDER`, `AUTORIZA_SUFICIENCIA`, `EN_REVISION_RECURSOS`, `PENDIENTE_APROBACION_SUFICIENCIA`, `APRUEBA_SUFICIENCIA` | `FINALIZADA` |
+| Solicitante | `SOLICITADO` y **ningún** líder ha decidido | `SOLICITADO` con alguna fila aprobada, más `APRUEBA_LIDER`, `AUTORIZA_SUFICIENCIA`, `EN_REVISION_RECURSOS`, `PENDIENTE_APROBACION_SUFICIENCIA`, `APRUEBA_SUFICIENCIA`, `AUTORIZA_ORDEN_COMPRA` | `FINALIZADA` |
+| Líder de actividad | `SOLICITADO` con una **fila suya pendiente** | `SOLICITADO` donde ya decidió todas sus filas, más `APRUEBA_LIDER`, `AUTORIZA_SUFICIENCIA`, `EN_REVISION_RECURSOS`, `PENDIENTE_APROBACION_SUFICIENCIA`, `APRUEBA_SUFICIENCIA`, `AUTORIZA_ORDEN_COMPRA` | `FINALIZADA` |
 | Suficiencia | `APRUEBA_LIDER` (1ª revisión) y `PENDIENTE_APROBACION_SUFICIENCIA` (2ª revisión) | `AUTORIZA_SUFICIENCIA`, `EN_REVISION_RECURSOS` | `APRUEBA_SUFICIENCIA`, `AUTORIZA_ORDEN_COMPRA`, `FINALIZADA` |
 | Recursos materiales | `AUTORIZA_SUFICIENCIA` (sin clasificar; al elegir tipo pasa a `EN_REVISION_RECURSOS`) y `EN_REVISION_RECURSOS` (estudio en curso en la bandeja de su tipo), y `AUTORIZA_ORDEN_COMPRA` (le toca generar la orden de compra) | `PENDIENTE_APROBACION_SUFICIENCIA` | `APRUEBA_SUFICIENCIA`, `FINALIZADA` |
 | Revisa (servicios administrativos) | `APRUEBA_SUFICIENCIA` ("Por autorizar") | `AUTORIZA_ORDEN_COMPRA` | `FINALIZADA` ("Finalizadas") |
@@ -687,7 +687,7 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 - Igual que el Cuadro Comparativo: **sin logos, encabezado ni firmas**. El archivo deja bloques marcados ("Pegar aquí el encabezado institucional" y "Pegar aquí las firmas") para que Recursos Materiales los pegue.
 - Sin fórmulas: todos los importes van como valores.
 - Incluye la nota: "Para el procedimiento de pago, es necesario que el presente documento esté aceptado y firmado por el proveedor".
-- Se quitó la frase "La entrega de los bienes será en las instalaciones del ITSOEH", porque el domicilio de entrega se captura en cada orden.
+- Junto al importe con letra incluye la frase "La entrega de los bienes y/o servicios se realizará en las instalaciones de ITSOEH" (decisión 15-dic), además del domicilio de entrega capturado en cada orden.
 
 ## 16. Reporte de Evaluación a Proveedores
 
@@ -760,10 +760,10 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
    - Endpoints ya implementados para esto (ver `API_CHANGES.md`):
      - `GET /api/v1/providers` y filtros `unclassified` / `purchaseTypes` en `/resources`,
      - clasificar/cambiar tipo, segmentar en subfolios, capturar Mostrador, CRUD de Cuadro Comparativo y envío a segunda validación (`PENDIENTE_APROBACION_SUFICIENCIA`).
-   - Ya implementado: módulo completo de BD/API/UI del **Anexo técnico** (`/api/v1/technical-annexes`) y el envío a `PENDIENTE_APROBACION_SUFICIENCIA` que exige Anexo Técnico en `COMPRA_INVITACION` / `COMPRA_LICITACION` (con captura `proveedor + subtotal + IVA`). Pendiente: cambiarlo al registro final de la [sección 11.5](#115-registro-final-en-invitación-y-licitación-decisión-15-dic).
-   - Pendiente de implementación: generación de archivos `.xlsx` **en el servidor** del Anexo Técnico, del frente de la solicitud (`formato-solicitud`) y del reverso (`formato-pagina2-solicitud`), según la [sección 14.1](#141-documentos-por-rol-decisión-14-dic). El Cuadro Comparativo y la Orden de compra ya se generan en el servidor.
-2. **Reporte de Evaluación a Proveedores:** ya quedó definido en la [sección 16](#16-reporte-de-evaluación-a-proveedores) (backend implementado; pendiente de implementación en frontend). La clasificación `Críticos` / `Únicos` / `Menores` queda descartada porque no aplica al sistema. El CRUD sobre las columnas actuales de proveedores ya quedó definido en la [sección 13](#13-proveedores-recursos-materiales).
-3. **Frente oficial de la solicitud:** la Orden de compra ya está hecha (ver [sección 15](#15-orden-de-compra)); solo falta la impresión del frente de la Solicitud de Materiales y/o Servicios (campos 1–27), así como los campos de llenado posterior en RMyS (fecha de pedido, factura y recepción a entera satisfacción).
+   - Ya implementado: módulo completo de BD/API/UI del **Anexo técnico** (`/api/v1/technical-annexes`) y el envío a `PENDIENTE_APROBACION_SUFICIENCIA` que exige Anexo Técnico en `COMPRA_INVITACION` / `COMPRA_LICITACION` (con captura `proveedor + subtotal + IVA`). Ya cambió al registro final de la [sección 11.5](#115-registro-final-en-invitación-y-licitación-decisión-15-dic) (`POST /resources/:id/register-final`).
+   - Ya implementado: generación de archivos `.xlsx` **en el servidor** del Cuadro Comparativo, el Anexo Técnico, la Orden de compra, el frente de la solicitud (`formato-solicitud`) y el reverso (`formato-pagina2-solicitud`), según la [sección 14.1](#141-documentos-por-rol-decisión-14-dic).
+2. **Reporte de Evaluación a Proveedores:** ya quedó definido en la [sección 16](#16-reporte-de-evaluación-a-proveedores) (backend y frontend implementados). La clasificación `Críticos` / `Únicos` / `Menores` queda descartada porque no aplica al sistema. El CRUD sobre las columnas actuales de proveedores ya quedó definido en la [sección 13](#13-proveedores-recursos-materiales).
+3. **Frente oficial de la solicitud:** la Orden de compra (ver [sección 15](#15-orden-de-compra)), el frente de la Solicitud de Materiales y/o Servicios (campos 1–27) y el reverso (campos 28–30) ya se generan. Sigue por definir si el sistema captura los campos de llenado posterior (factura y recepción a entera satisfacción); por ahora quedan en blanco para llenado manual.
 4. **Solicitudes con varios componentes, actividades o fuentes de financiamiento:**
    - **Acuerdo conceptual:** el solicitante distribuye manualmente los montos estimados entre filas; después del estudio de mercado, Recursos Materiales distribuye los montos reales entre las actividades y la suma de esas distribuciones es el total final que aprueba Suficiencia en segunda revisión. Al generar/imprimir la Solicitud con varias filas, la cabecera muestra `VARIOS` en componente, actividad, fuente de financiamiento y sus claves (sin guardar estados ni registros nuevos) y el firmante del líder muestra el primer registro guardado.
    - **Pendiente de definir e implementar:** terminar de detallar las reglas completas de este flujo multi-actividad. Mientras tanto, **el front solo captura una fila** (decisión del 22 de noviembre de 2026).
