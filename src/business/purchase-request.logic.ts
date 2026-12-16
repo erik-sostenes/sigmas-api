@@ -33,6 +33,8 @@ import {
   PurchaseOrderRepositoryI,
   type PurchaseOrderView,
 } from './purchase-order.ports';
+import { buildRaasReport, type RaasReport } from './raas-report';
+import { validateReportPeriod, type ReportPeriod } from './report-period';
 import { buildRequestForm, type RequestForm } from './request-form';
 import {
   buildRequestReverseForm,
@@ -464,6 +466,14 @@ export class PurchaseRequestLogic implements PurchaseRequestLogicI {
   ): Promise<PurchaseOrderView> {
     await this.getInboxItem('review', viewerId, id);
     return await this.findOrderOrFail(id, 'La orden de compra');
+  }
+
+  // Reporte RAAS de Recursos Materiales: solicitudes creadas en el periodo.
+  async getRaasReport(period: ReportPeriod): Promise<RaasReport> {
+    const normalizedPeriod = validateReportPeriod(period);
+    const sourceRows =
+      await this.purchaseRequestRepository.findRaasReportRows(normalizedPeriod);
+    return buildRaasReport(normalizedPeriod, sourceRows);
   }
 
   private async findOrderOrFail(

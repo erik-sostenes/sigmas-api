@@ -68,6 +68,13 @@ import {
 import { ROLE } from '../../business/role-codes';
 import { MariaDBRepository, type Row, type Tx } from './mariadb.repository';
 import { roundMoney } from '../../business/money';
+import { toInstitutionDateOnly } from '../../business/dates';
+import type { RaasReportSourceRow } from '../../business/raas-report';
+import type { ReportPeriod } from '../../business/report-period';
+import {
+  TAX_ADDRESS_COLUMN_LIST,
+  taxAddressFromRow,
+} from './provider.mariadb.repository';
 
 type DatabasePurchaseRequestRow = {
   id: string;
@@ -114,6 +121,24 @@ type DatabaseProductItemRow = {
   final_amount: string | number;
   position: number;
 };
+
+type DatabaseRaasRow = {
+  folio: string;
+  request_created_at: Date;
+  purchase_type: PurchaseType | null;
+  total_amount_final: string | number;
+  final_retention_isr: string | number;
+  requester_name: string;
+  department_name: string;
+  provider_name: string | null;
+  provider_rfc: string | null;
+  provider_email: string | null;
+  provider_clabe: string | null;
+  delivery_date: string | null;
+  distribution: unknown;
+  product_items: unknown;
+  quotes: unknown;
+} & Partial<Record<(typeof TAX_ADDRESS_COLUMN_LIST)[number], string | null>>;
 
 type DatabaseInboxRow = {
   id: string;
@@ -1054,6 +1079,63 @@ export class PurchaseRequestRepository
     });
   }
 
+  // Reporte RAAS: solicitudes creadas en el periodo, en cualquier estado. Un
+  // subfolio toma la fecha de su solicitud original.
+  async findRaasReportRows(
+    period: ReportPeriod,
+  ): Promise<RaasReportSourceRow[]> {
+    const rows = (await this.execute(
+      `SELECT pr.folio, pr.purchase_type,
+              COALESCE(parent.created_at, pr.created_at) AS request_created_at,
+              pr.total_amount_final, pr.final_retention_isr,
+              CONCAT_WS(' ', u.title, u.first_name, u.last_name) AS requester_name,
+              d.name AS department_name,
+              ap.name AS provider_name, ap.rfc AS provider_rfc,
+              ap.email AS provider_email, ap.clabe AS provider_clabe,
+              ${TAX_ADDRESS_COLUMN_LIST.map((column) => `ap.${column}`).join(', ')},
+              DATE_FORMAT(COALESCE(po.delivery_date, cc.delivery_date), '%Y-%m-%d') AS delivery_date,
+              (SELECT JSON_ARRAYAGG(JSON_OBJECT(
+                        'administrativeUnitCode', au.code,
+                        'componentCode', c.code,
+                        'activityCode', a.code,
+                        'fundingSourceCode', fs.code,
+                        'finalAmount', rc.final_amount)
+                      ORDER BY c.code, a.code, fs.code)
+               FROM request_components rc
+               INNER JOIN components c ON c.id = rc.component_id
+               INNER JOIN activities a ON a.id = rc.activity_id
+               INNER JOIN administrative_units au ON au.id = c.administrative_unit_id
+               INNER JOIN funding_sources fs ON fs.id = rc.funding_source_id
+               WHERE rc.purchase_request_id = pr.id) AS distribution,
+              (SELECT JSON_ARRAYAGG(JSON_OBJECT(
+                        'description', pi.description,
+                        'budgetItemCode', bi.code)
+                      ORDER BY pi.position)
+               FROM product_items pi
+               INNER JOIN budget_items bi ON bi.id = pi.budget_item_id
+               WHERE pi.purchase_request_id = pr.id) AS product_items,
+              (SELECT JSON_ARRAYAGG(JSON_OBJECT(
+                        'name', qp.name, 'rfc', qp.rfc, 'total', ccp.total)
+                      ORDER BY ccp.position)
+               FROM comparative_chart_providers ccp
+               INNER JOIN providers qp ON qp.id = ccp.provider_id
+               WHERE ccp.comparative_chart_id = cc.id) AS quotes
+       FROM purchase_requests pr
+       INNER JOIN users u ON u.id = pr.requested_by
+       INNER JOIN departments d ON d.id = COALESCE(pr.department_id, u.department_id)
+       LEFT JOIN purchase_requests parent ON parent.id = pr.parent_request_id
+       LEFT JOIN providers ap ON ap.id = pr.awarded_provider_id
+       LEFT JOIN comparative_charts cc ON cc.purchase_request_id = pr.id
+       LEFT JOIN purchase_orders po ON po.purchase_request_id = pr.id
+       WHERE COALESCE(parent.created_at, pr.created_at) >= TIMESTAMP(?)
+         AND COALESCE(parent.created_at, pr.created_at) < TIMESTAMP(DATE_ADD(?, INTERVAL 1 DAY))
+       ORDER BY pr.request_number ASC, pr.segment_number ASC`,
+      [period.startDate, period.endDate],
+    )) as DatabaseRaasRow[];
+
+    return rows.map((row) => this.mapRaasRow(row));
+  }
+
   // Solicitud en estudio de mercado, bloqueada para cerrarlo. Null si Recursos
   // Materiales no la ve.
   private async findMarketStudyForUpdate(
@@ -1714,6 +1796,53 @@ export class PurchaseRequestRepository
   // ==========================================
   // Hidratación / Parsing JSON
   // ==========================================
+
+  private mapRaasRow(row: DatabaseRaasRow): RaasReportSourceRow {
+    const products = this.parseJsonArray(row.product_items) as {
+      description: string;
+      budgetItemCode: string;
+    }[];
+
+    return {
+      folio: row.folio,
+      requestDate: toInstitutionDateOnly(row.request_created_at),
+      purchaseType: row.purchase_type,
+      requesterName: row.requester_name,
+      department: row.department_name,
+      productDescriptions: products.map((item) => item.description),
+      budgetItemCodes: products.map((item) => item.budgetItemCode),
+      distribution: this.parseJsonArray(row.distribution).map((item) => {
+        const rc = item as Record<string, unknown>;
+        return {
+          administrativeUnitCode: String(rc.administrativeUnitCode),
+          componentCode: String(rc.componentCode),
+          activityCode: String(rc.activityCode),
+          fundingSourceCode: String(rc.fundingSourceCode),
+          finalAmount: Number(rc.finalAmount),
+        };
+      }),
+      quotes: this.parseJsonArray(row.quotes).map((item) => {
+        const quote = item as Record<string, unknown>;
+        return {
+          name: String(quote.name),
+          rfc: String(quote.rfc),
+          total: Number(quote.total),
+        };
+      }),
+      awardedProvider: row.provider_name
+        ? {
+            name: row.provider_name,
+            rfc: String(row.provider_rfc),
+            email: row.provider_email,
+            clabe: row.provider_clabe,
+            taxAddress: taxAddressFromRow(row),
+          }
+        : null,
+      deliveryDate: row.delivery_date,
+      totalAmountFinal: Number(row.total_amount_final),
+      finalRetentionIsr: Number(row.final_retention_isr),
+    };
+  }
 
   private parseJsonArray(value: unknown): unknown[] {
     if (value === null || value === undefined) return [];

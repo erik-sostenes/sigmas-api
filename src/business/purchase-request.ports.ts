@@ -6,6 +6,8 @@ import {
 } from './purchase-request.model';
 import type { ComponentLeaderStatus } from './request-component.model';
 import type { PurchaseOrderView } from './purchase-order.ports';
+import type { RaasReport, RaasReportSourceRow } from './raas-report';
+import type { ReportPeriod } from './report-period';
 import type { RequestForm } from './request-form';
 import type { RequestReverseForm } from './request-reverse-form';
 
@@ -401,6 +403,7 @@ export abstract class PurchaseRequestLogicI {
     viewerId: string,
     id: PurchaseRequestID,
   ): Promise<PurchaseOrderView>;
+  abstract getRaasReport(period: ReportPeriod): Promise<RaasReport>;
 }
 
 // right ports
@@ -442,4 +445,7 @@ export abstract class PurchaseRequestRepositoryI {
   abstract registerFinalAwardWithLock(
     input: RegisterFinalAwardInput,
   ): Promise<boolean>;
+  abstract findRaasReportRows(
+    period: ReportPeriod,
+  ): Promise<RaasReportSourceRow[]>;
 }
