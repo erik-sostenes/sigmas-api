@@ -52,6 +52,7 @@ import { ReportPeriodQueryDto } from './report-period.dto';
 import { ReportPeriodExceptionFilter } from './report-period-exception.filter';
 import { PurchaseRequestXlsx } from '../xlsx/purchase-request.xlsx';
 import { PurchaseRequestReverseXlsx } from '../xlsx/purchase-request-reverse.xlsx';
+import { RaasReportXlsx } from '../xlsx/raas-report.xlsx';
 import { XLSX_MIME_TYPE, attachmentDisposition } from '../xlsx/xlsx-layout';
 import { ClerkAuthGuard } from './guards/clerk-auth.guard';
 import { CurrentViewer, RequireRole, RolesGuard } from './guards/roles.guard';
@@ -83,6 +84,7 @@ export class PurchaseRequestController {
     private readonly purchaseRequestLogic: PurchaseRequestLogicI,
     private readonly purchaseRequestXlsx: PurchaseRequestXlsx,
     private readonly purchaseRequestReverseXlsx: PurchaseRequestReverseXlsx,
+    private readonly raasReportXlsx: RaasReportXlsx,
   ) {}
 
   // ==========================================
@@ -382,6 +384,25 @@ export class PurchaseRequestController {
     return await this.purchaseRequestLogic.getRaasReport({
       startDate: query.startDate,
       endDate: query.endDate,
+    });
+  }
+
+  @Get('resources/raas/xlsx')
+  @RequireRole(ROLE.RECURSOS_MATERIALES)
+  @HttpCode(HttpStatus.OK)
+  async downloadRaasReportXlsx(
+    @Query() query: ReportPeriodQueryDto,
+  ): Promise<StreamableFile> {
+    const report = await this.purchaseRequestLogic.getRaasReport({
+      startDate: query.startDate,
+      endDate: query.endDate,
+    });
+    const file = await this.raasReportXlsx.build(report);
+    return new StreamableFile(file, {
+      type: XLSX_MIME_TYPE,
+      disposition: attachmentDisposition(
+        `RAAS_${report.startDate}_${report.endDate}.xlsx`,
+      ),
     });
   }
 

@@ -8,6 +8,7 @@ import {
 import { PurchaseRequestRepository } from './infrastructure/mariadb/purchase-request.repository';
 import { PurchaseRequestXlsx } from './infrastructure/xlsx/purchase-request.xlsx';
 import { PurchaseRequestReverseXlsx } from './infrastructure/xlsx/purchase-request-reverse.xlsx';
+import { RaasReportXlsx } from './infrastructure/xlsx/raas-report.xlsx';
 import { MariaDbModule } from './mariadb.module';
 import { PurchaseOrderModule } from './purchase-order.module';
 import { ViewerModule } from './viewer.module';
@@ -23,6 +24,7 @@ import { ViewerModule } from './viewer.module';
     },
     PurchaseRequestXlsx,
     PurchaseRequestReverseXlsx,
+    RaasReportXlsx,
   ],
   exports: [PurchaseRequestLogicI, PurchaseRequestRepositoryI],
 })
