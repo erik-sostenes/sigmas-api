@@ -1,0 +1,321 @@
+import { formatMoney, roundMoney } from './money';
+import { InvalidPurchaseRequestError } from './purchase-request.errors';
+import { isCalendarDate } from './report-period';
+
+// Datos del RAAS que Recursos Materiales captura a mano por solicitud
+// (docs/BUSINESS_RULES.md, sección 17). Las demás columnas salen del sistema.
+
+const RAAS_PAYMENT_METHODS = ['PPD', 'PUE'] as const;
+type RaasPaymentMethod = (typeof RAAS_PAYMENT_METHODS)[number];
+
+const RAAS_ENTRY_TEXT_MAX_LENGTH = 255;
+const RAAS_PENALTY_PERCENTAGE_MAX = 100;
+// Importe más alto que cabe en DECIMAL(12,2).
+const RAAS_ENTRY_MAX_AMOUNT = 9999999999.99;
+
+export type RaasEntryFieldType =
+  'text' | 'date' | 'money' | 'percentage' | 'paymentMethod';
+
+interface RaasEntryField {
+  key: string;
+  // Nombre del campo en los mensajes de error.
+  label: string;
+  // Columna del Excel donde se escribe.
+  column: string;
+  type: RaasEntryFieldType;
+}
+
+// Campos capturados, en el orden de las columnas del Excel.
+export const RAAS_ENTRY_FIELDS = [
+  { key: 'budgetBranch', label: 'RM (Ramo)', column: 'D', type: 'text' },
+  {
+    key: 'budgetUnit',
+    label: 'UP (Unidad presupuestal)',
+    column: 'E',
+    type: 'text',
+  },
+  { key: 'budgetCategory', label: 'Rubro', column: 'F', type: 'text' },
+  {
+    key: 'expenseObject',
+    label: 'Objeto del gasto',
+    column: 'G',
+    type: 'text',
+  },
+  { key: 'budgetProject', label: 'Proyecto', column: 'H', type: 'text' },
+  {
+    key: 'authorizationLetterNumber',
+    label: 'Número de oficio de autorización',
+    column: 'I',
+    type: 'text',
+  },
+  {
+    key: 'contractNumber',
+    label: 'Número de contrato',
+    column: 'J',
+    type: 'text',
+  },
+  {
+    key: 'contractDate',
+    label: 'Fecha del contrato',
+    column: 'K',
+    type: 'date',
+  },
+  {
+    key: 'validityStartDate',
+    label: 'Inicio de vigencia',
+    column: 'L',
+    type: 'date',
+  },
+  {
+    key: 'validityEndDate',
+    label: 'Término de vigencia',
+    column: 'M',
+    type: 'date',
+  },
+  {
+    key: 'legalRepresentative',
+    label: 'Representante legal',
+    column: 'N',
+    type: 'text',
+  },
+  {
+    key: 'paymentMethod',
+    label: 'Método de pago',
+    column: 'AL',
+    type: 'paymentMethod',
+  },
+  { key: 'completionStatus', label: 'Completo', column: 'AN', type: 'text' },
+  { key: 'invoiceDate', label: 'Fecha de factura', column: 'AP', type: 'date' },
+  {
+    key: 'invoiceFolio',
+    label: 'Folio de factura',
+    column: 'AQ',
+    type: 'text',
+  },
+  {
+    key: 'invoiceNumber',
+    label: 'Número de factura',
+    column: 'AR',
+    type: 'text',
+  },
+  {
+    key: 'invoiceFiscalFolio',
+    label: 'Folio fiscal',
+    column: 'AS',
+    type: 'text',
+  },
+  {
+    key: 'financialResourcesDeliveryDate',
+    label: 'Fecha de entrega a Recursos Financieros',
+    column: 'AZ',
+    type: 'date',
+  },
+  {
+    key: 'planningDeliveryDate',
+    label: 'Fecha de entrega a Planeación',
+    column: 'BA',
+    type: 'date',
+  },
+  {
+    key: 'contractSigningDate',
+    label: 'Fecha de contrato',
+    column: 'BB',
+    type: 'date',
+  },
+  {
+    key: 'contractExpirationDate',
+    label: 'Fecha de vencimiento del contrato',
+    column: 'BC',
+    type: 'date',
+  },
+  {
+    key: 'goodsDeliveryDate',
+    label: 'Fecha de entrega del bien o servicio',
+    column: 'BD',
+    type: 'date',
+  },
+  {
+    key: 'advanceAmount',
+    label: 'Monto de anticipo',
+    column: 'BE',
+    type: 'money',
+  },
+  { key: 'paymentPolicy', label: 'Póliza', column: 'BF', type: 'text' },
+  {
+    key: 'paymentAmount',
+    label: 'Monto del pago',
+    column: 'BG',
+    type: 'money',
+  },
+  { key: 'paymentDate', label: 'Fecha del pago', column: 'BH', type: 'date' },
+  {
+    key: 'penaltyPercentage',
+    label: 'Penalización (%)',
+    column: 'BJ',
+    type: 'percentage',
+  },
+  {
+    key: 'penaltyAmount',
+    label: 'Penalización ($)',
+    column: 'BK',
+    type: 'money',
+  },
+  {
+    key: 'advanceGuaranteeAmount',
+    label: 'Garantía de anticipo',
+    column: 'BL',
+    type: 'money',
+  },
+  {
+    key: 'hiddenDefectsGuaranteeAmount',
+    label: 'Garantía de vicios ocultos',
+    column: 'BM',
+    type: 'money',
+  },
+  {
+    key: 'performanceGuaranteeAmount',
+    label: 'Garantía de cumplimiento de contrato',
+    column: 'BN',
+    type: 'money',
+  },
+  {
+    key: 'committedAmount',
+    label: 'Comprometido',
+    column: 'BO',
+    type: 'money',
+  },
+  { key: 'accruedAmount', label: 'Devengado', column: 'BP', type: 'money' },
+  { key: 'paidAmount', label: 'Pagado', column: 'BQ', type: 'money' },
+] as const satisfies readonly RaasEntryField[];
+
+export type RaasEntryKey = (typeof RAAS_ENTRY_FIELDS)[number]['key'];
+
+// Texto, fecha 'YYYY-MM-DD', importe o porcentaje; null si no se ha capturado.
+export type RaasEntryValue = string | number | null;
+export type RaasEntry = Record<RaasEntryKey, RaasEntryValue>;
+
+// Entrada sin capturar: todos los campos en null.
+export function emptyRaasEntry(): RaasEntry {
+  return Object.fromEntries(
+    RAAS_ENTRY_FIELDS.map((field) => [field.key, null]),
+  ) as RaasEntry;
+}
+
+// Cuántos campos faltan por capturar; la bandeja del RAAS lo muestra por solicitud.
+export function countPendingRaasEntryFields(entry: RaasEntry): number {
+  return RAAS_ENTRY_FIELDS.filter((field) => entry[field.key] === null).length;
+}
+
+type RaasEntryFieldDefinition = (typeof RAAS_ENTRY_FIELDS)[number];
+
+const RAAS_ENTRY_KEYS = new Set<string>(
+  RAAS_ENTRY_FIELDS.map((field) => field.key),
+);
+
+function invalidField(
+  field: RaasEntryFieldDefinition,
+  rule: string,
+): InvalidPurchaseRequestError {
+  return new InvalidPurchaseRequestError(`${field.label} ${rule}`);
+}
+
+function parseText(field: RaasEntryFieldDefinition, value: unknown): string {
+  if (typeof value !== 'string') {
+    throw invalidField(field, 'debe ser texto.');
+  }
+  const text = value.trim();
+  if (text.length > RAAS_ENTRY_TEXT_MAX_LENGTH) {
+    throw invalidField(
+      field,
+      `no puede exceder ${RAAS_ENTRY_TEXT_MAX_LENGTH} caracteres.`,
+    );
+  }
+  return text;
+}
+
+function parseDate(field: RaasEntryFieldDefinition, value: unknown): string {
+  if (typeof value !== 'string' || !isCalendarDate(value)) {
+    throw invalidField(field, 'debe ser una fecha válida (AAAA-MM-DD).');
+  }
+  return value;
+}
+
+function parsePaymentMethod(
+  field: RaasEntryFieldDefinition,
+  value: unknown,
+): RaasPaymentMethod {
+  const method = RAAS_PAYMENT_METHODS.find((option) => option === value);
+  if (!method) {
+    throw invalidField(field, `debe ser ${RAAS_PAYMENT_METHODS.join(' o ')}.`);
+  }
+  return method;
+}
+
+// Mensaje de cada tipo numérico cuando el valor no es válido.
+const MONEY_RULE = `debe ser un importe entre ${formatMoney(0)} y ${formatMoney(RAAS_ENTRY_MAX_AMOUNT)} con máximo 2 decimales.`;
+const PERCENTAGE_RULE = `debe ser un porcentaje entre 0 y ${RAAS_PENALTY_PERCENTAGE_MAX} con máximo 2 decimales.`;
+
+function parseAmount(
+  field: RaasEntryFieldDefinition,
+  value: unknown,
+  max: number,
+  rule: string,
+): number {
+  if (
+    typeof value !== 'number' ||
+    !Number.isFinite(value) ||
+    value < 0 ||
+    value > max ||
+    roundMoney(value) !== value
+  ) {
+    throw invalidField(field, rule);
+  }
+  return value;
+}
+
+function parseFieldValue(
+  field: RaasEntryFieldDefinition,
+  value: unknown,
+): RaasEntryValue {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  if (typeof value === 'string' && value.trim() === '') {
+    return null;
+  }
+
+  switch (field.type) {
+    case 'text':
+      return parseText(field, value);
+    case 'date':
+      return parseDate(field, value);
+    case 'paymentMethod':
+      return parsePaymentMethod(field, value);
+    case 'money':
+      return parseAmount(field, value, RAAS_ENTRY_MAX_AMOUNT, MONEY_RULE);
+    case 'percentage':
+      return parseAmount(
+        field,
+        value,
+        RAAS_PENALTY_PERCENTAGE_MAX,
+        PERCENTAGE_RULE,
+      );
+  }
+}
+
+// Valida lo que captura Recursos Materiales. Un campo ausente o vacío se
+// guarda como null; un campo que no es del RAAS se rechaza.
+export function parseRaasEntry(raw: Record<string, unknown>): RaasEntry {
+  const unknownKey = Object.keys(raw).find((key) => !RAAS_ENTRY_KEYS.has(key));
+  if (unknownKey) {
+    throw new InvalidPurchaseRequestError(
+      `El campo '${unknownKey}' no pertenece al RAAS.`,
+    );
+  }
+
+  const entry = emptyRaasEntry();
+  for (const field of RAAS_ENTRY_FIELDS) {
+    entry[field.key] = parseFieldValue(field, raw[field.key]);
+  }
+  return entry;
+}

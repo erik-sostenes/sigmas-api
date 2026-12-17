@@ -38,6 +38,10 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 | `GET .../mine/:id/xlsx` y `POST`/`PUT /api/v1/comparative-charts` | ✅ | Corrección (15-dic). La FECHA del Excel y la fecha por omisión del Cuadro Comparativo salen en la hora de México |
 | Todas las respuestas con fechas y horas (`createdAt`, `history[].createdAt`, etc.) | ✅ | Corrección (15-dic). Ya no llegan recorridas cuando la base y la API corren en zonas horarias distintas |
 | `POST`/`PUT /api/v1/purchase-requests`, `POST`/`PUT /api/v1/comparative-charts` y `POST /api/v1/purchase-orders` | ✅ | Validación nueva (16-dic). El precio unitario no puede pasar de $999,999.99. Responde 400 |
+| `GET /api/v1/purchase-requests/resources/raas` y `/xlsx` | ✅ | Nuevo (16-dic). Bandeja JSON y descarga Excel del RAAS por periodo (`recursos_materiales`) |
+| `GET /api/v1/purchase-requests/resources/raas/preview` | ✅ | Nuevo (17-dic). La hoja del RAAS como datos, para la vista previa antes de descargar (`recursos_materiales`) |
+| `PUT /api/v1/purchase-requests/resources/:id/raas-entry` | ✅ | Nuevo (17-dic). Captura de los datos manuales del RAAS por solicitud (`recursos_materiales`) |
+| `GET /api/v1/providers/evaluation-report` y `/xlsx` | ✅ | Actualización (16-dic). Los errores del periodo ahora tienen mensajes claros |
 
 ---
 
@@ -1269,6 +1273,132 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
 
 ---
 
+## ✅ Reporte RAAS
+
+**Por qué:** Recursos Materiales lleva a mano el RAAS trimestral con todas las solicitudes. El sistema ya tiene buena parte de esos datos, así que genera la hoja con lo que conoce y Recursos Materiales captura el resto en el sistema, por solicitud (`BUSINESS_RULES.md`, sección 17).
+
+### Nuevo: `GET /api/v1/purchase-requests/resources/raas?startDate=YYYY-MM-DD&endDate=YYYY-MM-DD`
+
+- Solo usuarios activos con rol `recursos_materiales`.
+- Entran todas las solicitudes, en cualquier estado, creadas en el periodo. Un subfolio usa la fecha de su solicitud original.
+- Respuesta (una fila por solicitud o subfolio):
+  ```json
+  {
+    "startDate": "2026-01-01",
+    "endDate": "2026-03-31",
+    "rows": [
+      {
+        "purchaseRequestId": "3f1c2a4e-8b7d-4c1a-9e2f-5d6b7a8c9d0e",
+        "folio": "565",
+        "year": 2026,
+        "month": "FEBRERO",
+        "requestDate": "2026-02-15",
+        "requesterName": "Ing. Ana López",
+        "department": "CIENCIAS BÁSICAS",
+        "administrativeUnit": "1000",
+        "component": "01",
+        "activity": "01",
+        "budgetItems": "211001, 214001",
+        "fundingSources": "Federal/Fiscal",
+        "concept": "Papel bond; Tóner",
+        "marketStudy": [{ "name": "Proveedor 1", "rfc": "AAA010101AAA", "total": 1160.01 }],
+        "modality": "Ad",
+        "contractedProvider": {
+          "name": "Proveedor 1",
+          "rfc": "AAA010101AAA",
+          "email": "ventas@proveedor.test",
+          "clabe": "012180001234567890",
+          "taxAddress": { "calle": "Juárez", "codigo_postal": "42000" }
+        },
+        "deliveryDate": "2026-03-05",
+        "contractAmount": 1160.01,
+        "retentionIsr": 0,
+        "federal": 580,
+        "fiscal": 580.01,
+        "ownIncome": null,
+        "entry": { "budgetBranch": "11", "contractNumber": null, "paymentMethod": "PPD", "...": null },
+        "pendingEntryFields": 32
+      }
+    ]
+  }
+  ```
+- `concept` son las descripciones de los productos separadas por `; ` (columnas A e AI del Excel).
+- `administrativeUnit`, `component` y `activity` traen `"VARIOS"` cuando hay más de uno.
+- `modality` es `"Ad"`, `"ICTP"`, `"LP"` o `null` si todavía no tiene tipo de compra.
+- `marketStudy` trae hasta 3 proveedores del Cuadro Comparativo por posición. En Mostrador es el proveedor adjudicado. Sin Cuadro, viene vacío.
+- Mientras no haya monto final, `contractedProvider`, `contractAmount`, `retentionIsr`, `federal`, `fiscal` y `ownIncome` vienen en `null`.
+- Federal/Fiscal se divide a la mitad entre `federal` y `fiscal`; el centavo impar va a `fiscal`.
+- `entry` trae los 34 campos capturados (mismo formato que la respuesta del `PUT .../raas-entry`) y `pendingEntryFields` cuántos siguen vacíos.
+- Si no hay solicitudes en el periodo, responde `200` con `rows: []`.
+- **Errores:**
+  - `400 Bad Request`: falta una fecha, no es válida o la inicial es posterior a la final. El `message` se puede mostrar tal cual ("La fecha inicial no puede ser posterior a la fecha final.").
+  - `403 Forbidden`: sin rol `recursos_materiales` o usuario inactivo.
+
+### Nuevo: `GET /api/v1/purchase-requests/resources/raas/xlsx?startDate=YYYY-MM-DD&endDate=YYYY-MM-DD`
+
+- Mismos permisos, query params y errores que el JSON.
+- Responde el archivo `RAAS_{startDate}_{endDate}.xlsx`, idéntico a la hoja trimestral del RAAS (82 columnas, encabezado de 3 renglones), con los datos capturados en sus columnas. La hoja se llama como el trimestre (`ENE-MAR`, …) si el periodo es uno exacto; si no, `RAAS`.
+
+### Nuevo: `GET /api/v1/purchase-requests/resources/raas/preview?startDate=YYYY-MM-DD&endDate=YYYY-MM-DD`
+
+- Mismos permisos, query params y errores que el JSON.
+- **Por qué es un endpoint aparte:** la vista previa necesita el encabezado y las 82 columnas; meterlos en el JSON de la bandeja haría pesada cada carga aunque nadie la abra. Sale del mismo código que el Excel, así los dos muestran lo mismo (`RA-17`).
+- Respuesta:
+  ```json
+  {
+    "sheetName": "ENE-MAR",
+    "headerRows": 3,
+    "columns": [
+      { "letter": "A", "width": 46.71, "format": null },
+      { "letter": "P", "width": 11.43, "format": "date" },
+      { "letter": "BJ", "width": 11.43, "format": "percentage" }
+    ],
+    "header": [
+      { "row": 1, "column": 2, "rowSpan": 1, "colSpan": 7, "text": "CLAVE PRESUPUESTAL", "fill": "#D9E2F3", "vertical": false },
+      { "row": 2, "column": 2, "rowSpan": 2, "colSpan": 1, "text": "AÑO", "fill": "#D9E2F3", "vertical": true }
+    ],
+    "rows": [["CARPETAS; HOJAS", 2026, "FEBRERO", null, "…"]]
+  }
+  ```
+  - `columns` trae las 82 columnas en orden (A a CD). `format` es `text`, `date`, `money`, `percentage` o `null` (sin formato).
+  - `header` trae cada bloque del encabezado con su renglón y columna (desde 1) y cuántos renglones y columnas abarca. Las celdas del encabezado que no están en ningún bloque van en blanco. `fill` es el color de fondo o `null`; `vertical` indica texto girado.
+  - `rows` trae una lista por solicitud con un valor por columna, en el mismo orden que `columns`. Fechas `"YYYY-MM-DD"`, importes como número y `null` en lo vacío.
+
+### Nuevo: `PUT /api/v1/purchase-requests/resources/:id/raas-entry`
+
+- Solo usuarios activos con rol `recursos_materiales`. Sirve para cualquier solicitud, en cualquier estado.
+- Lo ya capturado no se pide aparte: viene en `entry` de cada fila de `GET .../resources/raas`.
+- Body: `{ "entry": { ...campos } }`, con los 34 campos. Fechas `"YYYY-MM-DD"`, importes y porcentaje como número, el resto como texto:
+  ```json
+  {
+    "budgetBranch": "11", "budgetUnit": null, "budgetCategory": null, "expenseObject": null, "budgetProject": null,
+    "authorizationLetterNumber": null, "contractNumber": "C-12/2026", "contractDate": "2026-02-28",
+    "validityStartDate": null, "validityEndDate": null, "legalRepresentative": null,
+    "paymentMethod": "PPD", "completionStatus": null, "invoiceDate": null, "invoiceFolio": null,
+    "invoiceNumber": null, "invoiceFiscalFolio": null, "financialResourcesDeliveryDate": null,
+    "planningDeliveryDate": null, "contractSigningDate": null, "contractExpirationDate": null,
+    "goodsDeliveryDate": null, "advanceAmount": 1500.1, "paymentPolicy": null, "paymentAmount": null,
+    "paymentDate": null, "penaltyPercentage": 12.5, "penaltyAmount": null, "advanceGuaranteeAmount": null,
+    "hiddenDefectsGuaranteeAmount": null, "performanceGuaranteeAmount": null, "committedAmount": null,
+    "accruedAmount": null, "paidAmount": null
+  }
+  ```
+- Columna del Excel y tipo de cada campo: `BUSINESS_RULES.md`, sección 17.4.
+- Reemplaza la captura completa: un campo ausente, `null` o `""` se guarda vacío. El texto se guarda sin espacios al inicio ni al final.
+- Responde `200` con la captura guardada: los 34 campos, con `null` en los vacíos.
+- **Errores:**
+  - `400 Bad Request` si el `id` no es UUID, o con un `message` que se puede mostrar tal cual si un campo no es válido, por ejemplo: `Fecha del contrato debe ser una fecha válida (AAAA-MM-DD).`, `Método de pago debe ser PPD o PUE.`, `Penalización (%) debe ser un porcentaje entre 0 y 100 con máximo 2 decimales.`, `Monto de anticipo debe ser un importe entre $0.00 y $9,999,999,999.99 con máximo 2 decimales.`, `RM (Ramo) no puede exceder 255 caracteres.`, `El campo 'otro' no pertenece al RAAS.` o `entry debe ser un objeto con los datos del RAAS.`
+  - `403 Forbidden`: sin rol `recursos_materiales`.
+  - `404 Not Found`: la solicitud no existe.
+
+### Cambio en `GET /api/v1/providers/evaluation-report` y `/xlsx`
+
+- La validación del periodo ahora es compartida con el RAAS. Los mensajes del `400` cambian de `startDate debe tener formato YYYY-MM-DD.` a mensajes como `La fecha inicial no es válida.` y `La fecha inicial no puede ser posterior a la fecha final.`
+- El body, la respuesta y los códigos de estado no cambian.
+
+**Base de datos:** tabla nueva `raas_entries` en la migración inicial (una fila por solicitud, una columna por campo capturado). Hay que bajar y volver a subir la base y recargar `db/inserts.sql`.
+
+**Qué hacer en el front (`sigmas`):** agregar al menú de Recursos Materiales la página "Reporte RAAS". Lleva el mismo selector de periodo que el Reporte de Evaluación y el botón `"Vista previa"`, que abre la hoja con `GET .../resources/raas/preview` y, dentro, el botón `"Descargar Excel"` (`GET .../resources/raas/xlsx`, `responseType: 'blob'` y `descargarArchivo`). Debajo va la tabla de solicitudes del periodo con `GET .../resources/raas`, sin recalcular nada, con estado vacío cuando `rows` venga vacío. Cada fila muestra cuántos datos faltan (`pendingEntryFields`) y tiene "Agregar información", que abre un panel lateral con los 34 campos (toma lo guardado de `entry` y guarda con `PUT .../resources/:id/raas-entry`) y muestra el `message` del `400` tal cual.
 ## ✅ Tope de cantidad por producto
 
 **Por qué:** la cantidad por producto en una solicitud se limita a 5 enteros y 2 decimales (máximo **`99,999.99`**). Es una regla de negocio (decisión 16-dic, ver `BUSINESS_RULES.md`, sección 4).

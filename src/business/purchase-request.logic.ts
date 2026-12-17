@@ -33,6 +33,9 @@ import {
   PurchaseOrderRepositoryI,
   type PurchaseOrderView,
 } from './purchase-order.ports';
+import { parseRaasEntry, type RaasEntry } from './raas-entry';
+import { buildRaasReport, type RaasReport } from './raas-report';
+import { validateReportPeriod, type ReportPeriod } from './report-period';
 import { buildRequestForm, type RequestForm } from './request-form';
 import {
   buildRequestReverseForm,
@@ -464,6 +467,40 @@ export class PurchaseRequestLogic implements PurchaseRequestLogicI {
   ): Promise<PurchaseOrderView> {
     await this.getInboxItem('review', viewerId, id);
     return await this.findOrderOrFail(id, 'La orden de compra');
+  }
+
+  // Reporte RAAS de Recursos Materiales: solicitudes creadas en el periodo.
+  async getRaasReport(period: ReportPeriod): Promise<RaasReport> {
+    const normalizedPeriod = validateReportPeriod(period);
+    const sourceRows =
+      await this.purchaseRequestRepository.findRaasReportRows(normalizedPeriod);
+    return buildRaasReport(normalizedPeriod, sourceRows);
+  }
+
+  // Captura manual del RAAS de cualquier solicitud, en cualquier estado (RA-03).
+  async saveRaasEntry(
+    purchaseRequestId: PurchaseRequestID,
+    userId: string,
+    raw: Record<string, unknown>,
+  ): Promise<RaasEntry> {
+    const entry = parseRaasEntry(raw);
+    const saved = await this.purchaseRequestRepository.saveRaasEntry({
+      purchaseRequestId,
+      userId,
+      entry,
+    });
+    if (!saved) {
+      throw new PurchaseRequestNotFoundError(purchaseRequestId);
+    }
+    return await this.findRaasEntryOrFail(purchaseRequestId);
+  }
+
+  private async findRaasEntryOrFail(id: PurchaseRequestID): Promise<RaasEntry> {
+    const entry = await this.purchaseRequestRepository.findRaasEntry(id);
+    if (!entry) {
+      throw new PurchaseRequestNotFoundError(id);
+    }
+    return entry;
   }
 
   private async findOrderOrFail(

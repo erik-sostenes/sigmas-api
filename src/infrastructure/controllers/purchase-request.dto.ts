@@ -8,6 +8,7 @@ import {
   IsInt,
   IsNotEmpty,
   IsNumber,
+  IsObject,
   IsOptional,
   IsString,
   IsUUID,
@@ -347,4 +348,10 @@ export class FinalizeReviewDto {
     message: 'justification no puede exceder 2000 caracteres.',
   })
   justification?: string;
+}
+
+// Los campos se validan con el catálogo del RAAS (raas-entry.ts).
+export class SaveRaasEntryDto {
+  @IsObject({ message: 'entry debe ser un objeto con los datos del RAAS.' })
+  entry: Record<string, unknown>;
 }

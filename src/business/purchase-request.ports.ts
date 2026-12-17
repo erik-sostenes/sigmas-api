@@ -6,6 +6,9 @@ import {
 } from './purchase-request.model';
 import type { ComponentLeaderStatus } from './request-component.model';
 import type { PurchaseOrderView } from './purchase-order.ports';
+import type { RaasEntry } from './raas-entry';
+import type { RaasReport, RaasReportSourceRow } from './raas-report';
+import type { ReportPeriod } from './report-period';
 import type { RequestForm } from './request-form';
 import type { RequestReverseForm } from './request-reverse-form';
 
@@ -324,6 +327,13 @@ export interface RegisterFinalAwardInput extends SendToSufficiencyInput {
   finalIva: number;
 }
 
+// Datos del RAAS que Recursos Materiales captura a mano (sección 17).
+export interface SaveRaasEntryInput {
+  purchaseRequestId: PurchaseRequestID;
+  userId: string;
+  entry: RaasEntry;
+}
+
 export interface FinalizeReviewInput {
   purchaseRequestId: PurchaseRequestID;
   userId: string;
@@ -401,6 +411,12 @@ export abstract class PurchaseRequestLogicI {
     viewerId: string,
     id: PurchaseRequestID,
   ): Promise<PurchaseOrderView>;
+  abstract getRaasReport(period: ReportPeriod): Promise<RaasReport>;
+  abstract saveRaasEntry(
+    purchaseRequestId: PurchaseRequestID,
+    userId: string,
+    raw: Record<string, unknown>,
+  ): Promise<RaasEntry>;
 }
 
 // right ports
@@ -442,4 +458,11 @@ export abstract class PurchaseRequestRepositoryI {
   abstract registerFinalAwardWithLock(
     input: RegisterFinalAwardInput,
   ): Promise<boolean>;
+  abstract findRaasReportRows(
+    period: ReportPeriod,
+  ): Promise<RaasReportSourceRow[]>;
+  // Null si la solicitud no existe; sin captura, todos los campos en null.
+  abstract findRaasEntry(id: PurchaseRequestID): Promise<RaasEntry | null>;
+  // Crea o reemplaza la captura. Regresa false si la solicitud no existe.
+  abstract saveRaasEntry(input: SaveRaasEntryInput): Promise<boolean>;
 }
