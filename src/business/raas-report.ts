@@ -1,4 +1,5 @@
 import { FUNDING_SOURCE_CODE } from './funding-source.model';
+import { countPendingRaasEntryFields, type RaasEntry } from './raas-entry';
 import { roundMoney } from './money';
 import type { ProviderTaxAddress } from './provider.model';
 import type { PurchaseType } from './purchase-request.model';
@@ -54,6 +55,7 @@ export interface RaasDistributionRow {
 }
 
 export interface RaasReportSourceRow {
+  purchaseRequestId: string;
   folio: string;
   requestDate: string;
   purchaseType: PurchaseType | null;
@@ -68,6 +70,8 @@ export interface RaasReportSourceRow {
   deliveryDate: string | null;
   totalAmountFinal: number;
   finalRetentionIsr: number;
+  // Lo que Recursos Materiales capturó a mano (campos en null si no hay nada).
+  entry: RaasEntry;
 }
 
 export interface RaasFundingAmounts {
@@ -77,6 +81,7 @@ export interface RaasFundingAmounts {
 }
 
 export interface RaasReportRow extends RaasFundingAmounts {
+  purchaseRequestId: string;
   folio: string;
   year: number;
   month: string;
@@ -97,6 +102,9 @@ export interface RaasReportRow extends RaasFundingAmounts {
   deliveryDate: string | null;
   contractAmount: number | null;
   retentionIsr: number | null;
+  entry: RaasEntry;
+  // Campos capturados a mano que siguen vacíos.
+  pendingEntryFields: number;
 }
 
 export interface RaasReport extends ReportPeriod {
@@ -198,6 +206,7 @@ function toRaasRow(source: RaasReportSourceRow): RaasReportRow {
     : NO_FUNDING_AMOUNTS;
 
   return {
+    purchaseRequestId: source.purchaseRequestId,
     folio: source.folio,
     year,
     month: SPANISH_MONTHS[month - 1],
@@ -225,6 +234,8 @@ function toRaasRow(source: RaasReportSourceRow): RaasReportRow {
     contractAmount: hasFinalAmount ? source.totalAmountFinal : null,
     retentionIsr: hasFinalAmount ? source.finalRetentionIsr : null,
     ...amounts,
+    entry: source.entry,
+    pendingEntryFields: countPendingRaasEntryFields(source.entry),
   };
 }
 

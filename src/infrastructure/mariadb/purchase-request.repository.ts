@@ -28,6 +28,7 @@ import type {
   PurchaseRequestView,
   RegisterFinalAwardInput,
   SaveCounterPurchaseInput,
+  SaveRaasEntryInput,
   SegmentRequestInput,
   SendToSufficiencyInput,
   StatusGroup,
@@ -69,6 +70,12 @@ import { ROLE } from '../../business/role-codes';
 import { MariaDBRepository, type Row, type Tx } from './mariadb.repository';
 import { roundMoney } from '../../business/money';
 import { toInstitutionDateOnly } from '../../business/dates';
+import {
+  RAAS_ENTRY_FIELDS,
+  emptyRaasEntry,
+  type RaasEntry,
+  type RaasEntryKey,
+} from '../../business/raas-entry';
 import type { RaasReportSourceRow } from '../../business/raas-report';
 import type { ReportPeriod } from '../../business/report-period';
 import {
@@ -122,7 +129,72 @@ type DatabaseProductItemRow = {
   position: number;
 };
 
+// Columna de raas_entries de cada campo capturado (RAAS_ENTRY_FIELDS).
+const RAAS_ENTRY_COLUMNS: Record<RaasEntryKey, string> = {
+  budgetBranch: 'budget_branch',
+  budgetUnit: 'budget_unit',
+  budgetCategory: 'budget_category',
+  expenseObject: 'expense_object',
+  budgetProject: 'budget_project',
+  authorizationLetterNumber: 'authorization_letter_number',
+  contractNumber: 'contract_number',
+  contractDate: 'contract_date',
+  validityStartDate: 'validity_start_date',
+  validityEndDate: 'validity_end_date',
+  legalRepresentative: 'legal_representative',
+  paymentMethod: 'payment_method',
+  completionStatus: 'completion_status',
+  invoiceDate: 'invoice_date',
+  invoiceFolio: 'invoice_folio',
+  invoiceNumber: 'invoice_number',
+  invoiceFiscalFolio: 'invoice_fiscal_folio',
+  financialResourcesDeliveryDate: 'financial_resources_delivery_date',
+  planningDeliveryDate: 'planning_delivery_date',
+  contractSigningDate: 'contract_signing_date',
+  contractExpirationDate: 'contract_expiration_date',
+  goodsDeliveryDate: 'goods_delivery_date',
+  advanceAmount: 'advance_amount',
+  paymentPolicy: 'payment_policy',
+  paymentAmount: 'payment_amount',
+  paymentDate: 'payment_date',
+  penaltyPercentage: 'penalty_percentage',
+  penaltyAmount: 'penalty_amount',
+  advanceGuaranteeAmount: 'advance_guarantee_amount',
+  hiddenDefectsGuaranteeAmount: 'hidden_defects_guarantee_amount',
+  performanceGuaranteeAmount: 'performance_guarantee_amount',
+  committedAmount: 'committed_amount',
+  accruedAmount: 'accrued_amount',
+  paidAmount: 'paid_amount',
+};
+
+const RAAS_ENTRY_NUMERIC_TYPES = new Set(['money', 'percentage']);
+
+// Columnas de raas_entries para un SELECT; las fechas salen como 'YYYY-MM-DD'.
+function raasEntrySelectList(alias: string): string {
+  return RAAS_ENTRY_FIELDS.map((field) => {
+    const column = RAAS_ENTRY_COLUMNS[field.key];
+    return field.type === 'date'
+      ? `DATE_FORMAT(${alias}.${column}, '%Y-%m-%d') AS ${column}`
+      : `${alias}.${column}`;
+  }).join(', ');
+}
+
+function raasEntryFromRow(row: Row): RaasEntry {
+  const entry = emptyRaasEntry();
+  for (const field of RAAS_ENTRY_FIELDS) {
+    const value: unknown = row[RAAS_ENTRY_COLUMNS[field.key]];
+    if (value === null || value === undefined) {
+      continue;
+    }
+    entry[field.key] = RAAS_ENTRY_NUMERIC_TYPES.has(field.type)
+      ? Number(value)
+      : String(value);
+  }
+  return entry;
+}
+
 type DatabaseRaasRow = {
+  purchase_request_id: string;
   folio: string;
   request_created_at: Date;
   purchase_type: PurchaseType | null;
@@ -1085,7 +1157,7 @@ export class PurchaseRequestRepository
     period: ReportPeriod,
   ): Promise<RaasReportSourceRow[]> {
     const rows = (await this.execute(
-      `SELECT pr.folio, pr.purchase_type,
+      `SELECT pr.id AS purchase_request_id, pr.folio, pr.purchase_type,
               COALESCE(parent.created_at, pr.created_at) AS request_created_at,
               pr.total_amount_final, pr.final_retention_isr,
               CONCAT_WS(' ', u.title, u.first_name, u.last_name) AS requester_name,
@@ -1094,6 +1166,7 @@ export class PurchaseRequestRepository
               ap.email AS provider_email, ap.clabe AS provider_clabe,
               ${TAX_ADDRESS_COLUMN_LIST.map((column) => `ap.${column}`).join(', ')},
               DATE_FORMAT(COALESCE(po.delivery_date, cc.delivery_date), '%Y-%m-%d') AS delivery_date,
+              ${raasEntrySelectList('re')},
               (SELECT JSON_ARRAYAGG(JSON_OBJECT(
                         'administrativeUnitCode', au.code,
                         'componentCode', c.code,
@@ -1127,6 +1200,7 @@ export class PurchaseRequestRepository
        LEFT JOIN providers ap ON ap.id = pr.awarded_provider_id
        LEFT JOIN comparative_charts cc ON cc.purchase_request_id = pr.id
        LEFT JOIN purchase_orders po ON po.purchase_request_id = pr.id
+       LEFT JOIN raas_entries re ON re.purchase_request_id = pr.id
        WHERE COALESCE(parent.created_at, pr.created_at) >= TIMESTAMP(?)
          AND COALESCE(parent.created_at, pr.created_at) < TIMESTAMP(DATE_ADD(?, INTERVAL 1 DAY))
        ORDER BY pr.request_number ASC, pr.segment_number ASC`,
@@ -1134,6 +1208,46 @@ export class PurchaseRequestRepository
     )) as DatabaseRaasRow[];
 
     return rows.map((row) => this.mapRaasRow(row));
+  }
+
+  async findRaasEntry(id: PurchaseRequestID): Promise<RaasEntry | null> {
+    const rows = await this.execute(
+      `SELECT pr.id, ${raasEntrySelectList('re')}
+       FROM purchase_requests pr
+       LEFT JOIN raas_entries re ON re.purchase_request_id = pr.id
+       WHERE pr.id = ?`,
+      [id],
+    );
+    return rows[0] ? raasEntryFromRow(rows[0]) : null;
+  }
+
+  async saveRaasEntry(input: SaveRaasEntryInput): Promise<boolean> {
+    const columns = RAAS_ENTRY_FIELDS.map(
+      (field) => RAAS_ENTRY_COLUMNS[field.key],
+    );
+    const values = RAAS_ENTRY_FIELDS.map((field) => input.entry[field.key]);
+
+    return await this.withTransaction(async (tx) => {
+      const request = await this.executeOn(
+        tx,
+        `SELECT id FROM purchase_requests WHERE id = ? FOR UPDATE`,
+        [input.purchaseRequestId],
+      );
+      if (request.length === 0) {
+        return false;
+      }
+
+      await this.executeOn(
+        tx,
+        `INSERT INTO raas_entries (purchase_request_id, ${columns.join(', ')}, updated_by)
+         VALUES (${this.placeholders([input.purchaseRequestId, ...values, input.userId])})
+         ON DUPLICATE KEY UPDATE ${[...columns, 'updated_by']
+           .map((column) => `${column} = VALUES(${column})`)
+           .join(', ')}`,
+        [input.purchaseRequestId, ...values, input.userId],
+      );
+      return true;
+    });
   }
 
   // Solicitud en estudio de mercado, bloqueada para cerrarlo. Null si Recursos
@@ -1804,6 +1918,7 @@ export class PurchaseRequestRepository
     }[];
 
     return {
+      purchaseRequestId: row.purchase_request_id,
       folio: row.folio,
       requestDate: toInstitutionDateOnly(row.request_created_at),
       purchaseType: row.purchase_type,
@@ -1841,6 +1956,7 @@ export class PurchaseRequestRepository
       deliveryDate: row.delivery_date,
       totalAmountFinal: Number(row.total_amount_final),
       finalRetentionIsr: Number(row.final_retention_isr),
+      entry: raasEntryFromRow(row),
     };
   }
 

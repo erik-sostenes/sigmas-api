@@ -24,7 +24,7 @@ export interface ReportPeriod {
   endDate: string;
 }
 
-function isCalendarDate(value: string): boolean {
+export function isCalendarDate(value: string): boolean {
   const match = ISO_DATE_PATTERN.exec(value);
   if (!match) {
     return false;

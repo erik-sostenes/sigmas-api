@@ -26,6 +26,7 @@ import { PurchaseRequest } from '../../business/purchase-request.model';
 import { RequestComponent } from '../../business/request-component.model';
 import { ProductItem } from '../../business/product-item.model';
 import type { PurchaseOrderView } from '../../business/purchase-order.ports';
+import type { RaasEntry } from '../../business/raas-entry';
 import type { RaasReport } from '../../business/raas-report';
 import type { RequestForm } from '../../business/request-form';
 import type { RequestReverseForm } from '../../business/request-reverse-form';
@@ -46,6 +47,7 @@ import {
   FinalSufficiencyDecisionDto,
   ResourcesRejectDto,
   FinalizeReviewDto,
+  SaveRaasEntryDto,
 } from './purchase-request.dto';
 import { PurchaseRequestExceptionFilter } from './domain-exception.filter';
 import { ReportPeriodQueryDto } from './report-period.dto';
@@ -430,6 +432,30 @@ export class PurchaseRequestController {
       'resources',
       viewer.userId,
       id,
+    );
+  }
+
+  @Get('resources/:id/raas-entry')
+  @RequireRole(ROLE.RECURSOS_MATERIALES)
+  @HttpCode(HttpStatus.OK)
+  async getRaasEntry(
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ): Promise<RaasEntry> {
+    return await this.purchaseRequestLogic.getRaasEntry(id);
+  }
+
+  @Put('resources/:id/raas-entry')
+  @RequireRole(ROLE.RECURSOS_MATERIALES)
+  @HttpCode(HttpStatus.OK)
+  async saveRaasEntry(
+    @CurrentViewer() viewer: Viewer,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: SaveRaasEntryDto,
+  ): Promise<RaasEntry> {
+    return await this.purchaseRequestLogic.saveRaasEntry(
+      id,
+      viewer.userId,
+      dto.entry,
     );
   }
 
