@@ -458,8 +458,73 @@ CREATE TABLE IF NOT EXISTS purchase_order_items (
     CONSTRAINT fk_poi_product_item FOREIGN KEY (product_item_id) REFERENCES product_items(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Datos del RAAS que Recursos Materiales captura a mano por solicitud
+-- (docs/BUSINESS_RULES.md, sección 17). Las demás columnas salen del sistema.
+CREATE TABLE IF NOT EXISTS raas_entries (
+    id CHAR(36) PRIMARY KEY DEFAULT (UUID()),
+    purchase_request_id CHAR(36) NOT NULL,
+    -- Clave presupuestal (D a H)
+    budget_branch VARCHAR(255) NULL,
+    budget_unit VARCHAR(255) NULL,
+    budget_category VARCHAR(255) NULL,
+    expense_object VARCHAR(255) NULL,
+    budget_project VARCHAR(255) NULL,
+    -- Contrato (I a N, BB y BC)
+    authorization_letter_number VARCHAR(255) NULL,
+    contract_number VARCHAR(255) NULL,
+    contract_date DATE NULL,
+    validity_start_date DATE NULL,
+    validity_end_date DATE NULL,
+    legal_representative VARCHAR(255) NULL,
+    contract_signing_date DATE NULL,
+    contract_expiration_date DATE NULL,
+    -- Factura (AL, AN y AP a AS)
+    payment_method ENUM('PPD', 'PUE') NULL,
+    completion_status VARCHAR(255) NULL,
+    invoice_date DATE NULL,
+    invoice_folio VARCHAR(255) NULL,
+    invoice_number VARCHAR(255) NULL,
+    invoice_fiscal_folio VARCHAR(255) NULL,
+    -- Entregas (AZ, BA y BD)
+    financial_resources_delivery_date DATE NULL,
+    planning_delivery_date DATE NULL,
+    goods_delivery_date DATE NULL,
+    -- Anticipo y pago (BE a BH)
+    advance_amount DECIMAL(12,2) NULL,
+    payment_policy VARCHAR(255) NULL,
+    payment_amount DECIMAL(12,2) NULL,
+    payment_date DATE NULL,
+    -- Penalización y garantías (BJ a BN)
+    penalty_percentage DECIMAL(5,2) NULL,
+    penalty_amount DECIMAL(12,2) NULL,
+    advance_guarantee_amount DECIMAL(12,2) NULL,
+    hidden_defects_guarantee_amount DECIMAL(12,2) NULL,
+    performance_guarantee_amount DECIMAL(12,2) NULL,
+    -- Presupuesto (BO a BQ)
+    committed_amount DECIMAL(12,2) NULL,
+    accrued_amount DECIMAL(12,2) NULL,
+    paid_amount DECIMAL(12,2) NULL,
+    updated_by CHAR(36) NOT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_re_purchase_request (purchase_request_id),
+    KEY idx_re_updated_by (updated_by),
+    CONSTRAINT chk_re_advance_amount CHECK (advance_amount >= 0),
+    CONSTRAINT chk_re_payment_amount CHECK (payment_amount >= 0),
+    CONSTRAINT chk_re_penalty_percentage CHECK (penalty_percentage BETWEEN 0 AND 100),
+    CONSTRAINT chk_re_penalty_amount CHECK (penalty_amount >= 0),
+    CONSTRAINT chk_re_advance_guarantee_amount CHECK (advance_guarantee_amount >= 0),
+    CONSTRAINT chk_re_hidden_defects_guarantee_amount CHECK (hidden_defects_guarantee_amount >= 0),
+    CONSTRAINT chk_re_performance_guarantee_amount CHECK (performance_guarantee_amount >= 0),
+    CONSTRAINT chk_re_committed_amount CHECK (committed_amount >= 0),
+    CONSTRAINT chk_re_accrued_amount CHECK (accrued_amount >= 0),
+    CONSTRAINT chk_re_paid_amount CHECK (paid_amount >= 0),
+    CONSTRAINT fk_re_purchase_request FOREIGN KEY (purchase_request_id) REFERENCES purchase_requests(id) ON DELETE CASCADE,
+    CONSTRAINT fk_re_updated_by FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- migrate:down
 
+DROP TABLE IF EXISTS raas_entries;
 DROP TABLE IF EXISTS purchase_order_items;
 DROP TABLE IF EXISTS purchase_orders;
 DROP TABLE IF EXISTS technical_annex_items;
