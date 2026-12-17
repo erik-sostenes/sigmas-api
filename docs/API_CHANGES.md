@@ -1399,3 +1399,14 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
 **Base de datos:** tabla nueva `raas_entries` en la migración inicial (una fila por solicitud, una columna por campo capturado). Hay que bajar y volver a subir la base y recargar `db/inserts.sql`.
 
 **Qué hacer en el front (`sigmas`):** agregar al menú de Recursos Materiales la página "Reporte RAAS". Lleva el mismo selector de periodo que el Reporte de Evaluación y el botón `"Vista previa"`, que abre la hoja con `GET .../resources/raas/preview` y, dentro, el botón `"Descargar Excel"` (`GET .../resources/raas/xlsx`, `responseType: 'blob'` y `descargarArchivo`). Debajo va la tabla de solicitudes del periodo con `GET .../resources/raas`, sin recalcular nada, con estado vacío cuando `rows` venga vacío. Cada fila muestra cuántos datos faltan (`pendingEntryFields`) y tiene "Agregar información", que abre un panel lateral con los 34 campos (toma lo guardado de `entry` y guarda con `PUT .../resources/:id/raas-entry`) y muestra el `message` del `400` tal cual.
+## ✅ Tope de cantidad por producto
+
+**Por qué:** la cantidad por producto en una solicitud se limita a 5 enteros y 2 decimales (máximo **`99,999.99`**). Es una regla de negocio (decisión 16-dic, ver `BUSINESS_RULES.md`, sección 4).
+
+### Qué cambia
+
+- La constante es `MAX_PRODUCT_QUANTITY` en `src/business/product-item.model.ts`.
+- **Solicitud** (`POST /api/v1/purchase-requests` y `PUT /api/v1/purchase-requests/mine/:id`): `CreateProductItemDto` y `ProductItem.create` rechazan con `400` cualquier `quantity > 99999.99` (`productItems.quantity no puede ser mayor a 99,999.99.`).
+- El body y la respuesta no cambian. No hay cambios en la base de datos.
+
+**Qué hacer en el front (`sigmas`):** no dejar escribir más de 5 enteros en la cantidad de cada renglón en "Nueva solicitud" (`maxIntegerDigits={5}`) y validar que no exceda `99,999.99`.
