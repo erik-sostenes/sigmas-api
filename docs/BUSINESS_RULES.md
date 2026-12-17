@@ -646,6 +646,7 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 | Orden de compra | Recursos Materiales | Al generarla (`AUTORIZA_ORDEN_COMPRA`) | Servicios Administrativos |
 | Solicitud, página 2 (reverso, campos 28–30) | Solicitante | Al existir la orden de compra (en Invitación y Licitación, `FINALIZADA`) | Servicios Administrativos |
 | Reporte de Evaluación a Proveedores | Recursos Materiales | Desde la bandeja de Proveedores (solicitudes `FINALIZADA` con Cuadro Comparativo en el periodo) | — |
+| Reporte RAAS | Recursos Materiales | Desde la opción "Reporte RAAS" (todas las solicitudes creadas en el periodo, [sección 17](#17-reporte-raas-recursos-materiales)) | — |
 
 - La página 1 y la página 2 se descargan **por separado**: la página 1 se imprime y se firma primero; el reverso se imprime después sobre la misma hoja.
 - Servicios Administrativos **no descarga** documentos. Ve en solo lectura todos los que existan para la solicitud, según su tipo de compra, porque es quien autoriza y finaliza el trámite.
@@ -750,13 +751,13 @@ El **RAAS** es el registro trimestral que lleva Recursos Materiales con todas la
 - **Monto final:** el proveedor contratado, su RFC, correo, CLABE y domicilio fiscal, el monto del contrato, los montos por fuente, la retención de ISR y el monto a pagar se llenan solo cuando la solicitud ya tiene monto final (`total_amount_final > 0`). Nunca se usa el monto estimado.
 - **Excel idéntico al RAAS:** las mismas 82 columnas (A a CD), el encabezado de 3 renglones con sus textos, colores, combinaciones, anchos y rotación, y el filtro en el renglón 3. Los datos van en Calibri 11, sin colores. Los bordes que en el archivo original quedaron incompletos salen cerrados. La hoja se llama como el trimestre (`ENE-MAR`, `ABR-JUN`, `JUL-SEPT`, `OCT-DIC`) cuando el periodo es uno exacto; si no, se llama `RAAS`. El archivo se llama `RAAS_{startDate}_{endDate}.xlsx`.
 - **Vista previa antes de descargar:** el botón "Vista previa" muestra la hoja tal como saldrá en el Excel (encabezado, colores y las 82 columnas) y desde ahí se descarga. Se pide cada vez que se abre, así que incluye lo último que se capturó. La arma el mismo código que el Excel (decisión 17-dic).
-- **Fuera de alcance (fase 1):** las hojas SIPC mensuales (fase 3, formato de 14 columnas, por fecha de pago) y las hojas de trabajo `Hoja1` y `Hoja2`, que no se generan.
+- **Solo se genera la hoja trimestral:** las hojas SIPC mensuales y las hojas de trabajo `Hoja1` y `Hoja2` del archivo original no se generan (decisión 17-dic).
 
 ### 17.2 Reglas de negocio verificables (EARS)
 
 | ID | Patrón EARS | Regla | Verif. | Origen |
 |---|---|---|---|---|
-| `RA-01` | Ubicuo | El sistema debe restringir la bandeja, la captura y la descarga del RAAS a usuarios activos con el rol `recursos_materiales`. | `T` | Seguridad / Decisión 16-dic |
+| `RA-01` | Ubicuo | El sistema debe restringir la bandeja, la captura, la vista previa y la descarga del RAAS a usuarios activos con el rol `recursos_materiales`. | `T` | Seguridad / Decisión 16-dic |
 | `RA-02` | Si/entonces | Si falta `startDate` o `endDate`, si no son fechas válidas o si `startDate > endDate`, entonces el sistema debe responder `400` con un mensaje entendible para el usuario. | `T` | Decisión 16-dic |
 | `RA-03` | Ubicuo | El sistema debe incluir todas las solicitudes, en cualquier estado, cuya fecha de creación caiga en el periodo, tomando para un subfolio la fecha de su solicitud original. | `T` | Decisión 16-dic |
 | `RA-04` | Ubicuo | Las columnas `A` (ESTATUS) e `AI` (CONCEPTO DEL CONTRATO) deben llevar las descripciones de los productos, en el orden capturado y separadas por `; `. | `T` | Decisión 16-dic |
