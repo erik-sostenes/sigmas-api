@@ -239,7 +239,7 @@ function toRaasRow(source: RaasReportSourceRow): RaasReportRow {
   };
 }
 
-/** Construye el reporte compartido entre la vista previa JSON y el archivo Excel. */
+/** Construye el reporte que comparten la bandeja, la vista previa y el archivo Excel. */
 export function buildRaasReport(
   period: ReportPeriod,
   sourceRows: RaasReportSourceRow[],

@@ -11,8 +11,8 @@ import { outlineRange, toBuffer } from './xlsx-layout';
 
 // Hoja trimestral del RAAS de Recursos Materiales, idéntica al archivo que
 // llevan a mano: 82 columnas (A a CD), encabezado de 3 renglones con sus
-// colores, combinaciones y anchos. Las columnas que el sistema no conoce
-// quedan vacías para que Recursos Materiales las llene.
+// colores, combinaciones y anchos. Las columnas que no salen del sistema
+// llevan lo que Recursos Materiales capturó (raas_entries).
 
 const DEFAULT_SHEET_NAME = 'RAAS';
 // Hoja por trimestre, como en el RAAS (enero-marzo, abril-junio, ...).
@@ -477,7 +477,7 @@ function lastDayOfMonth(year: number, month: number): number {
 }
 
 /** Nombre de la hoja: el trimestre si el periodo es uno exacto, si no 'RAAS'. */
-export function raasSheetName(period: ReportPeriod): string {
+function raasSheetName(period: ReportPeriod): string {
   const [startYear, startMonth, startDay] = period.startDate
     .split('-')
     .map(Number);

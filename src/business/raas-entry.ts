@@ -5,13 +5,13 @@ import { isCalendarDate } from './report-period';
 // Datos del RAAS que Recursos Materiales captura a mano por solicitud
 // (docs/BUSINESS_RULES.md, sección 17). Las demás columnas salen del sistema.
 
-export const RAAS_PAYMENT_METHODS = ['PPD', 'PUE'] as const;
-export type RaasPaymentMethod = (typeof RAAS_PAYMENT_METHODS)[number];
+const RAAS_PAYMENT_METHODS = ['PPD', 'PUE'] as const;
+type RaasPaymentMethod = (typeof RAAS_PAYMENT_METHODS)[number];
 
-export const RAAS_ENTRY_TEXT_MAX_LENGTH = 255;
-export const RAAS_PENALTY_PERCENTAGE_MAX = 100;
+const RAAS_ENTRY_TEXT_MAX_LENGTH = 255;
+const RAAS_PENALTY_PERCENTAGE_MAX = 100;
 // Importe más alto que cabe en DECIMAL(12,2).
-export const RAAS_ENTRY_MAX_AMOUNT = 9999999999.99;
+const RAAS_ENTRY_MAX_AMOUNT = 9999999999.99;
 
 export type RaasEntryFieldType =
   'text' | 'date' | 'money' | 'percentage' | 'paymentMethod';

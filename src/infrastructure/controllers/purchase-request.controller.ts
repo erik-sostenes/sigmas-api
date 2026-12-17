@@ -451,15 +451,6 @@ export class PurchaseRequestController {
     );
   }
 
-  @Get('resources/:id/raas-entry')
-  @RequireRole(ROLE.RECURSOS_MATERIALES)
-  @HttpCode(HttpStatus.OK)
-  async getRaasEntry(
-    @Param('id', new ParseUUIDPipe()) id: string,
-  ): Promise<RaasEntry> {
-    return await this.purchaseRequestLogic.getRaasEntry(id);
-  }
-
   @Put('resources/:id/raas-entry')
   @RequireRole(ROLE.RECURSOS_MATERIALES)
   @HttpCode(HttpStatus.OK)

@@ -478,14 +478,6 @@ export class PurchaseRequestLogic implements PurchaseRequestLogicI {
   }
 
   // Captura manual del RAAS de cualquier solicitud, en cualquier estado (RA-03).
-  async getRaasEntry(id: PurchaseRequestID): Promise<RaasEntry> {
-    const entry = await this.purchaseRequestRepository.findRaasEntry(id);
-    if (!entry) {
-      throw new PurchaseRequestNotFoundError(id);
-    }
-    return entry;
-  }
-
   async saveRaasEntry(
     purchaseRequestId: PurchaseRequestID,
     userId: string,
@@ -500,7 +492,15 @@ export class PurchaseRequestLogic implements PurchaseRequestLogicI {
     if (!saved) {
       throw new PurchaseRequestNotFoundError(purchaseRequestId);
     }
-    return await this.getRaasEntry(purchaseRequestId);
+    return await this.findRaasEntryOrFail(purchaseRequestId);
+  }
+
+  private async findRaasEntryOrFail(id: PurchaseRequestID): Promise<RaasEntry> {
+    const entry = await this.purchaseRequestRepository.findRaasEntry(id);
+    if (!entry) {
+      throw new PurchaseRequestNotFoundError(id);
+    }
+    return entry;
   }
 
   private async findOrderOrFail(

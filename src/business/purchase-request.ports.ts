@@ -412,7 +412,6 @@ export abstract class PurchaseRequestLogicI {
     id: PurchaseRequestID,
   ): Promise<PurchaseOrderView>;
   abstract getRaasReport(period: ReportPeriod): Promise<RaasReport>;
-  abstract getRaasEntry(id: PurchaseRequestID): Promise<RaasEntry>;
   abstract saveRaasEntry(
     purchaseRequestId: PurchaseRequestID,
     userId: string,
