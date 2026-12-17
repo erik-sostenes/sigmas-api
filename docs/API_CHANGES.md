@@ -38,7 +38,8 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 | `GET .../mine/:id/xlsx` y `POST`/`PUT /api/v1/comparative-charts` | ✅ | Corrección (15-dic). La FECHA del Excel y la fecha por omisión del Cuadro Comparativo salen en la hora de México |
 | Todas las respuestas con fechas y horas (`createdAt`, `history[].createdAt`, etc.) | ✅ | Corrección (15-dic). Ya no llegan recorridas cuando la base y la API corren en zonas horarias distintas |
 | `POST`/`PUT /api/v1/purchase-requests`, `POST`/`PUT /api/v1/comparative-charts` y `POST /api/v1/purchase-orders` | ✅ | Validación nueva (16-dic). El precio unitario no puede pasar de $999,999.99. Responde 400 |
-| `GET /api/v1/purchase-requests/resources/raas` y `/xlsx` | ✅ | Nuevo (16-dic). Vista previa JSON y descarga Excel del RAAS por periodo (`recursos_materiales`) |
+| `GET /api/v1/purchase-requests/resources/raas` y `/xlsx` | ✅ | Nuevo (16-dic). Bandeja JSON y descarga Excel del RAAS por periodo (`recursos_materiales`) |
+| `GET` y `PUT /api/v1/purchase-requests/resources/:id/raas-entry` | ✅ | Nuevo (17-dic). Captura de los datos manuales del RAAS por solicitud (`recursos_materiales`) |
 | `GET /api/v1/providers/evaluation-report` y `/xlsx` | ✅ | Actualización (16-dic). Los errores del periodo ahora tienen mensajes claros |
 
 ---
@@ -1273,7 +1274,7 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
 
 ## ✅ Reporte RAAS
 
-**Por qué:** Recursos Materiales lleva a mano el RAAS trimestral con todas las solicitudes. El sistema ya tiene buena parte de esos datos, así que genera la hoja con lo que conoce y deja vacío lo que se captura fuera (`BUSINESS_RULES.md`, sección 17).
+**Por qué:** Recursos Materiales lleva a mano el RAAS trimestral con todas las solicitudes. El sistema ya tiene buena parte de esos datos, así que genera la hoja con lo que conoce y Recursos Materiales captura el resto en el sistema, por solicitud (`BUSINESS_RULES.md`, sección 17).
 
 ### Nuevo: `GET /api/v1/purchase-requests/resources/raas?startDate=YYYY-MM-DD&endDate=YYYY-MM-DD`
 
@@ -1286,6 +1287,7 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
     "endDate": "2026-03-31",
     "rows": [
       {
+        "purchaseRequestId": "3f1c2a4e-8b7d-4c1a-9e2f-5d6b7a8c9d0e",
         "folio": "565",
         "year": 2026,
         "month": "FEBRERO",
@@ -1312,7 +1314,9 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
         "retentionIsr": 0,
         "federal": 580,
         "fiscal": 580.01,
-        "ownIncome": null
+        "ownIncome": null,
+        "entry": { "budgetBranch": "11", "contractNumber": null, "paymentMethod": "PPD", "...": null },
+        "pendingEntryFields": 32
       }
     ]
   }
@@ -1323,6 +1327,7 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
 - `marketStudy` trae hasta 3 proveedores del Cuadro Comparativo por posición. En Mostrador es el proveedor adjudicado. Sin Cuadro, viene vacío.
 - Mientras no haya monto final, `contractedProvider`, `contractAmount`, `retentionIsr`, `federal`, `fiscal` y `ownIncome` vienen en `null`.
 - Federal/Fiscal se divide a la mitad entre `federal` y `fiscal`; el centavo impar va a `fiscal`.
+- `entry` trae los 34 campos capturados (mismo formato que `GET .../raas-entry`) y `pendingEntryFields` cuántos siguen vacíos.
 - Si no hay solicitudes en el periodo, responde `200` con `rows: []`.
 - **Errores:**
   - `400 Bad Request`: falta una fecha, no es válida o la inicial es posterior a la final. El `message` se puede mostrar tal cual ("La fecha inicial no puede ser posterior a la fecha final.").
@@ -1330,14 +1335,45 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
 
 ### Nuevo: `GET /api/v1/purchase-requests/resources/raas/xlsx?startDate=YYYY-MM-DD&endDate=YYYY-MM-DD`
 
-- Mismos permisos, query params y errores que la vista previa.
-- Responde el archivo `RAAS_{startDate}_{endDate}.xlsx`, idéntico a la hoja trimestral del RAAS (82 columnas, encabezado de 3 renglones). La hoja se llama como el trimestre (`ENE-MAR`, …) si el periodo es uno exacto; si no, `RAAS`.
+- Mismos permisos, query params y errores que el JSON.
+- Responde el archivo `RAAS_{startDate}_{endDate}.xlsx`, idéntico a la hoja trimestral del RAAS (82 columnas, encabezado de 3 renglones), con los datos capturados en sus columnas. La hoja se llama como el trimestre (`ENE-MAR`, …) si el periodo es uno exacto; si no, `RAAS`.
+
+### Nuevo: `GET /api/v1/purchase-requests/resources/:id/raas-entry`
+
+- Solo usuarios activos con rol `recursos_materiales`. Sirve para cualquier solicitud, en cualquier estado.
+- Respuesta: los 34 campos, con `null` en los que no se han capturado. Fechas `"YYYY-MM-DD"`, importes y porcentaje como número, el resto como texto:
+  ```json
+  {
+    "budgetBranch": "11", "budgetUnit": null, "budgetCategory": null, "expenseObject": null, "budgetProject": null,
+    "authorizationLetterNumber": null, "contractNumber": "C-12/2026", "contractDate": "2026-02-28",
+    "validityStartDate": null, "validityEndDate": null, "legalRepresentative": null,
+    "paymentMethod": "PPD", "completionStatus": null, "invoiceDate": null, "invoiceFolio": null,
+    "invoiceNumber": null, "invoiceFiscalFolio": null, "financialResourcesDeliveryDate": null,
+    "planningDeliveryDate": null, "contractSigningDate": null, "contractExpirationDate": null,
+    "goodsDeliveryDate": null, "advanceAmount": 1500.1, "paymentPolicy": null, "paymentAmount": null,
+    "paymentDate": null, "penaltyPercentage": 12.5, "penaltyAmount": null, "advanceGuaranteeAmount": null,
+    "hiddenDefectsGuaranteeAmount": null, "performanceGuaranteeAmount": null, "committedAmount": null,
+    "accruedAmount": null, "paidAmount": null
+  }
+  ```
+- Columna del Excel y tipo de cada campo: `BUSINESS_RULES.md`, sección 17.4.
+- **Errores:** `400` si el `id` no es UUID, `403` sin rol, `404` si la solicitud no existe.
+
+### Nuevo: `PUT /api/v1/purchase-requests/resources/:id/raas-entry`
+
+- Mismos permisos. Body: `{ "entry": { ...campos } }`, con las mismas claves que la respuesta del `GET`.
+- Reemplaza la captura completa: un campo ausente, `null` o `""` se guarda vacío. El texto se guarda sin espacios al inicio ni al final.
+- Responde `200` con la captura guardada (mismo formato que el `GET`).
+- **Errores:**
+  - `400 Bad Request` con un `message` que se puede mostrar tal cual, por ejemplo: `Fecha del contrato debe ser una fecha válida (AAAA-MM-DD).`, `Método de pago debe ser PPD o PUE.`, `Penalización (%) debe ser un porcentaje entre 0 y 100 con máximo 2 decimales.`, `Monto de anticipo debe ser un importe entre $0.00 y $9,999,999,999.99 con máximo 2 decimales.`, `RM (Ramo) no puede exceder 255 caracteres.`, `El campo 'otro' no pertenece al RAAS.` o `entry debe ser un objeto con los datos del RAAS.`
+  - `403 Forbidden`: sin rol `recursos_materiales`.
+  - `404 Not Found`: la solicitud no existe.
 
 ### Cambio en `GET /api/v1/providers/evaluation-report` y `/xlsx`
 
 - La validación del periodo ahora es compartida con el RAAS. Los mensajes del `400` cambian de `startDate debe tener formato YYYY-MM-DD.` a mensajes como `La fecha inicial no es válida.` y `La fecha inicial no puede ser posterior a la fecha final.`
 - El body, la respuesta y los códigos de estado no cambian.
 
-**Base de datos:** no requiere tablas ni columnas nuevas.
+**Base de datos:** tabla nueva `raas_entries` en la migración inicial (una fila por solicitud, una columna por campo capturado). Hay que bajar y volver a subir la base y recargar `db/inserts.sql`.
 
-**Qué hacer en el front (`sigmas`):** en la bandeja de Recursos Materiales, agregar el acceso al Reporte RAAS con el mismo selector de periodo que el Reporte de Evaluación. Mostrar la vista previa con `GET .../resources/raas` sin recalcular nada en el front, con estado vacío cuando `rows` venga vacío, y el botón `"Descargar Excel"` con `GET .../resources/raas/xlsx`, `responseType: 'blob'` y `descargarArchivo`.
+**Qué hacer en el front (`sigmas`):** agregar al menú de Recursos Materiales la página "Reporte RAAS". Lleva el mismo selector de periodo que el Reporte de Evaluación y el botón `"Descargar Excel"` (`GET .../resources/raas/xlsx`, `responseType: 'blob'` y `descargarArchivo`). Debajo va la tabla de solicitudes del periodo con `GET .../resources/raas`, sin recalcular nada, con estado vacío cuando `rows` venga vacío. Cada fila muestra cuántos datos faltan (`pendingEntryFields`) y tiene "Agregar información", que abre un panel lateral con los 34 campos (`GET` y `PUT .../resources/:id/raas-entry`) y muestra el `message` del `400` tal cual.
