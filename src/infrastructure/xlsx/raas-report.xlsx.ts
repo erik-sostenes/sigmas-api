@@ -1,6 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import ExcelJS from 'exceljs';
 import { TAX_ADDRESS_KEYS } from '../../business/provider.model';
+import {
+  RAAS_ENTRY_FIELDS,
+  type RaasEntryFieldType,
+} from '../../business/raas-entry';
 import type { RaasReport, RaasReportRow } from '../../business/raas-report';
 import type { ReportPeriod } from '../../business/report-period';
 import { outlineRange, toBuffer } from './xlsx-layout';
@@ -34,6 +38,7 @@ const LIGHT_BLUE = 'FFDEEAF6';
 const DATE_FORMAT = 'd/m/yyyy';
 const MONEY_FORMAT = '_-"$"* #,##0.00_-;\\-"$"* #,##0.00_-;_-"$"* "-"??_-;_-@';
 const TEXT_FORMAT = '@';
+const PERCENTAGE_FORMAT = '0.00';
 
 const DEFAULT_COLUMN_WIDTH = 13;
 const COLUMN_WIDTHS: Record<string, number> = {
@@ -77,22 +82,18 @@ const COLUMN_WIDTHS: Record<string, number> = {
   BR: 10.71,
 };
 
-// Formato de las columnas, también para lo que Recursos Materiales capture.
-const DATE_COLUMNS = ['K', 'L', 'M', 'P', 'AM', 'AP', 'BH'];
-const MONEY_COLUMNS = [
-  'Z',
-  'AC',
-  'AF',
-  'AT',
-  'AU',
-  'AV',
-  'AW',
-  'AX',
-  'AY',
-  'BE',
-  'BG',
-];
+// Formato de las columnas que llena el sistema.
+const DATE_COLUMNS = ['P', 'AM'];
+const MONEY_COLUMNS = ['Z', 'AC', 'AF', 'AT', 'AU', 'AV', 'AW', 'AX', 'AY'];
 const TEXT_COLUMNS = ['T', 'U', 'BI'];
+// Las columnas que captura Recursos Materiales toman el formato de su tipo.
+const ENTRY_FORMATS: Record<RaasEntryFieldType, string> = {
+  text: TEXT_FORMAT,
+  date: DATE_FORMAT,
+  money: MONEY_FORMAT,
+  percentage: PERCENTAGE_FORMAT,
+  paymentMethod: TEXT_FORMAT,
+};
 
 // Investigación de mercado: nombre, RFC y monto de cada proveedor (1 a 3).
 const MARKET_STUDY_COLUMNS = [
@@ -412,6 +413,9 @@ export class RaasReportXlsx {
       (key) => (sheet.getColumn(key).numFmt = MONEY_FORMAT),
     );
     TEXT_COLUMNS.forEach((key) => (sheet.getColumn(key).numFmt = TEXT_FORMAT));
+    RAAS_ENTRY_FIELDS.forEach((field) => {
+      sheet.getColumn(field.column).numFmt = ENTRY_FORMATS[field.type];
+    });
   }
 
   private writeHeader(sheet: ExcelJS.Worksheet): void {
@@ -507,6 +511,12 @@ export class RaasReportXlsx {
 
     TAX_ADDRESS_KEYS.forEach((key, index) => {
       values[TAX_ADDRESS_COLUMNS[index]] = provider?.taxAddress?.[key] ?? null;
+    });
+
+    RAAS_ENTRY_FIELDS.forEach((field) => {
+      const value = row.entry[field.key];
+      values[field.column] =
+        field.type === 'date' ? toExcelDate(value as string | null) : value;
     });
 
     for (const [column, value] of Object.entries(values)) {
