@@ -749,6 +749,7 @@ El **RAAS** es el registro trimestral que lleva Recursos Materiales con todas la
 - **Una fila por solicitud o subfolio.**
 - **Monto final:** el proveedor contratado, su RFC, correo, CLABE y domicilio fiscal, el monto del contrato, los montos por fuente, la retención de ISR y el monto a pagar se llenan solo cuando la solicitud ya tiene monto final (`total_amount_final > 0`). Nunca se usa el monto estimado.
 - **Excel idéntico al RAAS:** las mismas 82 columnas (A a CD), el encabezado de 3 renglones con sus textos, colores, combinaciones, anchos y rotación, y el filtro en el renglón 3. Los datos van en Calibri 11, sin colores. Los bordes que en el archivo original quedaron incompletos salen cerrados. La hoja se llama como el trimestre (`ENE-MAR`, `ABR-JUN`, `JUL-SEPT`, `OCT-DIC`) cuando el periodo es uno exacto; si no, se llama `RAAS`. El archivo se llama `RAAS_{startDate}_{endDate}.xlsx`.
+- **Vista previa antes de descargar:** el botón "Vista previa" muestra la hoja tal como saldrá en el Excel (encabezado, colores y las 82 columnas) y desde ahí se descarga. Se pide cada vez que se abre, así que incluye lo último que se capturó. La arma el mismo código que el Excel (decisión 17-dic).
 - **Fuera de alcance (fase 1):** las hojas SIPC mensuales (fase 3, formato de 14 columnas, por fecha de pago) y las hojas de trabajo `Hoja1` y `Hoja2`, que no se generan.
 
 ### 17.2 Reglas de negocio verificables (EARS)
@@ -771,6 +772,7 @@ El **RAAS** es el registro trimestral que lleva Recursos Materiales con todas la
 | `RA-14` | Si/entonces | Si un campo capturado no cumple su tipo (fecha `AAAA-MM-DD`, importe entre $0.00 y $9,999,999,999.99 con máximo 2 decimales, porcentaje entre 0 y 100, método de pago `PPD` o `PUE`, texto de hasta 255 caracteres) o no pertenece al RAAS, entonces el sistema debe responder `400` con el nombre del campo. | `T` | Decisión 17-dic |
 | `RA-15` | Ubicuo | Al guardar, el sistema debe reemplazar la captura completa de la solicitud; un campo vacío se guarda como vacío (`NULL`). | `T` | Decisión 17-dic |
 | `RA-16` | Ubicuo | El Excel debe escribir cada dato capturado en su columna con el formato de su tipo, y la bandeja debe indicar cuántos de los 34 campos faltan por capturar. | `T` | Decisión 17-dic |
+| `RA-17` | Ubicuo | La vista previa debe mostrar los mismos encabezados, columnas y valores que el Excel del mismo periodo, con los datos guardados al momento de abrirla. | `T` | Decisión 17-dic |
 
 ### 17.3 De dónde sale cada columna
 

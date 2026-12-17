@@ -82,17 +82,44 @@ const COLUMN_WIDTHS: Record<string, number> = {
   BR: 10.71,
 };
 
-// Formato de las columnas que llena el sistema.
-const DATE_COLUMNS = ['P', 'AM'];
-const MONEY_COLUMNS = ['Z', 'AC', 'AF', 'AT', 'AU', 'AV', 'AW', 'AX', 'AY'];
-const TEXT_COLUMNS = ['T', 'U', 'BI'];
-// Las columnas que captura Recursos Materiales toman el formato de su tipo.
-const ENTRY_FORMATS: Record<RaasEntryFieldType, string> = {
+// Tipo de dato de una columna: da su formato en el Excel y en la vista previa.
+export type RaasColumnFormat = 'text' | 'date' | 'money' | 'percentage';
+
+const NUMBER_FORMATS: Record<RaasColumnFormat, string> = {
   text: TEXT_FORMAT,
   date: DATE_FORMAT,
   money: MONEY_FORMAT,
   percentage: PERCENTAGE_FORMAT,
-  paymentMethod: TEXT_FORMAT,
+};
+
+// Las columnas que captura Recursos Materiales toman el formato de su tipo.
+const ENTRY_FORMATS: Record<RaasEntryFieldType, RaasColumnFormat> = {
+  text: 'text',
+  date: 'date',
+  money: 'money',
+  percentage: 'percentage',
+  paymentMethod: 'text',
+};
+
+// Formato de las columnas que llena el sistema y de las que se capturan.
+const COLUMN_FORMATS: Record<string, RaasColumnFormat> = {
+  P: 'date',
+  AM: 'date',
+  Z: 'money',
+  AC: 'money',
+  AF: 'money',
+  AT: 'money',
+  AU: 'money',
+  AV: 'money',
+  AW: 'money',
+  AX: 'money',
+  AY: 'money',
+  T: 'text',
+  U: 'text',
+  BI: 'text',
+  ...Object.fromEntries(
+    RAAS_ENTRY_FIELDS.map((field) => [field.column, ENTRY_FORMATS[field.type]]),
+  ),
 };
 
 // Investigación de mercado: nombre, RFC y monto de cada proveedor (1 a 3).
@@ -120,7 +147,7 @@ const TAX_ADDRESS_COLUMNS = [
 
 interface HeaderBlock {
   range: string;
-  text?: ExcelJS.CellValue;
+  text?: string | number;
   // Celda donde va el texto; por omisión, la primera del rango.
   at?: string;
   fill?: string;
@@ -351,6 +378,87 @@ const HEADER_BLOCKS: HeaderBlock[] = [
 ];
 
 const PLAIN_FOLIO = /^\d+$/;
+const CELL_ADDRESS = /^([A-Z]+)(\d+)$/;
+const ALPHABET_SIZE = 26;
+const FIRST_LETTER_CODE = 'A'.charCodeAt(0);
+// Los colores van como ARGB ('FFFBE4D5'); la vista previa los usa sin el alfa.
+const ARGB_ALPHA_LENGTH = 2;
+
+type RaasCellValue = string | number | null;
+
+// Encabezado de la vista previa: cada bloque con su posición (desde 1) y tamaño.
+export interface RaasHeaderCellPreview {
+  row: number;
+  column: number;
+  rowSpan: number;
+  colSpan: number;
+  text: string | number | null;
+  fill: string | null;
+  vertical: boolean;
+}
+
+// La hoja como datos, para mostrarla igual que el Excel antes de descargarlo.
+export interface RaasSheetPreview {
+  sheetName: string;
+  headerRows: number;
+  columns: { letter: string; width: number; format: RaasColumnFormat | null }[];
+  header: RaasHeaderCellPreview[];
+  // Una lista por solicitud, con un valor por columna; fechas 'YYYY-MM-DD'.
+  rows: RaasCellValue[][];
+}
+
+// 'A' → 1, 'AA' → 27.
+function columnNumber(letters: string): number {
+  return [...letters].reduce(
+    (total, letter) =>
+      total * ALPHABET_SIZE + letter.charCodeAt(0) - FIRST_LETTER_CODE + 1,
+    0,
+  );
+}
+
+// 1 → 'A', 27 → 'AA'.
+function columnLetter(column: number): string {
+  let letters = '';
+  for (
+    let rest = column;
+    rest > 0;
+    rest = Math.floor((rest - 1) / ALPHABET_SIZE)
+  ) {
+    letters =
+      String.fromCharCode(FIRST_LETTER_CODE + ((rest - 1) % ALPHABET_SIZE)) +
+      letters;
+  }
+  return letters;
+}
+
+const COLUMN_LETTERS = Array.from(
+  { length: columnNumber(LAST_COLUMN) },
+  (_, index) => columnLetter(index + 1),
+);
+
+function columnWidth(letter: string): number {
+  return COLUMN_WIDTHS[letter] ?? DEFAULT_COLUMN_WIDTH;
+}
+
+function parseCellAddress(address: string): { row: number; column: number } {
+  const [, letters, row] = CELL_ADDRESS.exec(address) ?? [];
+  return { row: Number(row), column: columnNumber(letters) };
+}
+
+function headerCellPreview(block: HeaderBlock): RaasHeaderCellPreview {
+  const [first, last = first] = block.range.split(':');
+  const start = parseCellAddress(first);
+  const end = parseCellAddress(last);
+  return {
+    row: start.row,
+    column: start.column,
+    rowSpan: end.row - start.row + 1,
+    colSpan: end.column - start.column + 1,
+    text: block.text ?? null,
+    fill: block.fill ? `#${block.fill.slice(ARGB_ALPHA_LENGTH)}` : null,
+    vertical: block.rotate ?? false,
+  };
+}
 
 // 'YYYY-MM-DD' como fecha de Excel (sin hora ni zona).
 function toExcelDate(isoDate: string | null): Date | null {
@@ -385,6 +493,57 @@ export function raasSheetName(period: ReportPeriod): string {
   return isExactQuarter ? QUARTER_SHEET_NAMES[quarter] : DEFAULT_SHEET_NAME;
 }
 
+// Valor de cada columna (por letra) de una solicitud; las fechas como 'YYYY-MM-DD'.
+// Lo usan el Excel y la vista previa, así los dos muestran lo mismo.
+function raasRowValues(row: RaasReportRow): Record<string, RaasCellValue> {
+  const provider = row.contractedProvider;
+  const values: Record<string, RaasCellValue> = {
+    A: row.concept,
+    B: row.year,
+    C: row.month,
+    O: toFolioValue(row.folio),
+    P: row.requestDate,
+    Q: row.requesterName,
+    R: row.department,
+    S: row.administrativeUnit,
+    T: row.component,
+    U: row.activity,
+    V: row.budgetItems,
+    W: row.fundingSources,
+    AG: row.modality,
+    AH: toFolioValue(row.folio),
+    AI: row.concept,
+    AJ: provider?.name ?? null,
+    AK: provider?.rfc ?? null,
+    AM: row.deliveryDate,
+    AO: provider?.email ?? null,
+    AT: row.contractAmount,
+    AU: row.federal,
+    AV: row.fiscal,
+    AW: row.ownIncome,
+    AX: row.retentionIsr,
+    AY: row.contractAmount,
+    BI: provider?.clabe ?? null,
+  };
+
+  row.marketStudy.forEach((quote, index) => {
+    const [nameColumn, rfcColumn, totalColumn] = MARKET_STUDY_COLUMNS[index];
+    values[nameColumn] = quote.name;
+    values[rfcColumn] = quote.rfc;
+    values[totalColumn] = quote.total;
+  });
+
+  TAX_ADDRESS_KEYS.forEach((key, index) => {
+    values[TAX_ADDRESS_COLUMNS[index]] = provider?.taxAddress?.[key] ?? null;
+  });
+
+  RAAS_ENTRY_FIELDS.forEach((field) => {
+    values[field.column] = row.entry[field.key];
+  });
+
+  return values;
+}
+
 @Injectable()
 export class RaasReportXlsx {
   async build(report: RaasReport): Promise<Buffer> {
@@ -401,20 +560,31 @@ export class RaasReportXlsx {
     return await toBuffer(workbook);
   }
 
+  /** La misma hoja como datos, para la vista previa antes de descargar. */
+  preview(report: RaasReport): RaasSheetPreview {
+    return {
+      sheetName: raasSheetName(report),
+      headerRows: HEADER_ROWS,
+      columns: COLUMN_LETTERS.map((letter) => ({
+        letter,
+        width: columnWidth(letter),
+        format: COLUMN_FORMATS[letter] ?? null,
+      })),
+      header: HEADER_BLOCKS.map(headerCellPreview),
+      rows: report.rows.map((row) => {
+        const values = raasRowValues(row);
+        return COLUMN_LETTERS.map((letter) => values[letter] ?? null);
+      }),
+    };
+  }
+
   private setupColumns(sheet: ExcelJS.Worksheet): void {
-    const lastColumn = sheet.getColumn(LAST_COLUMN).number;
-    for (let col = 1; col <= lastColumn; col++) {
-      const column = sheet.getColumn(col);
-      column.width = COLUMN_WIDTHS[column.letter] ?? DEFAULT_COLUMN_WIDTH;
+    COLUMN_LETTERS.forEach((letter) => {
+      const column = sheet.getColumn(letter);
+      const format = COLUMN_FORMATS[letter];
+      column.width = columnWidth(letter);
       column.font = DATA_FONT;
-    }
-    DATE_COLUMNS.forEach((key) => (sheet.getColumn(key).numFmt = DATE_FORMAT));
-    MONEY_COLUMNS.forEach(
-      (key) => (sheet.getColumn(key).numFmt = MONEY_FORMAT),
-    );
-    TEXT_COLUMNS.forEach((key) => (sheet.getColumn(key).numFmt = TEXT_FORMAT));
-    RAAS_ENTRY_FIELDS.forEach((field) => {
-      sheet.getColumn(field.column).numFmt = ENTRY_FORMATS[field.type];
+      if (format) column.numFmt = NUMBER_FORMATS[format];
     });
   }
 
@@ -472,55 +642,11 @@ export class RaasReportXlsx {
     rowNumber: number,
     row: RaasReportRow,
   ): void {
-    const provider = row.contractedProvider;
-    const values: Record<string, ExcelJS.CellValue> = {
-      A: row.concept,
-      B: row.year,
-      C: row.month,
-      O: toFolioValue(row.folio),
-      P: toExcelDate(row.requestDate),
-      Q: row.requesterName,
-      R: row.department,
-      S: row.administrativeUnit,
-      T: row.component,
-      U: row.activity,
-      V: row.budgetItems,
-      W: row.fundingSources,
-      AG: row.modality,
-      AH: toFolioValue(row.folio),
-      AI: row.concept,
-      AJ: provider?.name ?? null,
-      AK: provider?.rfc ?? null,
-      AM: toExcelDate(row.deliveryDate),
-      AO: provider?.email ?? null,
-      AT: row.contractAmount,
-      AU: row.federal,
-      AV: row.fiscal,
-      AW: row.ownIncome,
-      AX: row.retentionIsr,
-      AY: row.contractAmount,
-      BI: provider?.clabe ?? null,
-    };
-
-    row.marketStudy.forEach((quote, index) => {
-      const [nameColumn, rfcColumn, totalColumn] = MARKET_STUDY_COLUMNS[index];
-      values[nameColumn] = quote.name;
-      values[rfcColumn] = quote.rfc;
-      values[totalColumn] = quote.total;
-    });
-
-    TAX_ADDRESS_KEYS.forEach((key, index) => {
-      values[TAX_ADDRESS_COLUMNS[index]] = provider?.taxAddress?.[key] ?? null;
-    });
-
-    RAAS_ENTRY_FIELDS.forEach((field) => {
-      const value = row.entry[field.key];
-      values[field.column] =
-        field.type === 'date' ? toExcelDate(value as string | null) : value;
-    });
-
-    for (const [column, value] of Object.entries(values)) {
-      sheet.getCell(`${column}${rowNumber}`).value = value;
+    for (const [column, value] of Object.entries(raasRowValues(row))) {
+      sheet.getCell(`${column}${rowNumber}`).value =
+        COLUMN_FORMATS[column] === 'date'
+          ? toExcelDate(value as string | null)
+          : value;
     }
   }
 }

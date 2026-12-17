@@ -54,7 +54,10 @@ import { ReportPeriodQueryDto } from './report-period.dto';
 import { ReportPeriodExceptionFilter } from './report-period-exception.filter';
 import { PurchaseRequestXlsx } from '../xlsx/purchase-request.xlsx';
 import { PurchaseRequestReverseXlsx } from '../xlsx/purchase-request-reverse.xlsx';
-import { RaasReportXlsx } from '../xlsx/raas-report.xlsx';
+import {
+  RaasReportXlsx,
+  type RaasSheetPreview,
+} from '../xlsx/raas-report.xlsx';
 import { XLSX_MIME_TYPE, attachmentDisposition } from '../xlsx/xlsx-layout';
 import { ClerkAuthGuard } from './guards/clerk-auth.guard';
 import { CurrentViewer, RequireRole, RolesGuard } from './guards/roles.guard';
@@ -387,6 +390,19 @@ export class PurchaseRequestController {
       startDate: query.startDate,
       endDate: query.endDate,
     });
+  }
+
+  @Get('resources/raas/preview')
+  @RequireRole(ROLE.RECURSOS_MATERIALES)
+  @HttpCode(HttpStatus.OK)
+  async previewRaasReport(
+    @Query() query: ReportPeriodQueryDto,
+  ): Promise<RaasSheetPreview> {
+    const report = await this.purchaseRequestLogic.getRaasReport({
+      startDate: query.startDate,
+      endDate: query.endDate,
+    });
+    return this.raasReportXlsx.preview(report);
   }
 
   @Get('resources/raas/xlsx')

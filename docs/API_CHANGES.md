@@ -39,6 +39,7 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 | Todas las respuestas con fechas y horas (`createdAt`, `history[].createdAt`, etc.) | ✅ | Corrección (15-dic). Ya no llegan recorridas cuando la base y la API corren en zonas horarias distintas |
 | `POST`/`PUT /api/v1/purchase-requests`, `POST`/`PUT /api/v1/comparative-charts` y `POST /api/v1/purchase-orders` | ✅ | Validación nueva (16-dic). El precio unitario no puede pasar de $999,999.99. Responde 400 |
 | `GET /api/v1/purchase-requests/resources/raas` y `/xlsx` | ✅ | Nuevo (16-dic). Bandeja JSON y descarga Excel del RAAS por periodo (`recursos_materiales`) |
+| `GET /api/v1/purchase-requests/resources/raas/preview` | ✅ | Nuevo (17-dic). La hoja del RAAS como datos, para la vista previa antes de descargar (`recursos_materiales`) |
 | `GET` y `PUT /api/v1/purchase-requests/resources/:id/raas-entry` | ✅ | Nuevo (17-dic). Captura de los datos manuales del RAAS por solicitud (`recursos_materiales`) |
 | `GET /api/v1/providers/evaluation-report` y `/xlsx` | ✅ | Actualización (16-dic). Los errores del periodo ahora tienen mensajes claros |
 
@@ -1338,6 +1339,31 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
 - Mismos permisos, query params y errores que el JSON.
 - Responde el archivo `RAAS_{startDate}_{endDate}.xlsx`, idéntico a la hoja trimestral del RAAS (82 columnas, encabezado de 3 renglones), con los datos capturados en sus columnas. La hoja se llama como el trimestre (`ENE-MAR`, …) si el periodo es uno exacto; si no, `RAAS`.
 
+### Nuevo: `GET /api/v1/purchase-requests/resources/raas/preview?startDate=YYYY-MM-DD&endDate=YYYY-MM-DD`
+
+- Mismos permisos, query params y errores que el JSON.
+- **Por qué es un endpoint aparte:** la vista previa necesita el encabezado y las 82 columnas; meterlos en el JSON de la bandeja haría pesada cada carga aunque nadie la abra. Sale del mismo código que el Excel, así los dos muestran lo mismo (`RA-17`).
+- Respuesta:
+  ```json
+  {
+    "sheetName": "ENE-MAR",
+    "headerRows": 3,
+    "columns": [
+      { "letter": "A", "width": 46.71, "format": null },
+      { "letter": "P", "width": 11.43, "format": "date" },
+      { "letter": "BJ", "width": 11.43, "format": "percentage" }
+    ],
+    "header": [
+      { "row": 1, "column": 2, "rowSpan": 1, "colSpan": 7, "text": "CLAVE PRESUPUESTAL", "fill": "#D9E2F3", "vertical": false },
+      { "row": 2, "column": 2, "rowSpan": 2, "colSpan": 1, "text": "AÑO", "fill": "#D9E2F3", "vertical": true }
+    ],
+    "rows": [["CARPETAS; HOJAS", 2026, "FEBRERO", null, "…"]]
+  }
+  ```
+  - `columns` trae las 82 columnas en orden (A a CD). `format` es `text`, `date`, `money`, `percentage` o `null` (sin formato).
+  - `header` trae cada bloque del encabezado con su renglón y columna (desde 1) y cuántos renglones y columnas abarca. Las celdas del encabezado que no están en ningún bloque van en blanco. `fill` es el color de fondo o `null`; `vertical` indica texto girado.
+  - `rows` trae una lista por solicitud con un valor por columna, en el mismo orden que `columns`. Fechas `"YYYY-MM-DD"`, importes como número y `null` en lo vacío.
+
 ### Nuevo: `GET /api/v1/purchase-requests/resources/:id/raas-entry`
 
 - Solo usuarios activos con rol `recursos_materiales`. Sirve para cualquier solicitud, en cualquier estado.
@@ -1376,4 +1402,4 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
 
 **Base de datos:** tabla nueva `raas_entries` en la migración inicial (una fila por solicitud, una columna por campo capturado). Hay que bajar y volver a subir la base y recargar `db/inserts.sql`.
 
-**Qué hacer en el front (`sigmas`):** agregar al menú de Recursos Materiales la página "Reporte RAAS". Lleva el mismo selector de periodo que el Reporte de Evaluación y el botón `"Descargar Excel"` (`GET .../resources/raas/xlsx`, `responseType: 'blob'` y `descargarArchivo`). Debajo va la tabla de solicitudes del periodo con `GET .../resources/raas`, sin recalcular nada, con estado vacío cuando `rows` venga vacío. Cada fila muestra cuántos datos faltan (`pendingEntryFields`) y tiene "Agregar información", que abre un panel lateral con los 34 campos (`GET` y `PUT .../resources/:id/raas-entry`) y muestra el `message` del `400` tal cual.
+**Qué hacer en el front (`sigmas`):** agregar al menú de Recursos Materiales la página "Reporte RAAS". Lleva el mismo selector de periodo que el Reporte de Evaluación y el botón `"Vista previa"`, que abre la hoja con `GET .../resources/raas/preview` y, dentro, el botón `"Descargar Excel"` (`GET .../resources/raas/xlsx`, `responseType: 'blob'` y `descargarArchivo`). Debajo va la tabla de solicitudes del periodo con `GET .../resources/raas`, sin recalcular nada, con estado vacío cuando `rows` venga vacío. Cada fila muestra cuántos datos faltan (`pendingEntryFields`) y tiene "Agregar información", que abre un panel lateral con los 34 campos (`GET` y `PUT .../resources/:id/raas-entry`) y muestra el `message` del `400` tal cual.
