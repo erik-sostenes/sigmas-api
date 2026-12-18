@@ -1,6 +1,6 @@
 # sigmas-api
 
-Backend de SIGMAS: API REST en NestJS con MariaDB y autenticación con Clerk. El frontend vive en `../sigmas-frond`.
+Backend de SIGMAS: API REST en NestJS con MariaDB y autenticación con Clerk. El frontend vive en `../sigmas`.
 
 Las reglas de negocio están en [`docs/BUSINESS_RULES.md`](./docs/BUSINESS_RULES.md) y el contrato de cada endpoint en [`docs/API_CHANGES.md`](./docs/API_CHANGES.md).
 
