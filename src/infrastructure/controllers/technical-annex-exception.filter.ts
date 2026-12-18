@@ -8,7 +8,6 @@ import type { Response } from 'express';
 import {
   TechnicalAnnexAlreadyExistsError,
   TechnicalAnnexDomainError,
-  TechnicalAnnexMultipleComponentsError,
   TechnicalAnnexNotFoundError,
   TechnicalAnnexReadOnlyError,
   TechnicalAnnexRequestInvalidError,
@@ -36,8 +35,7 @@ export class TechnicalAnnexExceptionFilter implements ExceptionFilter {
     if (
       error instanceof TechnicalAnnexAlreadyExistsError ||
       error instanceof TechnicalAnnexReadOnlyError ||
-      error instanceof TechnicalAnnexRequestInvalidError ||
-      error instanceof TechnicalAnnexMultipleComponentsError
+      error instanceof TechnicalAnnexRequestInvalidError
     ) {
       return HttpStatus.CONFLICT;
     }

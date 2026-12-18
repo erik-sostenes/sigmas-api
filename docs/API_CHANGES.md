@@ -1447,3 +1447,34 @@ La orden solo existe en Adjudicación directa, que siempre tiene Cuadro Comparat
 - En Recursos Materiales, para Mostrador, quitar el formulario de proveedor e importe y usar "Registrar proveedor y monto final" con el mismo diálogo de Invitación y Licitación (proveedor, subtotal e IVA), sin pedir Anexo Técnico.
 - Quitar `saveCounterPurchase` y tratar Mostrador como modalidad de registro final en las vistas del solicitante (página 1 y reverso en `FINALIZADA`).
 - En el diálogo de la orden de compra, quitar `priceSource`, la captura de precios y de impuestos; usar `lines[].unitPrice` y mandar solo `deliveryAddress` y, si hace falta, `deliveryDate`.
+
+---
+
+## ✅ Anexo Técnico para solicitudes con múltiples componentes
+
+**Por qué:** antes se bloqueaba el Anexo Técnico cuando una solicitud tenía más de 1 fila de distribución presupuestal (`request_components`). Ahora se permite asignando manualmente cada partida (`product_items`) a su componente/distribución correspondiente (ver `BUSINESS_RULES.md`, regla `AT-09` y `AT-13`).
+
+### Qué cambia
+
+- **Base de datos (`technical_annex_items`):** nueva columna `request_component_id CHAR(36) NOT NULL` con llave foránea a `request_components(id)`. Hay que bajar y volver a subir la base y recargar `db/inserts.sql`.
+- **Se elimina `409 TechnicalAnnexMultipleComponentsError`:** `POST` y `PUT /api/v1/technical-annexes` ya no rechazan solicitudes con más de 1 fila en `request.components`.
+- **Body de `POST` y `PUT /api/v1/technical-annexes`:** se agrega el arreglo opcional `itemAssignments`:
+  ```json
+  {
+    "itemAssignments": [
+      {
+        "productItemId": "uuid",
+        "requestComponentId": "uuid"
+      }
+    ]
+  }
+  ```
+  - Si la solicitud tiene **1 sola distribución** y no se envía `itemAssignments`, el backend asigna todas las partidas a esa única distribución.
+  - Si tiene **más de 1 distribución**, `itemAssignments` es obligatorio (`400 TechnicalAnnexValidationError` si falta alguna partida, hay duplicados, alguna distribución no pertenece a la solicitud, alguna distribución queda sin partidas o hay más distribuciones que partidas).
+- **`GET /api/v1/technical-annexes/:id`:**
+  - Cada elemento de `items[]` ahora incluye `requestComponentId`.
+  - `previewRows[]` (y el Excel `.xlsx`) se construyen tomando los datos presupuestales de la distribución asignada a cada partida y se ordenan por `componentCode` → `activityCode` → `fundingSource.code` → `product_items.position`.
+
+**Qué hacer en el front (`sigmas`):**
+- Quitar el bloqueo de "Anexo técnico no disponible" para solicitudes multi-componente (solo bloquear cuando `request.components.length > request.productItems.length`).
+- En `TechnicalAnnexPage` y `TechnicalAnnexItemsTable`, cuando `request.components.length > 1`, mostrar un selector por partida para elegir su `requestComponentId`, validar que todas las partidas estén asignadas y todas las distribuciones tengan al menos una partida, y enviar `itemAssignments` en `POST` y `PUT`.

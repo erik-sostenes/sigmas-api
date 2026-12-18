@@ -387,16 +387,19 @@ CREATE TABLE IF NOT EXISTS technical_annex_items (
     id CHAR(36) PRIMARY KEY DEFAULT (UUID()),
     technical_annex_id CHAR(36) NOT NULL,
     product_item_id CHAR(36) NOT NULL,
+    request_component_id CHAR(36) NOT NULL,
     technical_specifications VARCHAR(5000) NOT NULL,
     unit_price DECIMAL(12,2) NOT NULL,
     amount DECIMAL(12,2) NOT NULL,
     UNIQUE KEY uq_tai_annex_product (technical_annex_id, product_item_id),
     KEY idx_tai_product_item (product_item_id),
+    KEY idx_tai_request_component (request_component_id),
     CONSTRAINT chk_tai_specifications CHECK (TRIM(technical_specifications) <> ''),
     CONSTRAINT chk_tai_unit_price CHECK (unit_price >= 0),
     CONSTRAINT chk_tai_amount CHECK (amount >= 0),
     CONSTRAINT fk_tai_technical_annex FOREIGN KEY (technical_annex_id) REFERENCES technical_annexes(id) ON DELETE CASCADE,
-    CONSTRAINT fk_tai_product_item FOREIGN KEY (product_item_id) REFERENCES product_items(id) ON DELETE CASCADE
+    CONSTRAINT fk_tai_product_item FOREIGN KEY (product_item_id) REFERENCES product_items(id) ON DELETE CASCADE,
+    CONSTRAINT fk_tai_request_component FOREIGN KEY (request_component_id) REFERENCES request_components(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Orden de compra: una por solicitud aprobada (APRUEBA_SUFICIENCIA).

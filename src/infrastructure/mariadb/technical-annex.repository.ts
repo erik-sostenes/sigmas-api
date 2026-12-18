@@ -25,7 +25,6 @@ import {
 } from '../../business/technical-annex.model';
 import {
   TechnicalAnnexAlreadyExistsError,
-  TechnicalAnnexMultipleComponentsError,
   TechnicalAnnexNotFoundError,
   TechnicalAnnexReadOnlyError,
   TechnicalAnnexRequestInvalidError,
@@ -69,6 +68,7 @@ type AnnexRow = {
 type AnnexItemRow = {
   id: string;
   product_item_id: string;
+  request_component_id: string;
   position: number;
   budget_item_code: string;
   quantity: string | number;
@@ -280,7 +280,7 @@ export class TechnicalAnnexRepository
     if (!request) return null;
 
     const itemRows = (await this.execute(
-      `SELECT tai.id, tai.product_item_id, pi.position,
+      `SELECT tai.id, tai.product_item_id, tai.request_component_id, pi.position,
               bi.code AS budget_item_code, pi.quantity,
               mu.name AS measurement_unit_name,
               tai.technical_specifications, tai.unit_price, tai.amount
@@ -296,6 +296,7 @@ export class TechnicalAnnexRepository
     const items: TechnicalAnnexItemView[] = itemRows.map((row) => ({
       id: String(row.id),
       productItemId: String(row.product_item_id),
+      requestComponentId: String(row.request_component_id),
       position: Number(row.position),
       budgetItemCode: String(row.budget_item_code),
       quantity: Number(row.quantity),
@@ -313,30 +314,63 @@ export class TechnicalAnnexRepository
     const projectCode = annex.project_code ?? null;
     const projectName = annex.project_name ?? null;
 
-    const distributionRow =
-      request.components.length === 1 ? request.components[0] : null;
+    const componentsById = new Map(
+      request.components.map((component) => [component.id, component]),
+    );
     const requesterFullName =
       `${request.requester.firstName} ${request.requester.lastName}`.trim();
 
-    const previewRows: TechnicalAnnexPreviewRow[] = distributionRow
-      ? items.map((item) => ({
-          componentCode: distributionRow.component.code,
-          activityCode: distributionRow.activity.code,
-          administrativeUnitCode: distributionRow.administrativeUnit.code,
-          fundingSourceName: distributionRow.fundingSource.name,
-          budgetItemCode: item.budgetItemCode,
-          quantity: item.quantity,
-          measurementUnitName: item.measurementUnitName,
-          technicalSpecifications: item.technicalSpecifications,
-          unitPrice: item.unitPrice,
-          amount: item.amount,
-          requesterFullName,
-          educationalProgram: educationalProgram ?? '',
-          projectCode: projectCode ?? '',
-          projectName: projectName ?? '',
-          resourceScheduleMonthLabel,
-        }))
-      : [];
+    const previewRows: TechnicalAnnexPreviewRow[] = items
+      .map((item) => ({
+        item,
+        distribution: componentsById.get(item.requestComponentId),
+      }))
+      .filter(
+        (
+          entry,
+        ): entry is {
+          item: TechnicalAnnexItemView;
+          distribution: (typeof request.components)[number];
+        } => entry.distribution !== undefined,
+      )
+      .sort((a, b) => {
+        const compCmp = a.distribution.component.code.localeCompare(
+          b.distribution.component.code,
+          'es',
+          { numeric: true },
+        );
+        if (compCmp !== 0) return compCmp;
+        const actCmp = a.distribution.activity.code.localeCompare(
+          b.distribution.activity.code,
+          'es',
+          { numeric: true },
+        );
+        if (actCmp !== 0) return actCmp;
+        const fundCmp = a.distribution.fundingSource.code.localeCompare(
+          b.distribution.fundingSource.code,
+          'es',
+          { numeric: true },
+        );
+        if (fundCmp !== 0) return fundCmp;
+        return a.item.position - b.item.position;
+      })
+      .map(({ item, distribution }) => ({
+        componentCode: distribution.component.code,
+        activityCode: distribution.activity.code,
+        administrativeUnitCode: distribution.administrativeUnit.code,
+        fundingSourceName: distribution.fundingSource.name,
+        budgetItemCode: item.budgetItemCode,
+        quantity: item.quantity,
+        measurementUnitName: item.measurementUnitName,
+        technicalSpecifications: item.technicalSpecifications,
+        unitPrice: item.unitPrice,
+        amount: item.amount,
+        requesterFullName,
+        educationalProgram: educationalProgram ?? '',
+        projectCode: projectCode ?? '',
+        projectName: projectName ?? '',
+        resourceScheduleMonthLabel,
+      }));
 
     return {
       id: annex.id,
@@ -401,10 +435,14 @@ export class TechnicalAnnexRepository
         throw new TechnicalAnnexAlreadyExistsError();
       }
 
-      await this.assertSingleDistributionRow(tx, input.purchaseRequestId);
+      const distributionRowIds = await this.loadDistributionRowIds(
+        tx,
+        input.purchaseRequestId,
+      );
       const computed = await this.loadComputedAnnexForRequest(
         tx,
         input.purchaseRequestId,
+        distributionRowIds,
         input,
       );
 
@@ -457,10 +495,14 @@ export class TechnicalAnnexRepository
       }
 
       const purchaseRequestId = String(current.purchase_request_id);
-      await this.assertSingleDistributionRow(tx, purchaseRequestId);
+      const distributionRowIds = await this.loadDistributionRowIds(
+        tx,
+        purchaseRequestId,
+      );
       const computed = await this.loadComputedAnnexForRequest(
         tx,
         purchaseRequestId,
+        distributionRowIds,
         input,
       );
 
@@ -518,31 +560,29 @@ export class TechnicalAnnexRepository
     });
   }
 
-  private async assertSingleDistributionRow(
+  private async loadDistributionRowIds(
     tx: Tx,
     purchaseRequestId: string,
-  ): Promise<void> {
-    const countRows = await this.executeOn(
+  ): Promise<string[]> {
+    const rows = await this.executeOn(
       tx,
-      `SELECT COUNT(*) AS total
+      `SELECT id
        FROM request_components
        WHERE purchase_request_id = ?`,
       [purchaseRequestId],
     );
-    const total = Number(countRows[0]?.total ?? 0);
-    if (total > 1) {
-      throw new TechnicalAnnexMultipleComponentsError();
-    }
-    if (total === 0) {
+    if (rows.length === 0) {
       throw new TechnicalAnnexRequestInvalidError(
         'La solicitud no tiene fila de distribución presupuestal para generar el anexo técnico.',
       );
     }
+    return rows.map((row) => String(row.id));
   }
 
   private async loadComputedAnnexForRequest(
     tx: Tx,
     purchaseRequestId: string,
+    distributionRowIds: string[],
     headerInput: TechnicalAnnexHeaderInput,
   ): Promise<ComputedTechnicalAnnex> {
     const productRows = await this.executeOn(
@@ -562,6 +602,7 @@ export class TechnicalAnnexRepository
         description: String(p.description),
         estimatedAmount: Number(p.estimated_amount),
       })),
+      distributionRowIds,
     );
   }
 
@@ -574,11 +615,13 @@ export class TechnicalAnnexRepository
       await this.executeOn(
         tx,
         `INSERT INTO technical_annex_items
-           (technical_annex_id, product_item_id, technical_specifications, unit_price, amount)
-         VALUES (?, ?, ?, ?, ?)`,
+           (technical_annex_id, product_item_id, request_component_id,
+            technical_specifications, unit_price, amount)
+         VALUES (?, ?, ?, ?, ?, ?)`,
         [
           annexId,
           item.productItemId,
+          item.requestComponentId,
           item.technicalSpecifications,
           item.unitPrice,
           item.amount,

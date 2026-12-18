@@ -42,6 +42,7 @@ export interface PaginatedTechnicalAnnexes {
 export interface TechnicalAnnexItemView {
   id: string;
   productItemId: string;
+  requestComponentId: string;
   position: number;
   budgetItemCode: string;
   quantity: number;

@@ -36,14 +36,6 @@ export class TechnicalAnnexRequestInvalidError extends TechnicalAnnexDomainError
   }
 }
 
-/** Error lanzado cuando la solicitud tiene más de una fila de distribución (AT-09). */
-export class TechnicalAnnexMultipleComponentsError extends TechnicalAnnexDomainError {
-  constructor() {
-    super(
-      'El anexo técnico solo se permite en solicitudes con una sola fila de distribución presupuestal (no se permite VARIOS).',
-    );
-  }
-}
 
 /** Error lanzado cuando los datos capturados del anexo técnico incumplen las reglas de validación. */
 export class TechnicalAnnexValidationError extends TechnicalAnnexDomainError {

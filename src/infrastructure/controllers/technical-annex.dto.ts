@@ -1,4 +1,6 @@
 import {
+  ArrayMinSize,
+  IsArray,
   IsIn,
   IsInt,
   IsOptional,
@@ -9,6 +11,7 @@ import {
   MaxLength,
   Min,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import {
@@ -57,7 +60,15 @@ export class ListTechnicalAnnexesQueryDto {
   limit?: number = 10;
 }
 
-// Solo los campos opcionales: los renglones salen de la solicitud (AT-14, AT-15).
+export class TechnicalAnnexItemAssignmentDto {
+  @IsUUID('all', { message: 'productItemId debe ser un UUID válido.' })
+  productItemId: string;
+
+  @IsUUID('all', { message: 'requestComponentId debe ser un UUID válido.' })
+  requestComponentId: string;
+}
+
+// Campos opcionales + asignación opcional de partidas a distribuciones presupuestales.
 export class UpdateTechnicalAnnexDto {
   @IsOptional()
   @ValidateIf(
@@ -105,6 +116,15 @@ export class UpdateTechnicalAnnexDto {
       'resourceScheduleMonth debe tener formato YYYY-MM (por ejemplo, 2026-08).',
   })
   resourceScheduleMonth?: string | null;
+
+  @IsOptional()
+  @IsArray({ message: 'itemAssignments debe ser un arreglo.' })
+  @ArrayMinSize(1, {
+    message: 'itemAssignments debe incluir al menos una asignación.',
+  })
+  @ValidateNested({ each: true })
+  @Type(() => TechnicalAnnexItemAssignmentDto)
+  itemAssignments?: TechnicalAnnexItemAssignmentDto[];
 }
 
 export class CreateTechnicalAnnexDto extends UpdateTechnicalAnnexDto {
