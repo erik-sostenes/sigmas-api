@@ -4,6 +4,7 @@ import { roundMoney } from './money';
 import type { ProviderTaxAddress } from './provider.model';
 import type { PurchaseType } from './purchase-request.model';
 import { SPANISH_MONTHS, type ReportPeriod } from './report-period';
+import { VARIOS } from './request-header';
 
 // Reporte RAAS (Recursos Materiales): una fila por solicitud creada en el
 // periodo, con las columnas que el sistema conoce. Reglas: BUSINESS_RULES.md.
@@ -23,9 +24,6 @@ const RAAS_FUNDING_LABELS: readonly { code: string; label: string }[] = [
   { code: FUNDING_SOURCE_CODE.FISCAL, label: 'Fiscal' },
   { code: FUNDING_SOURCE_CODE.OWN_INCOME, label: 'Ingresos Propios' },
 ];
-
-// Componente, actividad o unidad administrativa cuando la solicitud tiene más de una.
-const RAAS_MULTIPLE_VALUES = 'VARIOS';
 
 const DESCRIPTION_SEPARATOR = '; ';
 const BUDGET_ITEM_SEPARATOR = ', ';
@@ -117,7 +115,8 @@ function uniqueValues(values: string[]): string[] {
 
 function singleOrMultiple(values: string[]): string {
   const unique = uniqueValues(values);
-  return unique.length > 1 ? RAAS_MULTIPLE_VALUES : (unique[0] ?? '');
+  // Más de un componente, actividad o unidad administrativa: regla VARIOS (CC-08).
+  return unique.length > 1 ? VARIOS : (unique[0] ?? '');
 }
 
 function fundingSourcesLabel(distribution: RaasDistributionRow[]): string {
