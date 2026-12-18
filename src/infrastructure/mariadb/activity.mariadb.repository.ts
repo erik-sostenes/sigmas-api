@@ -16,7 +16,8 @@ type DatabaseActivityRow = {
 @Injectable()
 export class ActivityRepository
   extends MariaDBRepository<ActivityItem>
-  implements ActivityRepositoryI {
+  implements ActivityRepositoryI
+{
   async findAll(filters?: ActivityFilters): Promise<ActivityItem[]> {
     return await this.searchMany(
       `SELECT a.id, a.component_id, a.code, a.name

@@ -1,8 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import { MariaDBRepository, Tx } from './mariadb.repository';
-import { UserRepositoryI, type UserProfileUpdate } from '../../business/user.ports';
+import {
+  UserRepositoryI,
+  type UserProfileUpdate,
+} from '../../business/user.ports';
 import { User, UserId } from '../../business/user.model';
-import { ROLE, type TransferableRoleCode, type EditableRoleCode } from '../../business/role-codes';
+import {
+  ROLE,
+  type TransferableRoleCode,
+  type EditableRoleCode,
+} from '../../business/role-codes';
 import {
   REVIEW_PENDING_STATUSES,
   SUFFICIENCY_PENDING_STATUSES,
@@ -36,27 +43,30 @@ import {
 @Injectable()
 export class UserMariaDBRepository
   extends MariaDBRepository<User>
-  implements UserRepositoryI {
+  implements UserRepositoryI
+{
   async save(user: User): Promise<UserId> {
     const singleHolderRoles =
       user.isActive && user.roleIds.length > 0
         ? await this.execute(
-          `SELECT id, name
+            `SELECT id, name
                FROM roles
               WHERE code IN (?, ?)
                 AND id IN (${this.placeholders(user.roleIds)})
               ORDER BY id`,
-          [
-            ROLE.SUFICIENCIA_PRESUPUESTAL,
-            ROLE.SERVICIOS_ADMINISTRATIVOS,
-            ...user.roleIds,
-          ],
-        )
+            [
+              ROLE.SUFICIENCIA_PRESUPUESTAL,
+              ROLE.SERVICIOS_ADMINISTRATIVOS,
+              ...user.roleIds,
+            ],
+          )
         : [];
 
     return this.withTransaction(async (tx) => {
-
-      await this.lockRoleRows(tx, singleHolderRoles.map((role) => role.id));
+      await this.lockRoleRows(
+        tx,
+        singleHolderRoles.map((role) => role.id),
+      );
 
       for (const role of singleHolderRoles) {
         const holders = await this.executeOn(
@@ -272,13 +282,14 @@ export class UserMariaDBRepository
     });
   }
 
-  private async lockRoleRows(tx: Tx, roleIds: readonly number[]): Promise<void> {
+  private async lockRoleRows(
+    tx: Tx,
+    roleIds: readonly number[],
+  ): Promise<void> {
     for (const roleId of roleIds) {
-      await this.executeOn(
-        tx,
-        `SELECT id FROM roles WHERE id = ? FOR UPDATE`,
-        [roleId],
-      );
+      await this.executeOn(tx, `SELECT id FROM roles WHERE id = ? FOR UPDATE`, [
+        roleId,
+      ]);
     }
   }
   private async hasOtherActiveRoleHolder(
@@ -309,7 +320,10 @@ export class UserMariaDBRepository
     );
 
     return this.withTransaction(async (tx) => {
-      await this.lockRoleRows(tx, roles.map((role) => role.id));
+      await this.lockRoleRows(
+        tx,
+        roles.map((role) => role.id),
+      );
 
       const [user] = await this.executeOn(
         tx,
@@ -351,7 +365,8 @@ export class UserMariaDBRepository
     userId: UserId,
     activityId?: number,
   ): Promise<boolean> {
-    const activityFilter = activityId === undefined ? '' : 'AND rc.activity_id = ?';
+    const activityFilter =
+      activityId === undefined ? '' : 'AND rc.activity_id = ?';
     const params = activityId === undefined ? [userId] : [userId, activityId];
 
     const [pendingReview] = await this.executeOn(
@@ -417,8 +432,9 @@ export class UserMariaDBRepository
         [id],
       );
       const singleHolderRole = roles.find(
-        (role) => role.code === ROLE.SUFICIENCIA_PRESUPUESTAL
-          || role.code === ROLE.SERVICIOS_ADMINISTRATIVOS,
+        (role) =>
+          role.code === ROLE.SUFICIENCIA_PRESUPUESTAL ||
+          role.code === ROLE.SERVICIOS_ADMINISTRATIVOS,
       );
       if (singleHolderRole) {
         throw new UserDeactivationBlockedError(
@@ -453,10 +469,9 @@ export class UserMariaDBRepository
     roleCode: EditableRoleCode,
     assigned: boolean,
   ): Promise<boolean> {
-    const [role] = await this.execute(
-      'SELECT id FROM roles WHERE code = ?',
-      [roleCode],
-    );
+    const [role] = await this.execute('SELECT id FROM roles WHERE code = ?', [
+      roleCode,
+    ]);
     if (!role) {
       throw new UserRoleUpdateBlockedError('El rol no está configurado.');
     }
@@ -496,7 +511,9 @@ export class UserMariaDBRepository
         );
       } else {
         if (assignments.length === 1) {
-          throw new UserRoleUpdateBlockedError('La cuenta debe conservar al menos un rol.');
+          throw new UserRoleUpdateBlockedError(
+            'La cuenta debe conservar al menos un rol.',
+          );
         }
 
         if (
@@ -551,7 +568,9 @@ export class UserMariaDBRepository
       }
       if (currentLeaderId === nextLeaderId) return;
 
-      const userIds = [currentLeaderId, nextLeaderId].filter((id) => id !== null);
+      const userIds = [currentLeaderId, nextLeaderId].filter(
+        (id) => id !== null,
+      );
       const userPlaceholders = this.placeholders(userIds);
       const users = await this.executeOn(
         tx,
@@ -599,7 +618,11 @@ export class UserMariaDBRepository
       } else {
         if (
           nextLeaderId === null &&
-          await this.hasPendingActivityReviews(tx, currentLeaderId, activityId)
+          (await this.hasPendingActivityReviews(
+            tx,
+            currentLeaderId,
+            activityId,
+          ))
         ) {
           throw new UserActivityLeadershipBlockedError(
             'La actividad tiene revisiones pendientes. Cambia de líder para reasignarlas.',
@@ -676,17 +699,18 @@ export class UserMariaDBRepository
         throw new UserComponentNotFoundError(componentId);
       }
 
-      const userIds = [...new Set(
-        [currentLeaderId, nextLeaderId].filter((id) => id !== null),
-      )];
-      const users = userIds.length > 0
-        ? await this.executeOn(
-          tx,
-          `SELECT id, is_active, component_id FROM users
+      const userIds = [
+        ...new Set([currentLeaderId, nextLeaderId].filter((id) => id !== null)),
+      ];
+      const users =
+        userIds.length > 0
+          ? await this.executeOn(
+              tx,
+              `SELECT id, is_active, component_id FROM users
            WHERE id IN (${this.placeholders(userIds)}) ORDER BY id FOR UPDATE`,
-          userIds,
-        )
-        : [];
+              userIds,
+            )
+          : [];
 
       const [holder] = await this.executeOn(
         tx,
@@ -777,7 +801,9 @@ export class UserMariaDBRepository
     reactivateNextHolder = false,
   ): Promise<void> {
     if (currentHolderId === nextHolderId) {
-      throw new UserRoleTransferBlockedError('Elige una cuenta distinta del titular actual.');
+      throw new UserRoleTransferBlockedError(
+        'Elige una cuenta distinta del titular actual.',
+      );
     }
 
     const roles = await this.execute(
@@ -800,7 +826,9 @@ export class UserMariaDBRepository
         'SELECT id, is_active FROM users WHERE id IN (?, ?) ORDER BY id FOR UPDATE',
         [currentHolderId, nextHolderId],
       );
-      const nextHolder = accounts.find((account) => account.id === nextHolderId);
+      const nextHolder = accounts.find(
+        (account) => account.id === nextHolderId,
+      );
       if (!nextHolder || (!reactivateNextHolder && !nextHolder.is_active)) {
         throw new UserRoleTransferBlockedError(
           'La cuenta que recibe el puesto debe estar activa.',
@@ -822,7 +850,9 @@ export class UserMariaDBRepository
         [role.id],
       );
       if (holders.length !== 1 || holders[0].id !== currentHolderId) {
-        throw new UserRoleTransferBlockedError('Verifica quién ocupa actualmente el puesto.');
+        throw new UserRoleTransferBlockedError(
+          'Verifica quién ocupa actualmente el puesto.',
+        );
       }
       if (reactivateNextHolder) {
         const [assignment] = await this.executeOn(
@@ -859,9 +889,10 @@ export class UserMariaDBRepository
           throw new UserRoleAlreadyOccupiedError(occupiedRole.name);
         }
       }
-      const pendingStatuses = roleCode === ROLE.SUFICIENCIA_PRESUPUESTAL
-        ? SUFFICIENCY_PENDING_STATUSES
-        : REVIEW_PENDING_STATUSES;
+      const pendingStatuses =
+        roleCode === ROLE.SUFICIENCIA_PRESUPUESTAL
+          ? SUFFICIENCY_PENDING_STATUSES
+          : REVIEW_PENDING_STATUSES;
       const [pendingRequest] = await this.executeOn(
         tx,
         `SELECT id FROM purchase_requests
@@ -870,7 +901,9 @@ export class UserMariaDBRepository
         [...pendingStatuses],
       );
       if (pendingRequest) {
-        throw new UserRoleTransferBlockedError('El titular tiene solicitudes pendientes de revisión.');
+        throw new UserRoleTransferBlockedError(
+          'El titular tiene solicitudes pendientes de revisión.',
+        );
       }
       if (reactivateNextHolder) {
         await this.executeOn(
@@ -922,7 +955,10 @@ export class UserMariaDBRepository
     return rows.length > 0;
   }
 
-  async updateProfile(id: UserId, profile: UserProfileUpdate): Promise<boolean> {
+  async updateProfile(
+    id: UserId,
+    profile: UserProfileUpdate,
+  ): Promise<boolean> {
     return this.withTransaction(async (tx) => {
       const users = await this.executeOn(
         tx,
@@ -940,10 +976,19 @@ export class UserMariaDBRepository
                profile_sync_pending = TRUE,
                updated_at = CURRENT_TIMESTAMP
            WHERE id = ?`,
-          [profile.firstName, profile.lastName, profile.title, profile.departmentId, id],
+          [
+            profile.firstName,
+            profile.lastName,
+            profile.title,
+            profile.departmentId,
+            id,
+          ],
         );
       } catch (error) {
-        if (isForeignKeyViolation(error) && foreignKeyColumn(error) === 'department_id') {
+        if (
+          isForeignKeyViolation(error) &&
+          foreignKeyColumn(error) === 'department_id'
+        ) {
           throw new UserDepartmentNotFoundError(profile.departmentId);
         }
         throw error;

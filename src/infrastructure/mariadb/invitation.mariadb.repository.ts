@@ -10,7 +10,8 @@ import {
 @Injectable()
 export class InvitationMariaDBRepository
   extends MariaDBRepository<Invitation>
-  implements InvitationRepositoryI {
+  implements InvitationRepositoryI
+{
   async save(invitation: Invitation): Promise<string> {
     if (invitation.id) {
       await this.execute(
@@ -53,7 +54,7 @@ export class InvitationMariaDBRepository
 
       if (
         componentId !== null &&
-        await this.hasComponentLeader(componentId, tx)
+        (await this.hasComponentLeader(componentId, tx))
       ) {
         throw new InvitationComponentAlreadyHasLeaderError(componentId);
       }
@@ -102,9 +103,8 @@ export class InvitationMariaDBRepository
   }
 
   async hasComponentLeader(componentId: number, tx?: Tx): Promise<boolean> {
-    const query = (sql: string, params: unknown[]) => (
-      tx ? this.executeOn(tx, sql, params) : this.execute(sql, params)
-    );
+    const query = (sql: string, params: unknown[]) =>
+      tx ? this.executeOn(tx, sql, params) : this.execute(sql, params);
 
     const invRows = await query(
       'SELECT 1 FROM invitations WHERE component_id = ? LIMIT 1',
@@ -122,9 +122,8 @@ export class InvitationMariaDBRepository
   async hasActivityLeader(activityIds: number[], tx?: Tx): Promise<boolean> {
     if (activityIds.length === 0) return false;
 
-    const query = (sql: string, params: unknown[]) => (
-      tx ? this.executeOn(tx, sql, params) : this.execute(sql, params)
-    );
+    const query = (sql: string, params: unknown[]) =>
+      tx ? this.executeOn(tx, sql, params) : this.execute(sql, params);
 
     const userRows = await query(
       `SELECT 1 FROM user_activities

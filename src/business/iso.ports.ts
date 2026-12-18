@@ -7,4 +7,3 @@ export abstract class IsoLogicI {
 export abstract class IsoRepositoryI {
   abstract findAll(): Promise<IsoStandard[]>;
 }
-

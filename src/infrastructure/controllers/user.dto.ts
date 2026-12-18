@@ -1,8 +1,6 @@
 import { ROLE, type TransferableRoleCode } from '../../business/role-codes';
 import {
-  IsEmail,
   IsInt,
-  IsNotEmpty,
   IsString,
   MaxLength,
   Min,
@@ -14,20 +12,6 @@ import {
   ValidateIf,
 } from 'class-validator';
 
-export class CreateUserDto {
-  @IsEmail({}, { message: 'El correo electrónico no es válido' })
-  @IsNotEmpty()
-  email: string;
-
-  @IsInt()
-  @Min(1)
-  departmentId: number;
-
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(30)
-  title: string;
-}
 export class TransferUserRoleDto {
   @IsIn([ROLE.SUFICIENCIA_PRESUPUESTAL, ROLE.SERVICIOS_ADMINISTRATIVOS])
   roleCode: TransferableRoleCode;

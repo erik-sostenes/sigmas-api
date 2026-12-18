@@ -19,7 +19,7 @@ import {
 } from '../../business/provider.ports';
 
 // Columna de la tabla providers para cada llave del domicilio fiscal.
-export const TAX_ADDRESS_COLUMNS = {
+const TAX_ADDRESS_COLUMNS = {
   tipo_vialidad: 'tax_street_type',
   calle: 'tax_street',
   numero_exterior: 'tax_exterior_number',

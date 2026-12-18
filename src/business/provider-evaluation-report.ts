@@ -1,7 +1,7 @@
 import { SPANISH_MONTHS, type ReportPeriod } from './report-period';
 
 // Umbral mínimo sobre el puntaje total (0–45) para clasificar como CONFIABLE.
-export const RELIABLE_SCORE_THRESHOLD = 6;
+const RELIABLE_SCORE_THRESHOLD = 6;
 
 export type ProviderEvaluationResult = 'CONFIABLE' | 'NO CONFIABLE';
 
@@ -16,8 +16,7 @@ export interface ProviderEvaluationSourceRow {
   total: number;
 }
 
-export interface ProviderEvaluationReportRow
-  extends ProviderEvaluationSourceRow {
+export interface ProviderEvaluationReportRow extends ProviderEvaluationSourceRow {
   result: ProviderEvaluationResult;
 }
 
@@ -51,7 +50,7 @@ function toDateParts(isoDate: string): DateParts {
 }
 
 /** Formatea el periodo de evaluación como en el encabezado del formato oficial. */
-export function formatPeriodLabel(startDate: string, endDate: string): string {
+function formatPeriodLabel(startDate: string, endDate: string): string {
   const start = toDateParts(startDate);
   const end = toDateParts(endDate);
 
@@ -63,9 +62,7 @@ export function formatPeriodLabel(startDate: string, endDate: string): string {
 }
 
 /** Determina si el puntaje total corresponde a un proveedor CONFIABLE o NO CONFIABLE. */
-export function classifyEvaluationResult(
-  total: number,
-): ProviderEvaluationResult {
+function classifyEvaluationResult(total: number): ProviderEvaluationResult {
   return total >= RELIABLE_SCORE_THRESHOLD ? 'CONFIABLE' : 'NO CONFIABLE';
 }
 

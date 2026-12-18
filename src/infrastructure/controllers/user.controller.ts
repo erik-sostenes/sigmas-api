@@ -37,7 +37,7 @@ import {
 @UseGuards(ClerkAuthGuard)
 @UseFilters(UserExceptionFilter)
 export class UserController {
-  constructor(private readonly userLogic: UserLogicI) { }
+  constructor(private readonly userLogic: UserLogicI) {}
 
   @Get()
   @UseGuards(SuperAdminGuard)

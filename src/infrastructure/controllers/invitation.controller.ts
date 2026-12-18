@@ -21,7 +21,7 @@ import { CreateInvitationDto } from './invitation.dto';
 @UseGuards(ClerkAuthGuard, SuperAdminGuard)
 @UseFilters(InvitationExceptionFilter)
 export class InvitationController {
-  constructor(private readonly invitationLogic: InvitationLogicI) { }
+  constructor(private readonly invitationLogic: InvitationLogicI) {}
 
   @Get()
   @HttpCode(HttpStatus.OK)

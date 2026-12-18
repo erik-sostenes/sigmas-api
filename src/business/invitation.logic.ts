@@ -39,7 +39,7 @@ export class InvitationLogic implements InvitationLogicI {
     private readonly componentRepository: ComponentRepositoryI,
     private readonly roleRepository: RoleRepositoryI,
     private readonly activityRepository: ActivityRepositoryI,
-  ) { }
+  ) {}
 
   async send(invitation: Invitation): Promise<void> {
     if (await this.userRepository.existsByEmail(invitation.email)) {
@@ -140,10 +140,12 @@ export class InvitationLogic implements InvitationLogicI {
     const dbId = await this.invitationRepository.save(invitation);
 
     // 9. Enviar a Clerk y guardar el clerk_invitation_id
-    await this.sendToClerk(Invitation.rehydrate({
-      ...invitation,
-      id: dbId
-    }));
+    await this.sendToClerk(
+      Invitation.rehydrate({
+        ...invitation,
+        id: dbId,
+      }),
+    );
   }
 
   async cancel(invitationId: string): Promise<void> {

@@ -1,6 +1,6 @@
 import { SqlError } from 'mariadb';
 
-export const MariaDBErrno = {
+const MariaDBErrno = {
   DUP_ENTRY: 1062,
   NO_REFERENCED_ROW: 1452, // foreign key violation to create
   ROW_IS_REFERENCED: 1451, // foreign key violation to delete

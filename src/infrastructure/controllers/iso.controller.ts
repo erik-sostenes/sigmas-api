@@ -20,4 +20,3 @@ export class IsoController {
     return await this.isoLogic.getIsos();
   }
 }
-

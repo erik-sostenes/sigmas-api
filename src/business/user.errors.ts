@@ -5,7 +5,7 @@ export abstract class UserDomainError extends Error {
   }
 }
 
-export class InvalidUserError extends UserDomainError { }
+export class InvalidUserError extends UserDomainError {}
 
 export class InvalidUserFieldError extends InvalidUserError {
   constructor(field: string, reason: string) {

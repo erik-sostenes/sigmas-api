@@ -450,7 +450,10 @@ export class PurchaseRequest {
       );
     }
     if (!Number.isInteger(providerId) || providerId <= 0) {
-      throw new InvalidFieldError('awardedProviderId', 'debe ser un entero positivo');
+      throw new InvalidFieldError(
+        'awardedProviderId',
+        'debe ser un entero positivo',
+      );
     }
     if (!Number.isFinite(totalAmountFinal) || totalAmountFinal <= 0) {
       throw new InvalidAmountError('totalAmountFinal', 'debe ser mayor a 0');

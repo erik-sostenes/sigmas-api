@@ -11,7 +11,8 @@ type DatabaseDepartmentRow = {
 @Injectable()
 export class DepartmentRepository
   extends MariaDBRepository<Department>
-  implements DepartmentRepositoryI {
+  implements DepartmentRepositoryI
+{
   async findAll(): Promise<Department[]> {
     return await this.searchMany(
       `SELECT id, name FROM departments ORDER BY name ASC`,
