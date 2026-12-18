@@ -13,7 +13,6 @@ import {
   PurchaseOrderRequiredError,
   RequestDocumentNotAvailableError,
   ComponentReferenceNotFoundError,
-  CounterPurchaseIncompleteError,
   FinalSufficiencyDataIncompleteError,
   InvalidPurchaseRequestError,
   InvalidPurchaseTypeForActionError,
@@ -65,7 +64,6 @@ export class PurchaseRequestExceptionFilter implements ExceptionFilter {
       error instanceof PurchaseOrderRequiredError ||
       error instanceof RequestDocumentNotAvailableError ||
       error instanceof TechnicalAnnexRequiredError ||
-      error instanceof CounterPurchaseIncompleteError ||
       error instanceof FinalSufficiencyDataIncompleteError ||
       error instanceof InvalidPurchaseTypeForActionError
     ) {

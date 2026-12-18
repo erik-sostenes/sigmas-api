@@ -19,7 +19,6 @@ import {
   type DocumentInbox,
   type PurchaseRequestView,
   type RegisterFinalAwardInput,
-  type SaveCounterPurchaseInput,
   type SegmentRequestInput,
   type SegmentRequestResult,
   type SendToSufficiencyInput,
@@ -52,7 +51,7 @@ import {
   REVIEW_VISIBLE_STATUSES,
 } from './purchase-request.stages';
 
-// Invitación y Licitación: sus documentos salen del registro final (IL-04).
+// Mostrador, Invitación y Licitación: sus documentos salen del registro final (IL-04).
 const FINAL_REGISTRATION_PENDING =
   'está disponible cuando Recursos Materiales registra el proveedor y el monto final.';
 
@@ -316,21 +315,6 @@ export class PurchaseRequestLogic implements PurchaseRequestLogicI {
     return { original, derived };
   }
 
-  async saveCounterPurchase(
-    input: SaveCounterPurchaseInput,
-  ): Promise<PurchaseRequestView> {
-    const found =
-      await this.purchaseRequestRepository.saveCounterPurchaseWithLock(input);
-    if (!found) {
-      throw new PurchaseRequestNotFoundError(input.purchaseRequestId);
-    }
-    return await this.getInboxItem(
-      'resources',
-      input.userId,
-      input.purchaseRequestId,
-    );
-  }
-
   async sendToSufficiency(
     input: SendToSufficiencyInput,
   ): Promise<PurchaseRequestView> {
@@ -441,8 +425,8 @@ export class PurchaseRequestLogic implements PurchaseRequestLogicI {
   }
 
   // Reverso cuando ya existe la orden de compra; el importe neto es el total
-  // de la orden (sección 14.1). Invitación y Licitación no tienen orden: el
-  // reverso sale del registro final (IL-04, IL-05).
+  // de la orden (sección 14.1). Mostrador, Invitación y Licitación no tienen
+  // orden: el reverso sale del registro final (IL-04, IL-05).
   async getReverseForm(
     inbox: DocumentInbox,
     viewerId: string,

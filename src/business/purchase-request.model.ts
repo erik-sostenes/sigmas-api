@@ -63,6 +63,7 @@ export type PurchaseType = (typeof PURCHASE_TYPES)[number];
 // Materiales registra el proveedor y el monto final y la solicitud termina
 // (sección 11.5).
 export const FINAL_REGISTRATION_PURCHASE_TYPES: readonly PurchaseType[] = [
+  'COMPRA_MOSTRADOR',
   'COMPRA_INVITACION',
   'COMPRA_LICITACION',
 ];
@@ -442,31 +443,7 @@ export class PurchaseRequest {
       'EN_REVISION_RECURSOS',
     );
   }
-  applyCounterPurchase(providerId: number, totalAmountFinal: number): void {
-    if (this._status !== 'EN_REVISION_RECURSOS') {
-      throw new InvalidStatusTransitionError(
-        this._status,
-        'EN_REVISION_RECURSOS',
-      );
-    }
-    if (!Number.isInteger(providerId) || providerId <= 0) {
-      throw new InvalidFieldError(
-        'awardedProviderId',
-        'debe ser un entero positivo',
-      );
-    }
-    if (!Number.isFinite(totalAmountFinal) || totalAmountFinal <= 0) {
-      throw new InvalidAmountError('totalAmountFinal', 'debe ser mayor a 0');
-    }
-    const rounded = roundMoney(totalAmountFinal);
-    this._awardedProviderId = providerId;
-    this._finalSubtotal = rounded;
-    this._finalIva = 0;
-    this._finalRetentionIva = 0;
-    this._finalRetentionIsr = 0;
-    this._totalAmountFinal = rounded;
-  }
-  applyTechnicalAnnexAward(
+  applyFinalRegistrationAward(
     providerId: number,
     finalSubtotal: number,
     finalIva: number,

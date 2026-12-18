@@ -285,19 +285,6 @@ export class SegmentPurchaseRequestDto {
   productItemIds: string[];
 }
 
-export class SaveCounterPurchaseDto {
-  @IsInt({ message: 'awardedProviderId debe ser un número entero.' })
-  @Min(1, { message: 'awardedProviderId debe ser al menos 1.' })
-  awardedProviderId: number;
-
-  @IsNumber(
-    { maxDecimalPlaces: 2 },
-    { message: 'totalAmountFinal debe tener máximo 2 decimales.' },
-  )
-  @Min(0.01, { message: 'totalAmountFinal debe ser mayor a 0.' })
-  totalAmountFinal: number;
-}
-
 export class ComponentFinalAmountDto {
   @IsUUID('all', {
     message: 'requestComponentId debe ser un UUID válido.',
@@ -320,7 +307,7 @@ export class SendToSufficiencyDto {
   componentFinalAmounts?: ComponentFinalAmountDto[];
 }
 
-// Invitación y Licitación: proveedor y monto final del procedimiento (AT-06).
+// Mostrador, Invitación y Licitación: proveedor y monto final de la compra (IL-01).
 export class RegisterFinalAwardDto extends SendToSufficiencyDto {
   @IsInt({ message: 'awardedProviderId debe ser un número entero.' })
   @Min(1, { message: 'awardedProviderId debe ser al menos 1.' })

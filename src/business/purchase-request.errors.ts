@@ -228,14 +228,6 @@ export class TechnicalAnnexRequiredError extends PurchaseRequestDomainError {
   }
 }
 
-export class CounterPurchaseIncompleteError extends PurchaseRequestDomainError {
-  constructor() {
-    super(
-      'Captura el proveedor y un importe final mayor a $0.00 antes de enviar a segunda revisión de Suficiencia.',
-    );
-  }
-}
-
 export class InvalidPurchaseTypeForActionError extends PurchaseRequestDomainError {
   constructor(action: string, purchaseType: string | null) {
     super(

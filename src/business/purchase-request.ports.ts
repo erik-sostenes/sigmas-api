@@ -301,13 +301,6 @@ export interface SegmentRequestResult {
   derived: PurchaseRequestView;
 }
 
-export interface SaveCounterPurchaseInput {
-  purchaseRequestId: PurchaseRequestID;
-  userId: string;
-  awardedProviderId: number;
-  totalAmountFinal: number;
-}
-
 export interface ComponentFinalAmountInput {
   requestComponentId: string;
   finalAmount: number;
@@ -319,8 +312,8 @@ export interface SendToSufficiencyInput {
   componentFinalAmounts?: ComponentFinalAmountInput[];
 }
 
-// Invitación y Licitación: proveedor y monto final capturados al terminar el
-// procedimiento fuera del sistema (AT-06, IL-01).
+// Mostrador, Invitación y Licitación: proveedor y monto final capturados al
+// terminar la compra (IL-01).
 export interface RegisterFinalAwardInput extends SendToSufficiencyInput {
   awardedProviderId: number;
   finalSubtotal: number;
@@ -379,9 +372,6 @@ export abstract class PurchaseRequestLogicI {
   abstract segmentRequest(
     input: SegmentRequestInput,
   ): Promise<SegmentRequestResult>;
-  abstract saveCounterPurchase(
-    input: SaveCounterPurchaseInput,
-  ): Promise<PurchaseRequestView>;
   abstract sendToSufficiency(
     input: SendToSufficiencyInput,
   ): Promise<PurchaseRequestView>;
@@ -449,9 +439,6 @@ export abstract class PurchaseRequestRepositoryI {
   abstract segmentWithLock(
     input: SegmentRequestInput,
   ): Promise<{ derivedId: PurchaseRequestID } | null>;
-  abstract saveCounterPurchaseWithLock(
-    input: SaveCounterPurchaseInput,
-  ): Promise<boolean>;
   abstract sendToSufficiencyWithLock(
     input: SendToSufficiencyInput,
   ): Promise<boolean>;
