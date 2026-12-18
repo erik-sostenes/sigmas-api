@@ -76,6 +76,7 @@ import {
 } from '../../business/raas-entry';
 import type { RaasReportSourceRow } from '../../business/raas-report';
 import type { ReportPeriod } from '../../business/report-period';
+import { COMPARATIVE_CHART_PURCHASE_TYPES } from '../../business/comparative-chart.model';
 import { TECHNICAL_ANNEX_PURCHASE_TYPES } from '../../business/technical-annex.model';
 import {
   TAX_ADDRESS_COLUMN_LIST,
@@ -939,7 +940,10 @@ export class PurchaseRequestRepository
 
       // Solo la Adjudicación directa pasa por la segunda revisión; Mostrador,
       // Invitación y Licitación terminan con el registro final (IL-02).
-      if (row.purchase_type !== 'COMPRA_ADJ_DIRECTA') {
+      if (
+        row.purchase_type === null ||
+        !COMPARATIVE_CHART_PURCHASE_TYPES.includes(row.purchase_type)
+      ) {
         throw new InvalidPurchaseTypeForActionError(
           'enviar a Suficiencia',
           row.purchase_type,
