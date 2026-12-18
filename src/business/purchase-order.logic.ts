@@ -32,7 +32,6 @@ export class PurchaseOrderLogic implements PurchaseOrderLogicI {
         purchaseRequestId,
         procedureNumber: data.folio,
         purchaseType: data.purchaseType,
-        priceSource: source.priceSource,
         provider: data.provider,
         deliveryAddress:
           await this.purchaseOrderRepository.findLastDeliveryAddress(),

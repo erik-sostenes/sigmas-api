@@ -27,7 +27,6 @@ import type {
   PurchaseRequestRepositoryI,
   PurchaseRequestView,
   RegisterFinalAwardInput,
-  SaveCounterPurchaseInput,
   SaveRaasEntryInput,
   SegmentRequestInput,
   SendToSufficiencyInput,
@@ -41,7 +40,6 @@ import {
   ComparativeChartLocksRequestError,
   ComparativeChartRequiredError,
   ComponentReferenceNotFoundError,
-  CounterPurchaseIncompleteError,
   DuplicatedRequestComponentError,
   InvalidComponentFinalAmountsError,
   InvalidPurchaseTypeForActionError,
@@ -78,6 +76,8 @@ import {
 } from '../../business/raas-entry';
 import type { RaasReportSourceRow } from '../../business/raas-report';
 import type { ReportPeriod } from '../../business/report-period';
+import { COMPARATIVE_CHART_PURCHASE_TYPES } from '../../business/comparative-chart.model';
+import { TECHNICAL_ANNEX_PURCHASE_TYPES } from '../../business/technical-annex.model';
 import {
   TAX_ADDRESS_COLUMN_LIST,
   taxAddressFromRow,
@@ -655,33 +655,10 @@ export class PurchaseRequestRepository
       const statusBefore = request.status;
       const transitioned = request.assignPurchaseType(input.purchaseType);
 
-      const clearCounterFields =
-        input.purchaseType !== 'COMPRA_MOSTRADOR' &&
-        row.purchase_type === 'COMPRA_MOSTRADOR';
-
       await this.executeOn(
         tx,
-        `UPDATE purchase_requests
-         SET purchase_type = ?,
-             status = ?,
-             awarded_provider_id = CASE WHEN ? THEN NULL ELSE awarded_provider_id END,
-             final_subtotal = CASE WHEN ? THEN 0.00 ELSE final_subtotal END,
-             final_iva = CASE WHEN ? THEN 0.00 ELSE final_iva END,
-             final_retention_iva = CASE WHEN ? THEN 0.00 ELSE final_retention_iva END,
-             final_retention_isr = CASE WHEN ? THEN 0.00 ELSE final_retention_isr END,
-             total_amount_final = CASE WHEN ? THEN 0.00 ELSE total_amount_final END
-         WHERE id = ?`,
-        [
-          request.purchaseType,
-          request.status,
-          clearCounterFields ? 1 : 0,
-          clearCounterFields ? 1 : 0,
-          clearCounterFields ? 1 : 0,
-          clearCounterFields ? 1 : 0,
-          clearCounterFields ? 1 : 0,
-          clearCounterFields ? 1 : 0,
-          input.purchaseRequestId,
-        ],
+        `UPDATE purchase_requests SET purchase_type = ?, status = ? WHERE id = ?`,
+        [request.purchaseType, request.status, input.purchaseRequestId],
       );
 
       if (transitioned) {
@@ -947,73 +924,6 @@ export class PurchaseRequestRepository
     });
   }
 
-  async saveCounterPurchaseWithLock(
-    input: SaveCounterPurchaseInput,
-  ): Promise<boolean> {
-    return this.withTransaction(async (tx) => {
-      const requestRows = (await this.executeOn(
-        tx,
-        `SELECT pr.*, NULL AS iso_ids
-         FROM purchase_requests pr
-         WHERE pr.id = ?
-         FOR UPDATE`,
-        [input.purchaseRequestId],
-      )) as DatabasePurchaseRequestRow[];
-      const row = requestRows[0];
-      if (!row || !RESOURCES_VISIBLE_STATUSES.includes(row.status)) {
-        return false;
-      }
-
-      if (row.status !== 'EN_REVISION_RECURSOS') {
-        throw new InvalidStatusTransitionError(
-          row.status,
-          'EN_REVISION_RECURSOS',
-        );
-      }
-      if (row.purchase_type !== 'COMPRA_MOSTRADOR') {
-        throw new InvalidPurchaseTypeForActionError(
-          'captura de compra de mostrador',
-          row.purchase_type,
-        );
-      }
-
-      const providerRows = await this.executeOn(
-        tx,
-        `SELECT id FROM providers WHERE id = ? AND is_active = TRUE LIMIT 1`,
-        [input.awardedProviderId],
-      );
-      if (providerRows.length === 0) {
-        throw new ProviderNotFoundOrInactiveError(input.awardedProviderId);
-      }
-
-      const request = PurchaseRequest.rehydrate(this.toDomainProps(row));
-      request.applyCounterPurchase(
-        input.awardedProviderId,
-        input.totalAmountFinal,
-      );
-
-      await this.executeOn(
-        tx,
-        `UPDATE purchase_requests
-         SET awarded_provider_id = ?,
-             final_subtotal = ?,
-             final_iva = 0.00,
-             final_retention_iva = 0.00,
-             final_retention_isr = 0.00,
-             total_amount_final = ?
-         WHERE id = ?`,
-        [
-          request.awardedProviderId,
-          request.finalSubtotal,
-          request.totalAmountFinal,
-          input.purchaseRequestId,
-        ],
-      );
-
-      return true;
-    });
-  }
-
   async sendToSufficiencyWithLock(
     input: SendToSufficiencyInput,
   ): Promise<boolean> {
@@ -1028,40 +938,29 @@ export class PurchaseRequestRepository
         return false;
       }
 
-      let award: FinalAward;
-      if (row.purchase_type === 'COMPRA_MOSTRADOR') {
-        if (!row.awarded_provider_id || Number(row.total_amount_final) <= 0) {
-          throw new CounterPurchaseIncompleteError();
-        }
-        const finalTotal = roundMoney(Number(row.total_amount_final));
-        award = {
-          awardedProviderId: Number(row.awarded_provider_id),
-          finalSubtotal: finalTotal,
-          finalIva: 0,
-          finalRetentionIva: 0,
-          finalRetentionIsr: 0,
-          finalTotal,
-        };
-      } else if (row.purchase_type === 'COMPRA_ADJ_DIRECTA') {
-        const chart = await this.findComparativeChartForUpdate(
-          tx,
-          input.purchaseRequestId,
-        );
-        if (!chart) {
-          throw new ComparativeChartRequiredError();
-        }
-        award = await this.applyComparativeChartAward(
-          tx,
-          input.purchaseRequestId,
-          chart,
-        );
-      } else {
-        // Invitación y Licitación no pasan por la segunda revisión (IL-02).
+      // Solo la Adjudicación directa pasa por la segunda revisión; Mostrador,
+      // Invitación y Licitación terminan con el registro final (IL-02).
+      if (
+        row.purchase_type === null ||
+        !COMPARATIVE_CHART_PURCHASE_TYPES.includes(row.purchase_type)
+      ) {
         throw new InvalidPurchaseTypeForActionError(
           'enviar a Suficiencia',
           row.purchase_type,
         );
       }
+      const chart = await this.findComparativeChartForUpdate(
+        tx,
+        input.purchaseRequestId,
+      );
+      if (!chart) {
+        throw new ComparativeChartRequiredError();
+      }
+      const award = await this.applyComparativeChartAward(
+        tx,
+        input.purchaseRequestId,
+        chart,
+      );
 
       await this.lockRoleForPendingStatus(
         tx,
@@ -1077,8 +976,9 @@ export class PurchaseRequestRepository
     });
   }
 
-  // Invitación y Licitación: con el Anexo Técnico guardado, el proveedor y el
-  // monto final cierran la solicitud (AT-05 a AT-07, IL-01).
+  // Mostrador, Invitación y Licitación: el proveedor y el monto final cierran
+  // la solicitud. Invitación y Licitación piden el Anexo Técnico guardado
+  // (AT-05 a AT-07, IL-01).
   async registerFinalAwardWithLock(
     input: RegisterFinalAwardInput,
   ): Promise<boolean> {
@@ -1097,17 +997,23 @@ export class PurchaseRequestRepository
         throw new InvalidPurchaseTypeForActionError(action, row.purchase_type);
       }
 
-      const annexRows = await this.executeOn(
-        tx,
-        `SELECT id
-         FROM technical_annexes
-         WHERE purchase_request_id = ?
-         LIMIT 1
-         FOR UPDATE`,
-        [input.purchaseRequestId],
-      );
-      if (annexRows.length === 0) {
-        throw new TechnicalAnnexRequiredError();
+      // Mostrador no lleva Anexo Técnico; Invitación y Licitación sí (AT-06).
+      if (
+        row.purchase_type !== null &&
+        TECHNICAL_ANNEX_PURCHASE_TYPES.includes(row.purchase_type)
+      ) {
+        const annexRows = await this.executeOn(
+          tx,
+          `SELECT id
+           FROM technical_annexes
+           WHERE purchase_request_id = ?
+           LIMIT 1
+           FOR UPDATE`,
+          [input.purchaseRequestId],
+        );
+        if (annexRows.length === 0) {
+          throw new TechnicalAnnexRequiredError();
+        }
       }
 
       const providerRows = await this.executeOn(
@@ -1120,7 +1026,7 @@ export class PurchaseRequestRepository
       }
 
       const request = PurchaseRequest.rehydrate(this.toDomainProps(row));
-      request.applyTechnicalAnnexAward(
+      request.applyFinalRegistrationAward(
         input.awardedProviderId,
         input.finalSubtotal,
         input.finalIva,

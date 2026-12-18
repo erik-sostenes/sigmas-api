@@ -42,6 +42,8 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 | `GET /api/v1/purchase-requests/resources/raas/preview` | ✅ | Nuevo (17-dic). La hoja del RAAS como datos, para la vista previa antes de descargar (`recursos_materiales`) |
 | `PUT /api/v1/purchase-requests/resources/:id/raas-entry` | ✅ | Nuevo (17-dic). Captura de los datos manuales del RAAS por solicitud (`recursos_materiales`) |
 | `GET /api/v1/providers/evaluation-report` y `/xlsx` | ✅ | Actualización (16-dic). Los errores del periodo ahora tienen mensajes claros |
+| `POST .../resources/:id/register-final` y `send-to-sufficiency` | ✅ | Actualización (18-dic). Mostrador termina con el registro final, sin Anexo, Suficiencia ni orden de compra. Se elimina `PATCH .../resources/:id/counter-purchase` |
+| `GET /api/v1/purchase-orders/request/:id` y `POST /api/v1/purchase-orders` | ✅ | Actualización (18-dic). Los precios salen solo del Cuadro: se quitan `priceSource` y `suggestedUnitPrice` del borrador, y `unitPrices`, `iva`, `retentionIva` y `retentionIsr` del body |
 
 ---
 
@@ -571,7 +573,7 @@ Cada solicitud ahora incluye:
 | `GET /api/v1/providers?active=true&search=...`                     | Catálogo de proveedores activos           | Ordenados alfabéticamente por nombre; busca por nombre o RFC                                                                                                                                                         |
 | `PATCH /api/v1/purchase-requests/resources/:id/purchase-type`      | Asignar o cambiar modalidad               | Body `{ purchaseType }`. Pasa `AUTORIZA_SUFICIENCIA` → `EN_REVISION_RECURSOS`. Bloqueado (`409 ComparativeChartLocksRequestError`) si ya tiene cuadro comparativo                                                    |
 | `POST /api/v1/purchase-requests/resources/:id/segment`             | Segmentar renglones en subfolio           | Body `{ productItemIds }`. Crea subfolio en `AUTORIZA_SUFICIENCIA` con `purchase_type = NULL` y copia todas las actividades conservando su `estimatedAmount` original. Bloqueado si tiene cuadro comparativo (`409`) |
-| `PATCH /api/v1/purchase-requests/resources/:id/counter-purchase`   | Capturar proveedor e importe en mostrador | Body `{ awardedProviderId, totalAmountFinal }`. Solo en `EN_REVISION_RECURSOS` con `COMPRA_MOSTRADOR`                                                                                                                |
+| `PATCH /api/v1/purchase-requests/resources/:id/counter-purchase`   | Capturar proveedor e importe en mostrador | **Eliminado el 18-dic** (ver "Compra de mostrador con registro final"). Body `{ awardedProviderId, totalAmountFinal }`. Solo en `EN_REVISION_RECURSOS` con `COMPRA_MOSTRADOR`                                                                                                                |
 | `POST /api/v1/purchase-requests/resources/:id/send-to-sufficiency` | Enviar a 2ª validación de Suficiencia     | Body `{ componentFinalAmounts? }`. Pasa a `PENDIENTE_APROBACION_SUFICIENCIA`, fija `product_items.final_amount`, `awarded_provider_id`, desglose fiscal y `total_amount_final`                                       |
 | `GET /api/v1/comparative-charts`                                   | Bandeja de cuadros comparativos           | Filtros `status`, `statusGroup`, `search`, `page`, `limit`. Regresa `data`, `meta` y `summary`                                                                                                                       |
 | `GET /api/v1/comparative-charts/:id`                               | Detalle completo de cuadro comparativo    | Incluye `request` (`PurchaseRequestView`) y `columns` (3 proveedores con cotizaciones y evaluaciones)                                                                                                                |
@@ -592,7 +594,7 @@ Cada solicitud ahora incluye:
 
 ### Regla actualizada de `POST /api/v1/purchase-requests/resources/:id/send-to-sufficiency`
 
-> **Reemplazado el 15-dic para Invitación y Licitación:** esas modalidades ya no usan `send-to-sufficiency`. Ver "Registro final en Invitación y Licitación" al final de este documento.
+> **Reemplazado el 15-dic para Invitación y Licitación:** esas modalidades ya no usan `send-to-sufficiency`. Ver "Registro final en Invitación y Licitación" al final de este documento. El 18-dic Mostrador también dejó de usarlo (ver "Compra de mostrador con registro final").
 
 La obligatoriedad antes de pasar a `PENDIENTE_APROBACION_SUFICIENCIA` queda por modalidad:
 
@@ -937,6 +939,7 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
 | `POST /api/v1/purchase-orders` | Generar y guardar la orden | `201` con la orden. Solo en `AUTORIZA_ORDEN_COMPRA`. Una orden por solicitud |
 
 - **`draft`:** `purchaseRequestId`, `procedureNumber` (folio), `purchaseType`, `priceSource`, `provider` (`id`, `name`, `rfc`, `address`, `phone`, `email`), `deliveryAddress` (la de la última orden o `null`), `deliveryDate` (la del Cuadro o `null`), `lines` (con `suggestedUnitPrice`, que puede ser `null`) y los montos aprobados `subtotal`, `iva`, `retentionIva`, `retentionIsr` y `total`.
+- **Cambió el 18-dic:** se quitaron `priceSource`, `TECHNICAL_ANNEX`, `CAPTURED` y los campos de captura de precios e impuestos. Ver "Compra de mostrador con registro final".
 - **`priceSource`** dice qué se captura:
   - `COMPARATIVE_CHART`: precios del Cuadro, no se mandan.
   - `TECHNICAL_ANNEX`: precios del Anexo; se pueden corregir mandando `unitPrices`. Deben sumar el `subtotal` aprobado.
@@ -1410,3 +1413,37 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
 - El body y la respuesta no cambian. No hay cambios en la base de datos.
 
 **Qué hacer en el front (`sigmas`):** no dejar escribir más de 5 enteros en la cantidad de cada renglón en "Nueva solicitud" (`maxIntegerDigits={5}`) y validar que no exceda `99,999.99`.
+
+---
+
+## ✅ Compra de mostrador con registro final
+
+**Por qué:** en Compra de mostrador no se hace Cuadro Comparativo, Anexo Técnico ni orden de compra (decisión 18-dic). Recursos Materiales elige el proveedor y captura el monto, y con eso la solicitud termina y el solicitante ya puede imprimir el reverso. Funciona igual que Invitación y Licitación, pero sin Anexo. Reglas `IL-01` a `IL-07` (sección 11.5 de `BUSINESS_RULES.md`).
+
+### Cambio en `POST /api/v1/purchase-requests/resources/:id/register-final`
+
+- Ahora también acepta `COMPRA_MOSTRADOR`. En Mostrador no pide Anexo Técnico; en Invitación y Licitación lo sigue pidiendo (`409 TechnicalAnnexRequiredError`).
+- Body, respuesta y demás errores no cambian: `awardedProviderId`, `finalSubtotal`, `finalIva` y `componentFinalAmounts` opcional. La solicitud pasa a `FINALIZADA`.
+
+### Cambios en rutas existentes
+
+- **Se elimina `PATCH /api/v1/purchase-requests/resources/:id/counter-purchase`** y el error `CounterPurchaseIncompleteError`.
+- **`POST /resources/:id/send-to-sufficiency`:** solo acepta `COMPRA_ADJ_DIRECTA`. Con Mostrador responde `409 InvalidPurchaseTypeForActionError`.
+- **Bandeja de Servicios Administrativos (`GET /purchase-requests/review`):** ya no muestra solicitudes de Mostrador (`IL-03`).
+- **Documentos del solicitante:** la página 1 y el reverso de Mostrador funcionan igual que en Invitación y Licitación: disponibles en `FINALIZADA`, `items[].amount` en `null`, `netAmount` = `totalAmountFinal`, y `orderDate` / `deliveryDate` en `null` (`IL-04` a `IL-06`).
+- **`PATCH /resources/:id/purchase-type`:** al cambiar de modalidad ya no limpia proveedor ni montos, porque Mostrador ya no los guarda antes del registro final.
+
+### Orden de compra solo con precios del Cuadro Comparativo
+
+La orden solo existe en Adjudicación directa, que siempre tiene Cuadro Comparativo, así que el precio de cada renglón siempre es la cotización del proveedor adjudicado.
+
+- **`GET /api/v1/purchase-orders/request/:purchaseRequestId`:** el `draft` ya no trae `priceSource`, y cada renglón de `lines` trae `unitPrice` (antes `suggestedUnitPrice`); llega en `null` si el proveedor adjudicado no cotizó ese renglón.
+- **`POST /api/v1/purchase-orders`:** el body queda con `purchaseRequestId`, `deliveryAddress` y `deliveryDate` (solo si el `draft.deliveryDate` es `null`). Si se manda `unitPrices`, `iva`, `retentionIva` o `retentionIsr`, responde `400`.
+- Los totales de la orden son los montos finales que aprobó Suficiencia; los importes de los renglones deben sumar el subtotal aprobado (`400 PurchaseOrderValidationError` si no, o si falta un precio).
+
+**Base de datos:** sin cambios.
+
+**Qué hacer en el front (`sigmas`):**
+- En Recursos Materiales, para Mostrador, quitar el formulario de proveedor e importe y usar "Registrar proveedor y monto final" con el mismo diálogo de Invitación y Licitación (proveedor, subtotal e IVA), sin pedir Anexo Técnico.
+- Quitar `saveCounterPurchase` y tratar Mostrador como modalidad de registro final en las vistas del solicitante (página 1 y reverso en `FINALIZADA`).
+- En el diálogo de la orden de compra, quitar `priceSource`, la captura de precios y de impuestos; usar `lines[].unitPrice` y mandar solo `deliveryAddress` y, si hace falta, `deliveryDate`.

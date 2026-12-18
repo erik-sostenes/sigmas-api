@@ -2,7 +2,6 @@ import type { PurchaseType } from './purchase-request.model';
 import type {
   PricedPurchaseOrderLine,
   PurchaseOrderCapture,
-  PurchaseOrderPriceSource,
   PurchaseOrderSource,
   PurchaseOrderSourceLine,
   PurchaseOrderTotals,
@@ -31,13 +30,12 @@ export interface PurchaseOrderView extends PurchaseOrderTotals {
   createdAt: Date;
 }
 
-// Lo que el diálogo necesita para generar la orden: datos precargados y qué
-// se tiene que capturar según el tipo de compra.
+// Lo que el diálogo necesita para generar la orden: datos precargados del
+// Cuadro Comparativo y de la solicitud aprobada.
 export interface PurchaseOrderDraftView extends PurchaseOrderTotals {
   purchaseRequestId: string;
   procedureNumber: string;
   purchaseType: PurchaseType | null;
-  priceSource: PurchaseOrderPriceSource;
   provider: PurchaseOrderProvider;
   deliveryAddress: string | null;
   deliveryDate: string | null;

@@ -39,7 +39,6 @@ import {
   LeaderDecisionDto,
   LeaderInboxQueryDto,
   ResourcesInboxQueryDto,
-  SaveCounterPurchaseDto,
   SegmentPurchaseRequestDto,
   RegisterFinalAwardDto,
   SendToSufficiencyDto,
@@ -496,22 +495,6 @@ export class PurchaseRequestController {
     });
   }
 
-  @Patch('resources/:id/counter-purchase')
-  @RequireRole(ROLE.RECURSOS_MATERIALES)
-  @HttpCode(HttpStatus.OK)
-  async saveCounterPurchase(
-    @CurrentViewer() viewer: Viewer,
-    @Param('id', new ParseUUIDPipe()) id: string,
-    @Body() dto: SaveCounterPurchaseDto,
-  ): Promise<PurchaseRequestView> {
-    return await this.purchaseRequestLogic.saveCounterPurchase({
-      purchaseRequestId: id,
-      userId: viewer.userId,
-      awardedProviderId: dto.awardedProviderId,
-      totalAmountFinal: dto.totalAmountFinal,
-    });
-  }
-
   @Post('resources/:id/send-to-sufficiency')
   @RequireRole(ROLE.RECURSOS_MATERIALES)
   @HttpCode(HttpStatus.OK)
@@ -527,7 +510,7 @@ export class PurchaseRequestController {
     });
   }
 
-  // Invitación y Licitación: cierra la solicitud en FINALIZADA (IL-01).
+  // Mostrador, Invitación y Licitación: cierra la solicitud en FINALIZADA (IL-01).
   @Post('resources/:id/register-final')
   @RequireRole(ROLE.RECURSOS_MATERIALES)
   @HttpCode(HttpStatus.OK)
