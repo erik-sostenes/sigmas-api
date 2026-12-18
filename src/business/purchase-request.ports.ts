@@ -16,7 +16,7 @@ import type { RequestReverseForm } from './request-reverse-form';
 // Bandejas: una por sección del front (docs/BUSINESS_RULES.md, sección 6)
 // ==========================================
 
-export const INBOXES = [
+const INBOXES = [
   'mine',
   'leader',
   'sufficiency',
