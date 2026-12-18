@@ -12,8 +12,6 @@ import type { PurchaseType } from '../../business/purchase-request.model';
 import {
   assertOrderable,
   computePurchaseOrder,
-  resolvePriceSource,
-  type PurchaseOrderPriceSource,
 } from '../../business/purchase-order.model';
 import { PurchaseOrderAlreadyExistsError } from '../../business/purchase-order.errors';
 import {
@@ -33,18 +31,6 @@ const ORDER_COLUMNS = `
   provider_phone, provider_email, delivery_address,
   DATE_FORMAT(delivery_date, '%Y-%m-%d') AS delivery_date,
   subtotal, iva, retention_iva, retention_isr, total, created_at`;
-
-function suggestedPrice(
-  row: Row,
-  priceSource: PurchaseOrderPriceSource,
-): number | null {
-  const column = {
-    COMPARATIVE_CHART: row.chart_unit_price,
-    TECHNICAL_ANNEX: row.annex_unit_price,
-    CAPTURED: null,
-  }[priceSource];
-  return column === null || column === undefined ? null : Number(column);
-}
 
 @Injectable()
 export class PurchaseOrderRepository
@@ -233,8 +219,8 @@ export class PurchaseOrderRepository
     };
   }
 
-  // Lee la solicitud, su proveedor adjudicado y los precios de su Cuadro o
-  // Anexo. Sirve igual dentro de una transacción que fuera de ella.
+  // Lee la solicitud, su proveedor adjudicado y los precios de su Cuadro
+  // Comparativo. Sirve igual dentro de una transacción que fuera de ella.
   private async loadRequestData(
     run: RunQuery,
     purchaseRequestId: string,
@@ -246,7 +232,6 @@ export class PurchaseOrderRepository
               p.id AS provider_id, p.name AS provider_name,
               p.rfc AS provider_rfc, p.phone, p.email,
               ${TAX_ADDRESS_COLUMN_LIST.map((column) => `p.${column}`).join(', ')},
-              cc.id AS chart_id,
               DATE_FORMAT(cc.delivery_date, '%Y-%m-%d') AS chart_delivery_date
        FROM purchase_requests pr
        LEFT JOIN providers p ON p.id = pr.awarded_provider_id
@@ -265,11 +250,7 @@ export class PurchaseOrderRepository
                  ON ccp.id = cci.comparative_chart_provider_id
                JOIN comparative_charts cc ON cc.id = ccp.comparative_chart_id
                WHERE cci.product_item_id = pi.id
-                 AND ccp.provider_id = cc.awarded_provider_id) AS chart_unit_price,
-              (SELECT tai.unit_price
-               FROM technical_annex_items tai
-               WHERE tai.product_item_id = pi.id
-               LIMIT 1) AS annex_unit_price
+                 AND ccp.provider_id = cc.awarded_provider_id) AS chart_unit_price
        FROM product_items pi
        JOIN budget_items bi ON bi.id = pi.budget_item_id
        JOIN measurement_units mu ON mu.id = pi.measurement_unit_id
@@ -279,10 +260,6 @@ export class PurchaseOrderRepository
     );
 
     const purchaseType = (request.purchase_type ?? null) as PurchaseType | null;
-    const priceSource = resolvePriceSource(
-      Boolean(request.chart_id),
-      purchaseType,
-    );
     const provider: PurchaseOrderProvider | null = request.provider_id
       ? {
           id: Number(request.provider_id),
@@ -301,7 +278,6 @@ export class PurchaseOrderRepository
       purchaseType,
       provider,
       source: {
-        priceSource,
         deliveryDate: request.chart_delivery_date ?? null,
         lines: lineRows.map((row) => ({
           productItemId: String(row.id),
@@ -310,7 +286,10 @@ export class PurchaseOrderRepository
           description: String(row.description),
           measurementUnitName: String(row.measurement_unit_name),
           quantity: Number(row.quantity),
-          suggestedUnitPrice: suggestedPrice(row, priceSource),
+          unitPrice:
+            row.chart_unit_price === null || row.chart_unit_price === undefined
+              ? null
+              : Number(row.chart_unit_price),
         })),
         totals: {
           subtotal: Number(request.final_subtotal),
