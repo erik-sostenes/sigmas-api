@@ -36,15 +36,22 @@ export interface TechnicalAnnexProductReference {
   estimatedAmount: number;
 }
 
+export interface TechnicalAnnexItemAssignmentInput {
+  productItemId: string;
+  requestComponentId: string;
+}
+
 export interface TechnicalAnnexHeaderInput {
   educationalProgram?: string | null;
   projectCode?: string | null;
   projectName?: string | null;
   resourceScheduleMonth?: string | null;
+  itemAssignments?: TechnicalAnnexItemAssignmentInput[];
 }
 
 export interface ComputedTechnicalAnnexItem {
   productItemId: string;
+  requestComponentId: string;
   technicalSpecifications: string;
   unitPrice: number;
   amount: number;
@@ -115,21 +122,98 @@ export function formatResourceScheduleMonth(
   return `${abbr}-${yearPart.slice(-2)}`;
 }
 
+function resolveItemAssignments(
+  productItems: TechnicalAnnexProductReference[],
+  distributionRowIds: string[],
+  rawAssignments?: TechnicalAnnexItemAssignmentInput[],
+): Map<string, string> {
+  const validDistributionIds = new Set(distributionRowIds);
+  const assignments = new Map<string, string>();
+
+  if (distributionRowIds.length === 1 && (!rawAssignments || rawAssignments.length === 0)) {
+    const onlyDistributionId = distributionRowIds[0];
+    for (const item of productItems) {
+      assignments.set(item.id, onlyDistributionId);
+    }
+    return assignments;
+  }
+
+  if (!rawAssignments || rawAssignments.length === 0) {
+    throw new TechnicalAnnexValidationError(
+      'Debes asignar cada partida a un componente o distribución presupuestal.',
+    );
+  }
+
+  const validProductIds = new Set(productItems.map((item) => item.id));
+  const coveredDistributionIds = new Set<string>();
+
+  for (const entry of rawAssignments) {
+    if (!validProductIds.has(entry.productItemId)) {
+      throw new TechnicalAnnexValidationError(
+        'Una de las partidas asignadas no pertenece a la solicitud.',
+      );
+    }
+    if (assignments.has(entry.productItemId)) {
+      throw new TechnicalAnnexValidationError(
+        'Cada partida solo puede asignarse a una distribución presupuestal.',
+      );
+    }
+    if (!validDistributionIds.has(entry.requestComponentId)) {
+      throw new TechnicalAnnexValidationError(
+        'Una de las distribuciones seleccionadas no pertenece a la solicitud.',
+      );
+    }
+    assignments.set(entry.productItemId, entry.requestComponentId);
+    coveredDistributionIds.add(entry.requestComponentId);
+  }
+
+  if (assignments.size !== productItems.length) {
+    throw new TechnicalAnnexValidationError(
+      'Todas las partidas de la solicitud deben quedar asignadas a una distribución.',
+    );
+  }
+
+  if (coveredDistributionIds.size !== distributionRowIds.length) {
+    throw new TechnicalAnnexValidationError(
+      'Cada distribución presupuestal de la solicitud debe tener al menos una partida asignada.',
+    );
+  }
+
+  return assignments;
+}
+
 /**
  * Valida los campos opcionales y arma los renglones del Anexo Técnico (AT-13 a AT-17).
  * Los renglones salen de la solicitud y no se capturan: especificaciones =
- * descripción del producto y P.U. = importe estimado ÷ cantidad. Respeta el orden
- * original de `productItems` y omite totales (Subtotal/IVA/Total, AT-16).
+ * descripción del producto y P.U. = importe estimado ÷ cantidad. Asigna cada partida
+ * a una distribución presupuestal y omite totales (Subtotal/IVA/Total, AT-16).
  */
 export function validateAndComputeTechnicalAnnex(
   headerInput: TechnicalAnnexHeaderInput,
   productItems: TechnicalAnnexProductReference[],
+  distributionRowIds: string[],
 ): ComputedTechnicalAnnex {
   if (productItems.length === 0) {
     throw new TechnicalAnnexValidationError(
       'La solicitud no tiene artículos para el anexo técnico.',
     );
   }
+  if (distributionRowIds.length === 0) {
+    throw new TechnicalAnnexValidationError(
+      'La solicitud no tiene distribuciones presupuestales para el anexo técnico.',
+    );
+  }
+  if (distributionRowIds.length > productItems.length) {
+    throw new TechnicalAnnexValidationError(
+      'La solicitud tiene más distribuciones presupuestales que partidas; no es posible asignar al menos una partida a cada distribución.',
+    );
+  }
+
+  const assignmentByProductId = resolveItemAssignments(
+    productItems,
+    distributionRowIds,
+    headerInput.itemAssignments,
+  );
 
   const educationalProgram = normalizeOptionalText(
     headerInput.educationalProgram,
@@ -155,16 +239,20 @@ export function validateAndComputeTechnicalAnnex(
     projectCode,
     projectName,
     resourceScheduleMonth,
-    items: productItems.map(computeItemFromProduct),
+    items: productItems.map((product) =>
+      computeItemFromProduct(product, assignmentByProductId.get(product.id)!),
+    ),
   };
 }
 
 function computeItemFromProduct(
   product: TechnicalAnnexProductReference,
+  requestComponentId: string,
 ): ComputedTechnicalAnnexItem {
   const unitPrice = roundMoney(product.estimatedAmount / product.quantity);
   return {
     productItemId: product.id,
+    requestComponentId,
     technicalSpecifications: product.description.trim(),
     unitPrice,
     amount: roundMoney(product.quantity * unitPrice),
