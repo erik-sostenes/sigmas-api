@@ -16,8 +16,7 @@ export interface ProviderEvaluationSourceRow {
   total: number;
 }
 
-export interface ProviderEvaluationReportRow
-  extends ProviderEvaluationSourceRow {
+export interface ProviderEvaluationReportRow extends ProviderEvaluationSourceRow {
   result: ProviderEvaluationResult;
 }
 

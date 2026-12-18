@@ -42,7 +42,7 @@ import {
   InvitationAlreadyAcceptedError,
   ClerkInvitationError,
   InvitationRoleAlreadyOccupiedError,
-  InvitationAlreadySentError
+  InvitationAlreadySentError,
 )
 export class InvitationExceptionFilter implements ExceptionFilter {
   catch(error: Error, host: ArgumentsHost): void {

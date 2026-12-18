@@ -20,4 +20,3 @@ export class FundingSourceController {
     return await this.fundingSourceLogic.getFundingSources();
   }
 }
-

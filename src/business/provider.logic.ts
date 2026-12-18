@@ -57,7 +57,9 @@ export class ProviderLogic implements ProviderLogicI {
     const normalized: UpdateProviderInput = {
       rfc: input.rfc !== undefined ? normalizeRfc(input.rfc) : undefined,
       name:
-        input.name !== undefined ? normalizeRequiredName(input.name) : undefined,
+        input.name !== undefined
+          ? normalizeRequiredName(input.name)
+          : undefined,
       isActive: input.isActive,
       phone: normalizeOptionalText(input.phone, 25, 'phone'),
       email: normalizeOptionalText(input.email, 254, 'email'),

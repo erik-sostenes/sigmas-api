@@ -15,4 +15,3 @@ import { IsoMariaDBRepository } from './infrastructure/mariadb/iso.mariadb.repos
   exports: [IsoLogicI, IsoRepositoryI],
 })
 export class IsoModule {}
-

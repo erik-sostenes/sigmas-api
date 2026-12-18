@@ -10,4 +10,3 @@ export class IsoLogic implements IsoLogicI {
     return await this.isoRepository.findAll();
   }
 }
-

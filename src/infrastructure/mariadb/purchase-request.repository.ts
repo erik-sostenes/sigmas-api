@@ -289,7 +289,8 @@ type VisibilitySql = {
 @Injectable()
 export class PurchaseRequestRepository
   extends MariaDBRepository<PurchaseRequest>
-  implements PurchaseRequestRepositoryI {
+  implements PurchaseRequestRepositoryI
+{
   async save(request: PurchaseRequest): Promise<PurchaseRequestID> {
     if (request.id) {
       throw new PurchaseRequestAlreadyPersistedError();
@@ -1440,13 +1441,10 @@ export class PurchaseRequestRepository
     }
 
     // Comparte el bloqueo del puesto con el relevo hasta el fin de la transacción.
-    await this.executeOn(
-      tx,
-      'SELECT id FROM roles WHERE code = ? FOR UPDATE',
-      [roleCode],
-    );
+    await this.executeOn(tx, 'SELECT id FROM roles WHERE code = ? FOR UPDATE', [
+      roleCode,
+    ]);
   }
-
 
   // ==========================================
   // Query Builders
@@ -1657,15 +1655,17 @@ export class PurchaseRequestRepository
       statusGroup: row.status_group,
       purchaseType: row.purchase_type ?? null,
       awardedProvider:
-        row.awarded_provider_id && row.awarded_provider_rfc && row.awarded_provider_name
+        row.awarded_provider_id &&
+        row.awarded_provider_rfc &&
+        row.awarded_provider_name
           ? {
-            id: Number(row.awarded_provider_id),
-            rfc: row.awarded_provider_rfc,
-            name: row.awarded_provider_name,
-            bank: row.awarded_provider_bank ?? null,
-            clabe: row.awarded_provider_clabe ?? null,
-            email: row.awarded_provider_email ?? null,
-          }
+              id: Number(row.awarded_provider_id),
+              rfc: row.awarded_provider_rfc,
+              name: row.awarded_provider_name,
+              bank: row.awarded_provider_bank ?? null,
+              clabe: row.awarded_provider_clabe ?? null,
+              email: row.awarded_provider_email ?? null,
+            }
           : null,
       justification: row.justification,
       totalAmountEstimated: Number(row.total_amount_estimated),
@@ -1676,15 +1676,15 @@ export class PurchaseRequestRepository
       totalAmountFinal: Number(row.total_amount_final),
       comparativeChart:
         row.comparative_chart_id &&
-          row.comparative_chart_awarded_provider_name &&
-          row.comparative_chart_updated_at
+        row.comparative_chart_awarded_provider_name &&
+        row.comparative_chart_updated_at
           ? {
-            id: row.comparative_chart_id,
-            highestScore: Number(row.comparative_chart_highest_score ?? 0),
-            totalAmount: Number(row.comparative_chart_total_amount ?? 0),
-            awardedProviderName: row.comparative_chart_awarded_provider_name,
-            updatedAt: row.comparative_chart_updated_at,
-          }
+              id: row.comparative_chart_id,
+              highestScore: Number(row.comparative_chart_highest_score ?? 0),
+              totalAmount: Number(row.comparative_chart_total_amount ?? 0),
+              awardedProviderName: row.comparative_chart_awarded_provider_name,
+              updatedAt: row.comparative_chart_updated_at,
+            }
           : null,
       technicalAnnex:
         row.technical_annex_id && row.technical_annex_updated_at
@@ -1743,7 +1743,7 @@ export class PurchaseRequestRepository
           request.justification,
           request.totalAmountEstimated,
           request.totalAmountFinal,
-          request.requestedBy
+          request.requestedBy,
         ],
       );
     } catch (error) {
@@ -2039,10 +2039,10 @@ export class PurchaseRequestRepository
           h.activityId === null || h.activityId === undefined
             ? null
             : {
-              id: Number(h.activityId),
-              code: String(h.activityCode),
-              name: String(h.activityName),
-            },
+                id: Number(h.activityId),
+                code: String(h.activityCode),
+                name: String(h.activityName),
+              },
         createdAt: this.parseJsonDate(h.createdAt) as Date,
       };
     });

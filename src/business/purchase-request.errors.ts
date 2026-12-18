@@ -9,9 +9,7 @@ export class InvalidPurchaseRequestError extends PurchaseRequestDomainError {}
 
 export class PurchaseRequestIsosNotFoundError extends PurchaseRequestDomainError {
   constructor(public readonly missingIsoIds: number[]) {
-    super(
-      `Las siguientes normas ISO no existen: ${missingIsoIds.join(', ')}.`,
-    );
+    super(`Las siguientes normas ISO no existen: ${missingIsoIds.join(', ')}.`);
     this.name = 'PurchaseRequestIsosNotFoundError';
   }
 }

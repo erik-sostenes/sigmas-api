@@ -24,4 +24,3 @@ import { FundingSourceMariaDBRepository } from './infrastructure/mariadb/funding
   exports: [FundingSourceLogicI],
 })
 export class FundingSourceModule {}
-

@@ -7,4 +7,3 @@ export abstract class FundingSourceLogicI {
 export abstract class FundingSourceRepositoryI {
   abstract findAll(): Promise<FundingSource[]>;
 }
-

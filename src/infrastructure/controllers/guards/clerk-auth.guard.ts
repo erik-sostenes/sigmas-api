@@ -12,8 +12,7 @@ import { MARIADB_POOL } from '../../mariadb/mariadb.connection';
 
 @Injectable()
 export class ClerkAuthGuard implements CanActivate {
-
-  constructor(@Inject(MARIADB_POOL) private readonly pool: Pool) { }
+  constructor(@Inject(MARIADB_POOL) private readonly pool: Pool) {}
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest();
 

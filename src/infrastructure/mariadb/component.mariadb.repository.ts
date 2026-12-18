@@ -19,7 +19,8 @@ type DatabaseComponentWithAdministrativeUnitRow = {
 @Injectable()
 export class ComponentRepository
   extends MariaDBRepository<Component>
-  implements ComponentRepositoryI {
+  implements ComponentRepositoryI
+{
   async findAll(filters?: ComponentFilters): Promise<Component[]> {
     return this.findAllWithAdministrativeUnit(filters);
   }

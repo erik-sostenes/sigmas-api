@@ -13,7 +13,7 @@ import {
   UserAlreadyExistsError,
   UserNotCreatedError,
   UserNotRegisteredError,
-  UserNotFoundError
+  UserNotFoundError,
 } from './user.errors';
 
 @Injectable()
@@ -23,7 +23,7 @@ export class UserLogic implements UserLogicI {
     private readonly userRepository: UserRepositoryI,
     private readonly invitationRepository: InvitationRepositoryI,
     private readonly clerkUserRepository: ClerkUserRepositoryI,
-  ) { }
+  ) {}
 
   async createFromInvitation(
     clerkId: string,
@@ -149,10 +149,15 @@ export class UserLogic implements UserLogicI {
       id,
       async (clerkId, savedProfile) => {
         try {
-          await this.clerkUserRepository.updateProfileMetadata(clerkId, savedProfile);
+          await this.clerkUserRepository.updateProfileMetadata(
+            clerkId,
+            savedProfile,
+          );
           return true;
         } catch {
-          this.logger.warn(`Sincronización de ficha pendiente para el usuario ${id}`);
+          this.logger.warn(
+            `Sincronización de ficha pendiente para el usuario ${id}`,
+          );
           return false;
         }
       },

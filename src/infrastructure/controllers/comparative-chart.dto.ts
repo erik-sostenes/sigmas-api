@@ -26,7 +26,10 @@ import {
   REQUEST_STATUSES,
   type RequestStatus,
 } from '../../business/purchase-request.model';
-import { STATUS_GROUPS, type StatusGroup } from '../../business/purchase-request.ports';
+import {
+  STATUS_GROUPS,
+  type StatusGroup,
+} from '../../business/purchase-request.ports';
 
 export class ListComparativeChartsQueryDto {
   @IsOptional()
@@ -148,7 +151,10 @@ export class UpdateComparativeChartDto {
 
   @IsOptional()
   @ValidateIf((o: UpdateComparativeChartDto) => o.deliveryDate !== null)
-  @IsDateString({}, { message: 'deliveryDate debe ser una fecha válida YYYY-MM-DD.' })
+  @IsDateString(
+    {},
+    { message: 'deliveryDate debe ser una fecha válida YYYY-MM-DD.' },
+  )
   deliveryDate?: string | null;
 
   @IsArray({ message: 'columns debe ser un arreglo.' })
