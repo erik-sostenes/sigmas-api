@@ -377,7 +377,6 @@ const HEADER_BLOCKS: HeaderBlock[] = [
   },
 ];
 
-const PLAIN_FOLIO = /^\d+$/;
 const CELL_ADDRESS = /^([A-Z]+)(\d+)$/;
 const ALPHABET_SIZE = 26;
 const FIRST_LETTER_CODE = 'A'.charCodeAt(0);
@@ -467,11 +466,6 @@ function toExcelDate(isoDate: string | null): Date | null {
   return new Date(Date.UTC(year, month - 1, day));
 }
 
-// El RAAS guarda los folios como número; los subfolios (565-1) quedan como texto.
-function toFolioValue(folio: string): string | number {
-  return PLAIN_FOLIO.test(folio) ? Number(folio) : folio;
-}
-
 function lastDayOfMonth(year: number, month: number): number {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
 }
@@ -501,7 +495,7 @@ function raasRowValues(row: RaasReportRow): Record<string, RaasCellValue> {
     A: row.concept,
     B: row.year,
     C: row.month,
-    O: toFolioValue(row.folio),
+    O: row.folio,
     P: row.requestDate,
     Q: row.requesterName,
     R: row.department,
@@ -511,7 +505,7 @@ function raasRowValues(row: RaasReportRow): Record<string, RaasCellValue> {
     V: row.budgetItems,
     W: row.fundingSources,
     AG: row.modality,
-    AH: toFolioValue(row.folio),
+    AH: row.folio,
     AI: row.concept,
     AJ: provider?.name ?? null,
     AK: provider?.rfc ?? null,

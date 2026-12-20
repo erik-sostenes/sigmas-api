@@ -38,6 +38,7 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 | `GET .../mine/:id/xlsx` y `POST`/`PUT /api/v1/comparative-charts` | ✅ | Corrección (15-dic). La FECHA del Excel y la fecha por omisión del Cuadro Comparativo salen en la hora de México |
 | Todas las respuestas con fechas y horas (`createdAt`, `history[].createdAt`, etc.) | ✅ | Corrección (15-dic). Ya no llegan recorridas cuando la base y la API corren en zonas horarias distintas |
 | `POST`/`PUT /api/v1/purchase-requests`, `POST`/`PUT /api/v1/comparative-charts` y `POST /api/v1/purchase-orders` | ✅ | Validación nueva (16-dic). El precio unitario no puede pasar de $999,999.99. Responde 400 |
+| `folio` en todas las respuestas y en los Excel | ✅ | Cambio (20-dic). Folio con al menos 3 dígitos (`001`) que se reinicia cada año; en el RAAS se escribe como texto |
 | `GET /api/v1/purchase-requests/resources/raas` y `/xlsx` | ✅ | Nuevo (16-dic). Bandeja JSON y descarga Excel del RAAS por periodo (`recursos_materiales`) |
 | `GET /api/v1/purchase-requests/resources/raas/preview` | ✅ | Nuevo (17-dic). La hoja del RAAS como datos, para la vista previa antes de descargar (`recursos_materiales`) |
 | `PUT /api/v1/purchase-requests/resources/:id/raas-entry` | ✅ | Nuevo (17-dic). Captura de los datos manuales del RAAS por solicitud (`recursos_materiales`) |
@@ -1478,3 +1479,19 @@ La orden solo existe en Adjudicación directa, que siempre tiene Cuadro Comparat
 **Qué hacer en el front (`sigmas`):**
 - Quitar el bloqueo de "Anexo técnico no disponible" para solicitudes multi-componente (solo bloquear cuando `request.components.length > request.productItems.length`).
 - En `TechnicalAnnexPage` y `TechnicalAnnexItemsTable`, cuando `request.components.length > 1`, mostrar un selector por partida para elegir su `requestComponentId`, validar que todas las partidas estén asignadas y todas las distribuciones tengan al menos una partida, y enviar `itemAssignments` en `POST` y `PUT`.
+
+---
+
+## ✅ Folio por año con 3 dígitos
+
+**Por qué:** en la revisión de funcionamiento (20-dic) se pidió que el folio empiece en `001`, llegue hasta 4 dígitos y se reinicie cada año, como en los formatos en papel.
+
+### Qué cambia
+
+- **Base de datos (`purchase_requests`):** se elimina la secuencia `purchase_request_number_seq`. Nueva columna `request_year`; el `request_number` es el siguiente del año al crear la solicitud. Las llaves únicas pasan a ser `(request_year, request_number, segment_number)` y `(request_year, folio)`. Hay que bajar y volver a subir la base y recargar `db/inserts.sql`.
+- **`folio`:** `001`, `002`, …, `999`, `1000`; los subfolios quedan como `001-1`. No incluye el año: dos años distintos pueden tener el mismo folio.
+- **`requestNumber`:** sigue siendo el número sin ceros (`1`); para mostrar el folio de la solicitud original usa la parte de `folio` antes del guion.
+- **Listados:** se ordenan por año y luego por número.
+- **Reporte RAAS:** las columnas FOLIO (O) y NÚMERO DE ADJUDICACIÓN (AH) se escriben como texto para conservar los ceros.
+
+**Qué hacer en el front (`sigmas`):** mostrar el folio original con la parte de `folio` antes del guion en lugar de `requestNumber`.

@@ -140,15 +140,19 @@ CREATE TABLE IF NOT EXISTS providers (
     CONSTRAINT chk_providers_tax_postal_code CHECK (tax_postal_code REGEXP '^[0-9]{1,5}$')
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE SEQUENCE IF NOT EXISTS purchase_request_number_seq START WITH 1 INCREMENT BY 1;
-
 CREATE TABLE if not exists purchase_requests (
     id CHAR(36) PRIMARY KEY DEFAULT (UUID()),
     parent_request_id CHAR(36) NULL,
-    request_number INT NOT NULL DEFAULT (NEXT VALUE FOR purchase_request_number_seq),
+    -- El número de solicitud se reinicia cada año; el folio lo muestra con al
+    -- menos 3 dígitos (001, 002, ..., 1000) y el subfolio como 001-1.
+    request_year SMALLINT UNSIGNED NOT NULL,
+    request_number INT UNSIGNED NOT NULL,
     segment_number SMALLINT UNSIGNED NOT NULL DEFAULT 0,
     folio VARCHAR(20) GENERATED ALWAYS AS (
-      IF(segment_number = 0, CAST(request_number AS CHAR), CONCAT(request_number, '-', segment_number))
+      CONCAT(
+        IF(request_number < 100, LPAD(request_number, 3, '0'), request_number),
+        IF(segment_number = 0, '', CONCAT('-', segment_number))
+      )
     ) STORED,
     requested_by CHAR(36) NOT NULL,
         department_id INT UNSIGNED NULL,
@@ -178,8 +182,8 @@ CREATE TABLE if not exists purchase_requests (
     total_amount_final DECIMAL(12,2) NOT NULL DEFAULT 0,     
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY uq_pr_number_segment (request_number, segment_number),
-    UNIQUE KEY uq_pr_folio (folio),
+    UNIQUE KEY uq_pr_number_segment (request_year, request_number, segment_number),
+    UNIQUE KEY uq_pr_folio (request_year, folio),
     KEY idx_pr_parent (parent_request_id),
     KEY idx_pr_awarded_provider (awarded_provider_id),
     CONSTRAINT chk_pr_segment_parent CHECK (
@@ -541,7 +545,6 @@ DROP TABLE IF EXISTS product_items;
 DROP TABLE IF EXISTS request_components;
 DROP TABLE IF EXISTS purchase_request_isos;
 DROP TABLE IF EXISTS purchase_requests;
-DROP SEQUENCE IF EXISTS purchase_request_number_seq;
 DROP TABLE IF EXISTS providers;
 DROP TABLE IF EXISTS invitations;
 DROP TABLE IF EXISTS user_activities;

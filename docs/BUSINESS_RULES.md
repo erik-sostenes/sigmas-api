@@ -47,7 +47,7 @@ Garantías en la base de datos:
 
 **Cabecera**
 
-- Folio (`folio`: numérico en la solicitud original, ej. `565`, con `segment_number = 0`; al segmentarse en Recursos Materiales genera derivados con `parent_request_id` y subfolio `565-1`, `565-2`, etc.), fecha y área solicitante (el departamento del solicitante).
+- Folio (`folio`: numérico en la solicitud original, con al menos 3 dígitos (`001`, `002`, …, `999`, `1000`) y `segment_number = 0`; la numeración se reinicia cada año (`request_year`) y el folio se muestra sin el año (decisión 20-dic); al segmentarse en Recursos Materiales genera derivados con `parent_request_id` y subfolio `565-1`, `565-2`, etc.), fecha y área solicitante (el departamento del solicitante).
 - Justificación y normas ISO (una o varias).
 - `purchase_type` va en `NULL` al crear. Lo define Recursos Materiales al asignar el tipo de compra antes de iniciar el estudio de mercado.
 - `awarded_provider_id` va en `NULL` al crear. Lo registra Recursos Materiales al concluir el estudio de mercado: en `COMPRA_ADJ_DIRECTA` desde el Cuadro Comparativo; y en `COMPRA_MOSTRADOR`, `COMPRA_INVITACION` y `COMPRA_LICITACION` directamente al registrar el proveedor y el monto final (`proveedor + subtotal + IVA`, [sección 11.5](#115-registro-final-en-mostrador-invitación-y-licitación-decisión-15-dic-y-18-dic)).
