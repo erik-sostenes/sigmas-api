@@ -1,6 +1,6 @@
 import { FUNDING_SOURCE_CODE } from './funding-source.model';
 import { countPendingRaasEntryFields, type RaasEntry } from './raas-entry';
-import { roundMoney } from './money';
+import { MONEY_UNITS_PER_PESO, roundMoney } from './money';
 import type { ProviderTaxAddress } from './provider.model';
 import type { PurchaseType } from './purchase-request.model';
 import { SPANISH_MONTHS, type ReportPeriod } from './report-period';
@@ -28,7 +28,6 @@ const RAAS_FUNDING_LABELS: readonly { code: string; label: string }[] = [
 const DESCRIPTION_SEPARATOR = '; ';
 const BUDGET_ITEM_SEPARATOR = ', ';
 const FUNDING_SEPARATOR = '/';
-const CENTS_PER_PESO = 100;
 
 export interface RaasProviderQuote {
   name: string;
@@ -131,8 +130,8 @@ function amountOrNull(amount: number): number | null {
 }
 
 /**
- * Suma el monto final por fuente. Federal/Fiscal se divide a la mitad y el
- * centavo impar va a Fiscal.
+ * Suma el monto final por fuente. Federal/Fiscal se divide a la mitad y la
+ * unidad mínima impar (0.0001) va a Fiscal.
  */
 function splitFundingAmounts(
   distribution: RaasDistributionRow[],
@@ -153,8 +152,8 @@ function splitFundingAmounts(
         ownIncome += row.finalAmount;
         break;
       case FUNDING_SOURCE_CODE.FEDERAL_FISCAL: {
-        const cents = Math.round(row.finalAmount * CENTS_PER_PESO);
-        const federalHalf = Math.floor(cents / 2) / CENTS_PER_PESO;
+        const units = Math.round(row.finalAmount * MONEY_UNITS_PER_PESO);
+        const federalHalf = Math.floor(units / 2) / MONEY_UNITS_PER_PESO;
         federal += federalHalf;
         fiscal += row.finalAmount - federalHalf;
         break;

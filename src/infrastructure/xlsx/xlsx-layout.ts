@@ -24,7 +24,8 @@ export const TOTAL_LINES: { label: string; key: keyof PurchaseOrderTotals }[] =
     { label: 'TOTAL', key: 'total' },
   ];
 
-const MONEY_FORMAT = '"$"#,##0.00';
+// Al menos 2 decimales y hasta 4 solo cuando el importe los trae.
+const MONEY_FORMAT = '"$"#,##0.00##';
 const PLACEHOLDER_ROWS = 5;
 const FONT: Partial<ExcelJS.Font> = { name: 'Arial', size: 9 };
 const HEADER_FILL: ExcelJS.Fill = {

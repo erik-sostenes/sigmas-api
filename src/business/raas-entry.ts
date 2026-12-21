@@ -1,4 +1,4 @@
-import { formatMoney, roundMoney } from './money';
+import { formatMoney, MONEY_DECIMALS } from './money';
 import { InvalidPurchaseRequestError } from './purchase-request.errors';
 import { isCalendarDate } from './report-period';
 
@@ -10,8 +10,10 @@ type RaasPaymentMethod = (typeof RAAS_PAYMENT_METHODS)[number];
 
 const RAAS_ENTRY_TEXT_MAX_LENGTH = 255;
 const RAAS_PENALTY_PERCENTAGE_MAX = 100;
-// Importe más alto que cabe en DECIMAL(12,2).
-const RAAS_ENTRY_MAX_AMOUNT = 9999999999.99;
+// Importe más alto que cabe en DECIMAL(14,4).
+const RAAS_ENTRY_MAX_AMOUNT = 9999999999.9999;
+// El porcentaje de penalización conserva 2 decimales.
+const PERCENTAGE_DECIMALS = 2;
 
 export type RaasEntryFieldType =
   'text' | 'date' | 'money' | 'percentage' | 'paymentMethod';
@@ -252,21 +254,23 @@ function parsePaymentMethod(
 }
 
 // Mensaje de cada tipo numérico cuando el valor no es válido.
-const MONEY_RULE = `debe ser un importe entre ${formatMoney(0)} y ${formatMoney(RAAS_ENTRY_MAX_AMOUNT)} con máximo 2 decimales.`;
-const PERCENTAGE_RULE = `debe ser un porcentaje entre 0 y ${RAAS_PENALTY_PERCENTAGE_MAX} con máximo 2 decimales.`;
+const MONEY_RULE = `debe ser un importe entre ${formatMoney(0)} y ${formatMoney(RAAS_ENTRY_MAX_AMOUNT)} con máximo ${MONEY_DECIMALS} decimales.`;
+const PERCENTAGE_RULE = `debe ser un porcentaje entre 0 y ${RAAS_PENALTY_PERCENTAGE_MAX} con máximo ${PERCENTAGE_DECIMALS} decimales.`;
 
 function parseAmount(
   field: RaasEntryFieldDefinition,
   value: unknown,
   max: number,
+  decimals: number,
   rule: string,
 ): number {
+  const factor = 10 ** decimals;
   if (
     typeof value !== 'number' ||
     !Number.isFinite(value) ||
     value < 0 ||
     value > max ||
-    roundMoney(value) !== value
+    Math.round(value * factor) / factor !== value
   ) {
     throw invalidField(field, rule);
   }
@@ -292,12 +296,19 @@ function parseFieldValue(
     case 'paymentMethod':
       return parsePaymentMethod(field, value);
     case 'money':
-      return parseAmount(field, value, RAAS_ENTRY_MAX_AMOUNT, MONEY_RULE);
+      return parseAmount(
+        field,
+        value,
+        RAAS_ENTRY_MAX_AMOUNT,
+        MONEY_DECIMALS,
+        MONEY_RULE,
+      );
     case 'percentage':
       return parseAmount(
         field,
         value,
         RAAS_PENALTY_PERCENTAGE_MAX,
+        PERCENTAGE_DECIMALS,
         PERCENTAGE_RULE,
       );
   }

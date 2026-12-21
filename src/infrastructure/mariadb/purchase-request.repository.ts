@@ -66,7 +66,7 @@ import {
 } from '../../business/purchase-request.stages';
 import { ROLE } from '../../business/role-codes';
 import { MariaDBRepository, type Row, type Tx } from './mariadb.repository';
-import { roundMoney } from '../../business/money';
+import { formatMoney, roundMoney } from '../../business/money';
 import { toInstitutionDateOnly } from '../../business/dates';
 import {
   RAAS_ENTRY_FIELDS,
@@ -1251,7 +1251,7 @@ export class PurchaseRequestRepository
 
       if (Math.abs(sumFinal - finalTotal) > 0.01) {
         throw new InvalidComponentFinalAmountsError(
-          `la suma de los montos por actividad ($${sumFinal.toFixed(2)}) debe coincidir con el monto final ($${finalTotal.toFixed(2)}).`,
+          `la suma de los montos por actividad (${formatMoney(sumFinal)}) debe coincidir con el monto final (${formatMoney(finalTotal)}).`,
         );
       }
     }

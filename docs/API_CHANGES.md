@@ -39,6 +39,7 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 | Todas las respuestas con fechas y horas (`createdAt`, `history[].createdAt`, etc.) | ✅ | Corrección (15-dic). Ya no llegan recorridas cuando la base y la API corren en zonas horarias distintas |
 | `POST`/`PUT /api/v1/purchase-requests`, `POST`/`PUT /api/v1/comparative-charts` y `POST /api/v1/purchase-orders` | ✅ | Validación nueva (16-dic). El precio unitario no puede pasar de $999,999.99. Responde 400 |
 | `folio` en todas las respuestas y en los Excel | ✅ | Cambio (20-dic). Folio con al menos 3 dígitos (`001`) que se reinicia cada año; en el RAAS se escribe como texto |
+| Todos los importes (body y respuestas) | ✅ | Cambio (20-dic). El dinero acepta hasta 4 decimales; el precio unitario máximo es $999,999.9999 |
 | `GET /api/v1/purchase-requests/resources/raas` y `/xlsx` | ✅ | Nuevo (16-dic). Bandeja JSON y descarga Excel del RAAS por periodo (`recursos_materiales`) |
 | `GET /api/v1/purchase-requests/resources/raas/preview` | ✅ | Nuevo (17-dic). La hoja del RAAS como datos, para la vista previa antes de descargar (`recursos_materiales`) |
 | `PUT /api/v1/purchase-requests/resources/:id/raas-entry` | ✅ | Nuevo (17-dic). Captura de los datos manuales del RAAS por solicitud (`recursos_materiales`) |
@@ -1495,3 +1496,21 @@ La orden solo existe en Adjudicación directa, que siempre tiene Cuadro Comparat
 - **Reporte RAAS:** las columnas FOLIO (O) y NÚMERO DE ADJUDICACIÓN (AH) se escriben como texto para conservar los ceros.
 
 **Qué hacer en el front (`sigmas`):** mostrar el folio original con la parte de `folio` antes del guion en lugar de `requestNumber`.
+
+---
+
+## ✅ Dinero con 4 decimales
+
+**Por qué:** regla general de la revisión de funcionamiento (20-dic): todo lo que tiene que ver con dinero lleva hasta 4 decimales.
+
+### Qué cambia
+
+- **Base de datos:** todas las columnas de dinero pasan de `DECIMAL(12,2)` a `DECIMAL(14,4)` (conservan 10 enteros). Hay que bajar y volver a subir la base y recargar `db/inserts.sql`.
+- **Validación (`400`):** los importes de `POST`/`PUT /api/v1/purchase-requests` (`requestComponents.estimatedAmount`, `productItems.estimatedAmount`), `send-to-sufficiency` y `register-final` (`finalAmount`, `finalSubtotal`, `finalIva`), `POST`/`PUT /api/v1/comparative-charts` (`unitCost`, `iva`, `retentionIva`, `retentionIsr`) y los importes del RAAS aceptan hasta 4 decimales. El mensaje dice "máximo 4 decimales".
+- **Mínimos:** `productItems.estimatedAmount` y `finalSubtotal` ahora aceptan desde `0.0001`.
+- **Precio unitario máximo:** `$999,999.9999` (`MAX_UNIT_PRICE`).
+- **Sin cambio:** `productItems.quantity` (2 decimales, hasta `99,999.99`) y la penalización en porcentaje del RAAS (2 decimales).
+- **Redondeo:** todos los cálculos (línea, subtotal, total, reparto Federal/Fiscal del RAAS) redondean a 4 decimales. Las tolerancias de cuadre siguen en `$0.01`.
+- **Textos y Excel:** los mensajes y los Excel muestran al menos 2 decimales y hasta 4 solo si el importe los trae. La cantidad con letra sigue en centavos (`20/100 M.N.`).
+
+**Qué hacer en el front (`sigmas`):** dejar capturar hasta 4 decimales en todos los importes, redondear a 4 y mostrar el dinero con 2 a 4 decimales.

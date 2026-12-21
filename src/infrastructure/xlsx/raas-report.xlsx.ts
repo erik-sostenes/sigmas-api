@@ -36,7 +36,9 @@ const BLUE = 'FFD9E2F3';
 const LIGHT_BLUE = 'FFDEEAF6';
 
 const DATE_FORMAT = 'd/m/yyyy';
-const MONEY_FORMAT = '_-"$"* #,##0.00_-;\\-"$"* #,##0.00_-;_-"$"* "-"??_-;_-@';
+// Al menos 2 decimales y hasta 4 solo cuando el importe los trae.
+const MONEY_FORMAT =
+  '_-"$"* #,##0.00##_-;\\-"$"* #,##0.00##_-;_-"$"* "-"??_-;_-@';
 const TEXT_FORMAT = '@';
 const PERCENTAGE_FORMAT = '0.00';
 
