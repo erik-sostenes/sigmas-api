@@ -278,6 +278,23 @@ export class AssignPurchaseTypeDto {
   purchaseType: PurchaseType;
 }
 
+export class SegmentComponentAllocationDto {
+  @IsUUID('all', {
+    message: 'requestComponentId debe ser un UUID válido.',
+  })
+  requestComponentId: string;
+
+  @IsOptional()
+  @IsNumber(
+    { maxDecimalPlaces: MONEY_DECIMALS },
+    { message: `estimatedAmount debe tener máximo ${MONEY_DECIMALS} decimales.` },
+  )
+  @Min(MIN_POSITIVE_AMOUNT, {
+    message: 'estimatedAmount debe ser mayor a 0.',
+  })
+  estimatedAmount?: number;
+}
+
 export class SegmentPurchaseRequestDto {
   @IsArray({ message: 'productItemIds debe ser un arreglo.' })
   @ArrayMinSize(1, { message: 'Debes seleccionar al menos un renglón.' })
@@ -287,6 +304,24 @@ export class SegmentPurchaseRequestDto {
     message: 'Cada productItemId debe ser un UUID válido.',
   })
   productItemIds: string[];
+
+  @IsOptional()
+  @IsArray({ message: 'originalComponents debe ser un arreglo.' })
+  @ArrayMinSize(1, {
+    message: 'Debes seleccionar al menos una distribución para la solicitud original.',
+  })
+  @ValidateNested({ each: true })
+  @Type(() => SegmentComponentAllocationDto)
+  originalComponents?: SegmentComponentAllocationDto[];
+
+  @IsOptional()
+  @IsArray({ message: 'derivedComponents debe ser un arreglo.' })
+  @ArrayMinSize(1, {
+    message: 'Debes seleccionar al menos una distribución para el subfolio.',
+  })
+  @ValidateNested({ each: true })
+  @Type(() => SegmentComponentAllocationDto)
+  derivedComponents?: SegmentComponentAllocationDto[];
 }
 
 export class ComponentFinalAmountDto {

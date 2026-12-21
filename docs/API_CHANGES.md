@@ -47,7 +47,7 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 | `POST .../resources/:id/register-final` y `send-to-sufficiency` | ✅ | Actualización (18-dic). Mostrador termina con el registro final, sin Anexo, Suficiencia ni orden de compra. Se elimina `PATCH .../resources/:id/counter-purchase` |
 | `GET /api/v1/purchase-orders/request/:id` y `POST /api/v1/purchase-orders` | ✅ | Actualización (18-dic). Los precios salen solo del Cuadro: se quitan `priceSource` y `suggestedUnitPrice` del borrador, y `unitPrices`, `iva`, `retentionIva` y `retentionIsr` del body |
 | `POST`/`PUT /api/v1/technical-annexes` | ✅ | Cambio (21-dic). `subtotal` es obligatorio y mayor a 0; `subtotal` e `iva` aceptan hasta 4 decimales |
-| `POST .../resources/:id/segment` y `PATCH .../purchase-type` | ✅ | Cambio (21-dic). Se permite segmentar con Anexo Técnico y/o Cuadro Comparativo guardados (se dividen entre ambos folios); `purchase-type` sigue bloqueado en `EN_REVISION_RECURSOS` y elimina documentos incompatibles al clasificar en `AUTORIZA_SUFICIENCIA` |
+| `POST .../resources/:id/segment` y `PATCH .../purchase-type` | ✅ | Cambio (21-dic). Permite segmentar productos y **distribuciones** (`originalComponents`/`derivedComponents` con cuadre exacto de `estimatedAmount`); el Anexo Técnico original conserva todas sus partidas marcando las movidas con `(<subfolio>)` en columna 8 y el Cuadro Comparativo se divide entre ambos folios |
 | `GET .../review`, `POST .../resources/:id/register-final`, `POST .../review/:id/{authorize-purchase-order,finalize}` y `GET .../review/:id/reverse` | ✅ | Cambio (21-dic). Servicios Administrativos ve las 4 modalidades; Mostrador, Invitación y Licitación pasan a `APRUEBA_SUFICIENCIA` y se finalizan directo sin orden de compra |
 
 ---
@@ -1635,7 +1635,11 @@ La orden solo existe en Adjudicación directa, que siempre tiene Cuadro Comparat
 
 - **`POST /api/v1/purchase-requests/resources/:id/segment`:**
   - Ya no responde `409 ComparativeChartLocksRequestError` ni `409 TechnicalAnnexLocksRequestError`.
-  - **Anexo Técnico:** si existe, la solicitud original conserva los renglones restantes y el subfolio recibe un nuevo anexo con los movidos (copiando `educationalProgram`, `projectCode`, `projectName` y `resourceScheduleMonth`, y remapeando `requestComponentId`). En cada folio se recalcula `subtotal` con sus renglones, `iva = 0` y `total = subtotal`. Si en un folio con varias distribuciones alguna queda sin partidas (o sin renglones), ese folio no conserva anexo.
+  - **Body nuevo (opcional con 1 sola distribución, obligatorio con 2+):**
+    - `originalComponents`: `{ requestComponentId, estimatedAmount? }[]` (distribuciones que conserva la solicitud original; mínimo 1).
+    - `derivedComponents`: `{ requestComponentId, estimatedAmount? }[]` (distribuciones que lleva el subfolio; mínimo 1; pueden repetirse entre ambos folios).
+    - Si un folio queda con 1 distribución, `estimatedAmount` se calcula automáticamente con el total estimado de sus productos (si se envía, debe coincidir exacto a 4 decimales). Si queda con 2+, `estimatedAmount` es obligatorio, `> 0`, máximo 4 decimales y debe cuadrar exacto contra los productos de ese folio.
+  - **Anexo Técnico:** si existe en la solicitud original, **se conserva intacto** con todas sus partidas y totales, y el subfolio nace **sin** anexo propio. Toda distribución con partidas en el anexo debe conservarse en al menos uno de los dos folios (si se retira de la original, su referencia se remapea al subfolio). En `GET /api/v1/technical-annexes/:id` y en los Excel (individual y consolidado), toda partida movida a un subfolio muestra ` (<subfolio>)` al final de `previewRows[].technicalSpecifications` (columna 8).
   - **Cuadro Comparativo:** si existe, se copia cabecera, columnas y evaluaciones al subfolio y se mueven las cotizaciones de los productos movidos. En ambos cuadros se recalcula `subtotal` por proveedor con sus partidas, dejando `iva = 0`, `retentionIva = 0`, `retentionIsr = 0` y `total = subtotal`.
 - **`PATCH /api/v1/purchase-requests/resources/:id/purchase-type`:**
   - En `EN_REVISION_RECURSOS` sigue bloqueado mientras exista un Cuadro Comparativo o Anexo Técnico guardado. Los mensajes de error ahora solo mencionan el cambio de modalidad:
@@ -1644,8 +1648,8 @@ La orden solo existe en Adjudicación directa, que siempre tiene Cuadro Comparat
   - En `AUTORIZA_SUFICIENCIA` (clasificación inicial, incluidos subfolios nacidos con documentos divididos) **no** se bloquea: elimina automáticamente el Cuadro Comparativo si la modalidad no es `COMPRA_ADJ_DIRECTA` y el Anexo Técnico si la modalidad es `COMPRA_MOSTRADOR`.
 
 **Qué hacer en el front (`sigmas`):**
-- Quitar el bloqueo de segmentación en `PurchaseRequestDetail.jsx` cuando exista `comparativeChart` o `technicalAnnex`.
-- Mostrar un aviso en `SegmentRequestSheet.jsx` cuando la solicitud tenga Anexo Técnico y/o Cuadro Comparativo guardado explicando que se dividirán entre ambos folios (con IVA y retenciones en `$0.00`).
+- En `SegmentRequestSheet.jsx`, cuando la solicitud tenga 2+ distribuciones, permitir elegir las distribuciones de la solicitud original y del subfolio (mínimo 1 por folio) y repartir `estimatedAmount` cuando un folio tenga 2+ distribuciones, enviando `originalComponents` y `derivedComponents`.
+- Actualizar el aviso del Anexo Técnico en `SegmentRequestSheet.jsx` (el anexo original conserva todas sus partidas marcando las movidas con `(<subfolio>)` en Especificaciones técnicas; el subfolio nace sin anexo propio).
 - Actualizar el texto de bloqueo en `ResourcesWorkflowSection.jsx` para mencionar solo el cambio de modalidad.
 
 ---

@@ -492,6 +492,8 @@ export class PurchaseRequestController {
       purchaseRequestId: id,
       userId: viewer.userId,
       productItemIds: dto.productItemIds,
+      originalComponents: dto.originalComponents,
+      derivedComponents: dto.derivedComponents,
     });
   }
 

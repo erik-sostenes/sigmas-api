@@ -28,6 +28,7 @@ import type {
   PurchaseRequestView,
   RegisterFinalAwardInput,
   SaveRaasEntryInput,
+  SegmentComponentAllocationInput,
   SegmentRequestInput,
   SendToSufficiencyInput,
   StatusGroup,
@@ -827,16 +828,41 @@ export class PurchaseRequestRepository
         [derivedId, input.purchaseRequestId],
       );
 
-      const componentIdMap = new Map<string, string>();
-      for (const comp of componentRows) {
-        await this.executeOn(
-          tx,
-          `UPDATE request_components
-           SET final_amount = 0.00
-           WHERE id = ?`,
-          [comp.id],
-        );
+      const originalAllocations = this.resolveSegmentComponents(
+        componentRows,
+        input.originalComponents,
+        originalEstimated,
+        'la solicitud original',
+      );
+      const derivedAllocations = this.resolveSegmentComponents(
+        componentRows,
+        input.derivedComponents,
+        derivedEstimated,
+        'el subfolio',
+      );
 
+      const originalKeepIds = new Set(originalAllocations.map((a) => a.row.id));
+      const derivedKeepIds = new Set(derivedAllocations.map((a) => a.row.id));
+      const annexCompRows = await this.executeOn(
+        tx,
+        `SELECT DISTINCT tai.request_component_id
+         FROM technical_annex_items tai
+         INNER JOIN technical_annexes ta ON ta.id = tai.technical_annex_id
+         WHERE ta.purchase_request_id = ?
+         FOR UPDATE`,
+        [input.purchaseRequestId],
+      );
+      for (const annexComp of annexCompRows) {
+        const compId = String(annexComp.request_component_id);
+        if (!originalKeepIds.has(compId) && !derivedKeepIds.has(compId)) {
+          throw new InvalidSegmentationError(
+            'una distribución con partidas en el anexo técnico debe conservarse en al menos uno de los folios.',
+          );
+        }
+      }
+
+      const componentIdMap = new Map<string, string>();
+      for (const { row: comp, estimatedAmount } of derivedAllocations) {
         const insertedComp = await this.executeOn(
           tx,
           `INSERT INTO request_components
@@ -849,7 +875,7 @@ export class PurchaseRequestRepository
             comp.component_id,
             comp.activity_id,
             comp.funding_source_id,
-            roundMoney(Number(comp.estimated_amount)),
+            estimatedAmount,
             comp.leader_id,
             comp.leader_status,
             comp.leader_decided_at,
@@ -858,6 +884,40 @@ export class PurchaseRequestRepository
         if (insertedComp[0]?.id) {
           componentIdMap.set(comp.id, String(insertedComp[0].id));
         }
+      }
+
+      for (const { row: comp, estimatedAmount } of originalAllocations) {
+        await this.executeOn(
+          tx,
+          `UPDATE request_components
+           SET estimated_amount = ?, final_amount = 0.00
+           WHERE id = ?`,
+          [estimatedAmount, comp.id],
+        );
+      }
+
+      const removedOriginalIds = componentRows
+        .filter((comp) => !originalKeepIds.has(comp.id))
+        .map((comp) => comp.id);
+      for (const removedId of removedOriginalIds) {
+        const mappedCompId = componentIdMap.get(removedId);
+        if (mappedCompId) {
+          await this.executeOn(
+            tx,
+            `UPDATE technical_annex_items
+             SET request_component_id = ?
+             WHERE request_component_id = ?`,
+            [mappedCompId, removedId],
+          );
+        }
+      }
+      if (removedOriginalIds.length > 0) {
+        await this.executeOn(
+          tx,
+          `DELETE FROM request_components
+           WHERE id IN (${this.placeholders(removedOriginalIds)})`,
+          removedOriginalIds,
+        );
       }
 
       // Copiar historial heredado (líderes + primera autorización de suficiencia) al subfolio.
@@ -939,17 +999,7 @@ export class PurchaseRequestRepository
         [originalEstimated, input.purchaseRequestId],
       );
 
-      const remainingIds = remainingItems.map((p) => p.id);
       const movedIds = movedItems.map((p) => p.id);
-      await this.splitTechnicalAnnexOnSegment(tx, {
-        originalId: input.purchaseRequestId,
-        derivedId,
-        userId: input.userId,
-        componentCount: componentRows.length,
-        componentIdMap,
-        remainingIds,
-        movedIds,
-      });
       await this.splitComparativeChartOnSegment(tx, {
         originalId: input.purchaseRequestId,
         derivedId,
@@ -2125,144 +2175,102 @@ export class PurchaseRequestRepository
     }
   }
 
-  private async splitTechnicalAnnexOnSegment(
-    tx: Tx,
-    params: {
-      originalId: string;
-      derivedId: string;
-      userId: string;
-      componentCount: number;
-      componentIdMap: Map<string, string>;
-      remainingIds: string[];
-      movedIds: string[];
-    },
-  ): Promise<void> {
-    const {
-      originalId,
-      derivedId,
-      userId,
-      componentCount,
-      componentIdMap,
-      remainingIds,
-      movedIds,
-    } = params;
-    const annexRows = await this.executeOn(
-      tx,
-      `SELECT id, educational_program, project_code, project_name, resource_schedule_month
-       FROM technical_annexes
-       WHERE purchase_request_id = ?
-       LIMIT 1
-       FOR UPDATE`,
-      [originalId],
-    );
-    const annex = annexRows[0];
-    if (!annex) return;
+  private resolveSegmentComponents(
+    componentRows: DatabaseRequestComponentRow[],
+    provided: SegmentComponentAllocationInput[] | undefined,
+    targetTotal: number,
+    label: string,
+  ): { row: DatabaseRequestComponentRow; estimatedAmount: number }[] {
+    const byId = new Map(componentRows.map((row) => [row.id, row]));
 
-    const annexId = String(annex.id);
-    const itemRows = await this.executeOn(
-      tx,
-      `SELECT product_item_id, request_component_id, technical_specifications, unit_price, amount
-       FROM technical_annex_items
-       WHERE technical_annex_id = ?
-       FOR UPDATE`,
-      [annexId],
-    );
-    const remainingSet = new Set(remainingIds);
-    const movedSet = new Set(movedIds);
-    const remainingAnnexItems = itemRows.filter((item) =>
-      remainingSet.has(String(item.product_item_id)),
-    );
-    const movedAnnexItems = itemRows.filter((item) =>
-      movedSet.has(String(item.product_item_id)),
-    );
-    const coversAllComponents = (items: Row[]) =>
-      componentCount <= 1 ||
-      new Set(items.map((item) => String(item.request_component_id))).size ===
-        componentCount;
+    if (componentRows.length === 1) {
+      const onlyRow = componentRows[0];
+      if (provided && provided.length > 0) {
+        if (
+          provided.length !== 1 ||
+          provided[0].requestComponentId !== onlyRow.id
+        ) {
+          throw new InvalidSegmentationError(
+            `las distribuciones indicadas para ${label} no coinciden con la solicitud.`,
+          );
+        }
+        const rawAmount = provided[0].estimatedAmount;
+        if (
+          rawAmount !== undefined &&
+          roundMoney(rawAmount) !== targetTotal
+        ) {
+          throw new InvalidSegmentationError(
+            `el importe estimado de ${label} debe coincidir con sus productos ($${formatMoney(targetTotal)}).`,
+          );
+        }
+      }
+      return [{ row: onlyRow, estimatedAmount: targetTotal }];
+    }
 
-    if (
-      remainingAnnexItems.length === 0 ||
-      !coversAllComponents(remainingAnnexItems)
-    ) {
-      await this.executeOn(tx, `DELETE FROM technical_annexes WHERE id = ?`, [
-        annexId,
-      ]);
-    } else {
-      await this.executeOn(
-        tx,
-        `DELETE FROM technical_annex_items
-         WHERE technical_annex_id = ?
-           AND product_item_id IN (${this.placeholders(movedIds)})`,
-        [annexId, ...movedIds],
-      );
-      const originalSubtotal = roundMoney(
-        remainingAnnexItems.reduce((sum, item) => sum + Number(item.amount), 0),
-      );
-      await this.executeOn(
-        tx,
-        `UPDATE technical_annexes
-         SET subtotal = ?, iva = 0.00, total = ?, updated_by = ?
-         WHERE id = ?`,
-        [originalSubtotal, originalSubtotal, userId, annexId],
+    if (!provided || provided.length === 0) {
+      throw new InvalidSegmentationError(
+        `debes seleccionar al menos 1 distribución para ${label}.`,
       );
     }
 
-    if (movedAnnexItems.length === 0 || !coversAllComponents(movedAnnexItems)) {
-      return;
-    }
-
-    const derivedSubtotal = roundMoney(
-      movedAnnexItems.reduce((sum, item) => sum + Number(item.amount), 0),
-    );
-    const insertedAnnex = await this.executeOn(
-      tx,
-      `INSERT INTO technical_annexes
-         (purchase_request_id, educational_program, project_code, project_name,
-          resource_schedule_month, subtotal, iva, total, created_by, updated_by)
-       VALUES (?, ?, ?, ?, ?, ?, 0.00, ?, ?, ?)
-       RETURNING id`,
-      [
-        derivedId,
-        annex.educational_program ?? null,
-        annex.project_code ?? null,
-        annex.project_name ?? null,
-        annex.resource_schedule_month ?? null,
-        derivedSubtotal,
-        derivedSubtotal,
-        userId,
-        userId,
-      ],
-    );
-    const derivedAnnexId = String(insertedAnnex[0]?.id ?? '');
-    if (!derivedAnnexId) {
-      throw new PurchaseRequestNotCreatedError();
-    }
-
-    for (const item of movedAnnexItems) {
-      const mappedComponentId = componentIdMap.get(
-        String(item.request_component_id),
-      );
-      if (!mappedComponentId) {
+    const seen = new Set<string>();
+    const rows: {
+      row: DatabaseRequestComponentRow;
+      rawAmount: number | undefined;
+    }[] = [];
+    for (const entry of provided) {
+      if (seen.has(entry.requestComponentId)) {
         throw new InvalidSegmentationError(
-          'no se encontró la distribución correspondiente al mover un renglón del anexo técnico.',
+          `no se permiten distribuciones duplicadas en ${label}.`,
         );
       }
-      await this.executeOn(
-        tx,
-        `INSERT INTO technical_annex_items
-           (technical_annex_id, product_item_id, request_component_id,
-            technical_specifications, unit_price, amount)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        [
-          derivedAnnexId,
-          String(item.product_item_id),
-          mappedComponentId,
-          item.technical_specifications,
-          Number(item.unit_price),
-          Number(item.amount),
-        ],
+      const row = byId.get(entry.requestComponentId);
+      if (!row) {
+        throw new InvalidSegmentationError(
+          `la distribución '${entry.requestComponentId}' no pertenece a esta solicitud.`,
+        );
+      }
+      seen.add(entry.requestComponentId);
+      rows.push({ row, rawAmount: entry.estimatedAmount });
+    }
+
+    if (rows.length === 1) {
+      const [{ row, rawAmount }] = rows;
+      if (rawAmount !== undefined && roundMoney(rawAmount) !== targetTotal) {
+        throw new InvalidSegmentationError(
+          `el importe estimado de ${label} debe coincidir con sus productos ($${formatMoney(targetTotal)}).`,
+        );
+      }
+      return [{ row, estimatedAmount: targetTotal }];
+    }
+
+    const allocations: {
+      row: DatabaseRequestComponentRow;
+      estimatedAmount: number;
+    }[] = [];
+    let sum = 0;
+    for (const { row, rawAmount } of rows) {
+      if (
+        rawAmount === undefined ||
+        !Number.isFinite(rawAmount) ||
+        roundMoney(rawAmount) <= 0
+      ) {
+        throw new InvalidSegmentationError(
+          `cada distribución de ${label} debe tener un importe estimado mayor a $0.00.`,
+        );
+      }
+      const estimatedAmount = roundMoney(rawAmount);
+      sum = roundMoney(sum + estimatedAmount);
+      allocations.push({ row, estimatedAmount });
+    }
+
+    if (sum !== targetTotal) {
+      throw new InvalidSegmentationError(
+        `la suma de los importes estimados de ${label} ($${formatMoney(sum)}) no coincide con el total de sus productos ($${formatMoney(targetTotal)}).`,
       );
     }
+
+    return allocations;
   }
 
   private async splitComparativeChartOnSegment(

@@ -288,10 +288,17 @@ export interface AssignPurchaseTypeInput {
   purchaseType: PurchaseType;
 }
 
+export interface SegmentComponentAllocationInput {
+  requestComponentId: string;
+  estimatedAmount?: number;
+}
+
 export interface SegmentRequestInput {
   purchaseRequestId: PurchaseRequestID;
   userId: string;
   productItemIds: string[];
+  originalComponents?: SegmentComponentAllocationInput[];
+  derivedComponents?: SegmentComponentAllocationInput[];
 }
 
 export interface SegmentRequestResult {

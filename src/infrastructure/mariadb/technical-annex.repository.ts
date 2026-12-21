@@ -81,6 +81,13 @@ type AnnexItemRow = {
   technical_specifications: string;
   unit_price: string | number;
   amount: string | number;
+  component_code: string;
+  activity_code: string;
+  administrative_unit_code: string;
+  funding_source_code: string;
+  funding_source_name: string;
+  item_purchase_request_id: string;
+  item_folio: string;
 };
 
 @Injectable()
@@ -310,9 +317,20 @@ export class TechnicalAnnexRepository
       `SELECT tai.id, tai.product_item_id, tai.request_component_id, pi.position,
               bi.code AS budget_item_code, pi.quantity,
               mu.name AS measurement_unit_name,
-              tai.technical_specifications, tai.unit_price, tai.amount
+              tai.technical_specifications, tai.unit_price, tai.amount,
+              c.code AS component_code, a.code AS activity_code,
+              au.code AS administrative_unit_code,
+              fs.code AS funding_source_code, fs.name AS funding_source_name,
+              pi.purchase_request_id AS item_purchase_request_id,
+              item_pr.folio AS item_folio
        FROM technical_annex_items tai
        INNER JOIN product_items pi ON pi.id = tai.product_item_id
+       INNER JOIN purchase_requests item_pr ON item_pr.id = pi.purchase_request_id
+       INNER JOIN request_components rc ON rc.id = tai.request_component_id
+       INNER JOIN components c ON c.id = rc.component_id
+       INNER JOIN activities a ON a.id = rc.activity_id
+       INNER JOIN administrative_units au ON au.id = c.administrative_unit_id
+       INNER JOIN funding_sources fs ON fs.id = rc.funding_source_id
        INNER JOIN budget_items bi ON bi.id = pi.budget_item_id
        INNER JOIN measurement_units mu ON mu.id = pi.measurement_unit_id
        WHERE tai.technical_annex_id = ?
@@ -341,63 +359,57 @@ export class TechnicalAnnexRepository
     const projectCode = annex.project_code ?? null;
     const projectName = annex.project_name ?? null;
 
-    const componentsById = new Map(
-      request.components.map((component) => [component.id, component]),
-    );
     const requesterFullName =
       `${request.requester.firstName} ${request.requester.lastName}`.trim();
 
-    const previewRows: TechnicalAnnexPreviewRow[] = items
-      .map((item) => ({
-        item,
-        distribution: componentsById.get(item.requestComponentId),
-      }))
-      .filter(
-        (
-          entry,
-        ): entry is {
-          item: TechnicalAnnexItemView;
-          distribution: (typeof request.components)[number];
-        } => entry.distribution !== undefined,
-      )
+    const previewRows: TechnicalAnnexPreviewRow[] = [...itemRows]
       .sort((a, b) => {
-        const compCmp = a.distribution.component.code.localeCompare(
-          b.distribution.component.code,
+        const compCmp = String(a.component_code).localeCompare(
+          String(b.component_code),
           'es',
           { numeric: true },
         );
         if (compCmp !== 0) return compCmp;
-        const actCmp = a.distribution.activity.code.localeCompare(
-          b.distribution.activity.code,
+        const actCmp = String(a.activity_code).localeCompare(
+          String(b.activity_code),
           'es',
           { numeric: true },
         );
         if (actCmp !== 0) return actCmp;
-        const fundCmp = a.distribution.fundingSource.code.localeCompare(
-          b.distribution.fundingSource.code,
+        const fundCmp = String(a.funding_source_code).localeCompare(
+          String(b.funding_source_code),
           'es',
           { numeric: true },
         );
         if (fundCmp !== 0) return fundCmp;
-        return a.item.position - b.item.position;
+        return Number(a.position) - Number(b.position);
       })
-      .map(({ item, distribution }) => ({
-        componentCode: distribution.component.code,
-        activityCode: distribution.activity.code,
-        administrativeUnitCode: distribution.administrativeUnit.code,
-        fundingSourceName: distribution.fundingSource.name,
-        budgetItemCode: item.budgetItemCode,
-        quantity: item.quantity,
-        measurementUnitName: item.measurementUnitName,
-        technicalSpecifications: item.technicalSpecifications,
-        unitPrice: item.unitPrice,
-        amount: item.amount,
-        requesterFullName,
-        educationalProgram: educationalProgram ?? '',
-        projectCode: projectCode ?? '',
-        projectName: projectName ?? '',
-        resourceScheduleMonthLabel,
-      }));
+      .map((row) => {
+        const movedFolio =
+          String(row.item_purchase_request_id) !== annex.purchase_request_id
+            ? String(row.item_folio)
+            : null;
+        const specs = movedFolio
+          ? `${String(row.technical_specifications)} (${movedFolio})`
+          : String(row.technical_specifications);
+        return {
+          componentCode: String(row.component_code),
+          activityCode: String(row.activity_code),
+          administrativeUnitCode: String(row.administrative_unit_code),
+          fundingSourceName: String(row.funding_source_name),
+          budgetItemCode: String(row.budget_item_code),
+          quantity: Number(row.quantity),
+          measurementUnitName: String(row.measurement_unit_name),
+          technicalSpecifications: specs,
+          unitPrice: Number(row.unit_price),
+          amount: Number(row.amount),
+          requesterFullName,
+          educationalProgram: educationalProgram ?? '',
+          projectCode: projectCode ?? '',
+          projectName: projectName ?? '',
+          resourceScheduleMonthLabel,
+        };
+      });
 
     return {
       id: annex.id,
