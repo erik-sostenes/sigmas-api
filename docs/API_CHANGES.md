@@ -578,7 +578,7 @@ Cada solicitud ahora incluye:
 | `PATCH /api/v1/purchase-requests/resources/:id/counter-purchase`   | Capturar proveedor e importe en mostrador | **Eliminado el 18-dic** (ver "Compra de mostrador con registro final"). Body `{ awardedProviderId, totalAmountFinal }`. Solo en `EN_REVISION_RECURSOS` con `COMPRA_MOSTRADOR`                                                                                                                |
 | `POST /api/v1/purchase-requests/resources/:id/send-to-sufficiency` | Enviar a 2ª validación de Suficiencia     | Body `{ componentFinalAmounts? }`. Pasa a `PENDIENTE_APROBACION_SUFICIENCIA`, fija `product_items.final_amount`, `awarded_provider_id`, desglose fiscal y `total_amount_final`                                       |
 | `GET /api/v1/comparative-charts`                                   | Bandeja de cuadros comparativos           | Filtros `status`, `statusGroup`, `search`, `page`, `limit`. Regresa `data`, `meta` y `summary`                                                                                                                       |
-| `GET /api/v1/comparative-charts/:id`                               | Detalle completo de cuadro comparativo    | Incluye `request` (`PurchaseRequestView`) y `columns` (3 proveedores con cotizaciones y evaluaciones)                                                                                                                |
+| `GET /api/v1/comparative-charts/:id`                               | Detalle completo de cuadro comparativo    | Incluye `request` (`PurchaseRequestView`) y `columns` (de 1 a 3 proveedores con cotizaciones y evaluaciones)                                                                                                         |
 | `POST /api/v1/comparative-charts`                                  | Guardar cuadro comparativo completo       | Sin borradores parciales (`CC-04`). Mantiene la solicitud en `EN_REVISION_RECURSOS` (`CC-06`)                                                                                                                        |
 | `PUT /api/v1/comparative-charts/:id`                               | Actualizar cuadro comparativo             | Solo permitido en `EN_REVISION_RECURSOS` (`CC-05`). En otro estado responde `409 ComparativeChartReadOnlyError`                                                                                                      |
 | `DELETE /api/v1/comparative-charts/:id`                            | Eliminar cuadro comparativo               | Solo permitido en `EN_REVISION_RECURSOS` (`CC-05`). Desbloquea segmentación y cambio de modalidad (`CC-32`)                                                                                                          |
@@ -1514,3 +1514,19 @@ La orden solo existe en Adjudicación directa, que siempre tiene Cuadro Comparat
 - **Textos y Excel:** los mensajes y los Excel muestran al menos 2 decimales y hasta 4 solo si el importe los trae. La cantidad con letra sigue en centavos (`20/100 M.N.`).
 
 **Qué hacer en el front (`sigmas`):** dejar capturar hasta 4 decimales en todos los importes, redondear a 4 y mostrar el dinero con 2 a 4 decimales.
+
+---
+
+## ✅ Cuadro Comparativo con 1 a 3 proveedores
+
+**Por qué:** en la revisión de funcionamiento (20-dic) se pidió que el Cuadro Comparativo acepte desde 1 proveedor y hasta 3, en lugar de exigir siempre 3.
+
+### Qué cambia
+
+- **`POST`/`PUT /api/v1/comparative-charts`:** `columns` acepta de 1 a 3 proveedores (`CHART_MIN_PROVIDERS`, `CHART_MAX_PROVIDERS`). Fuera de ese rango responde `400` con `"Debe incluir de 1 a 3 proveedores."`. Si se repite un proveedor responde `400` con `"Los proveedores del cuadro deben ser distintos."`.
+- **Posición:** cada proveedor toma la posición de su lugar en `columns` (1, 2 y 3), igual que antes.
+- **Ganador:** sale del puntaje más alto entre los proveedores capturados. Con 1 proveedor, ese es el adjudicado.
+- **Excel del Cuadro y RAAS:** los lugares sin proveedor quedan en blanco.
+- **Sin cambio en la base de datos.**
+
+**Qué hacer en el front (`sigmas`):** dejar guardar el cuadro con 1, 2 o 3 proveedores, mandar en `columns` solo los lugares que tienen proveedor y permitir quitar un proveedor ya elegido.

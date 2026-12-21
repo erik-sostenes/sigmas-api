@@ -20,6 +20,8 @@ import {
 import { Type } from 'class-transformer';
 import { MONEY_DECIMALS } from '../../business/money';
 import {
+  CHART_MAX_PROVIDERS,
+  CHART_MIN_PROVIDERS,
   EVALUATION_CRITERIA,
   type EvaluationCriterion,
 } from '../../business/comparative-chart.model';
@@ -159,8 +161,12 @@ export class UpdateComparativeChartDto {
   deliveryDate?: string | null;
 
   @IsArray({ message: 'columns debe ser un arreglo.' })
-  @ArrayMinSize(3, { message: 'Debe incluir exactamente 3 proveedores.' })
-  @ArrayMaxSize(3, { message: 'Debe incluir exactamente 3 proveedores.' })
+  @ArrayMinSize(CHART_MIN_PROVIDERS, {
+    message: `Debe incluir de ${CHART_MIN_PROVIDERS} a ${CHART_MAX_PROVIDERS} proveedores.`,
+  })
+  @ArrayMaxSize(CHART_MAX_PROVIDERS, {
+    message: `Debe incluir de ${CHART_MIN_PROVIDERS} a ${CHART_MAX_PROVIDERS} proveedores.`,
+  })
   @ValidateNested({ each: true })
   @Type(() => ChartColumnDto)
   columns: ChartColumnDto[];

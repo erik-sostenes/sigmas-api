@@ -364,8 +364,8 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 
 | ID | Patrón EARS | Regla | Verif. | Origen |
 |---|---|---|---|---|
-| `CC-11` | Ubicuo | Cada Cuadro Comparativo debe asociar exactamente 3 proveedores distintos seleccionados del catálogo de proveedores activos del sistema. | `T` | Campo formato 11 / Regla 2 |
-| `CC-12` | Si/entonces | Si la captura del Cuadro Comparativo incluye una cantidad de proveedores distinta de 3, repite un mismo proveedor o referencia un proveedor inexistente o inactivo, entonces el sistema debe rechazar el guardado. | `T` | Regla 2 |
+| `CC-11` | Ubicuo | Cada Cuadro Comparativo debe asociar de 1 a 3 proveedores distintos seleccionados del catálogo de proveedores activos del sistema. En el Excel, los lugares sin proveedor quedan en blanco. | `T` | Campo formato 11 / Regla 2 / Decisión 20-dic |
+| `CC-12` | Si/entonces | Si la captura del Cuadro Comparativo incluye menos de 1 o más de 3 proveedores, repite un mismo proveedor o referencia un proveedor inexistente o inactivo, entonces el sistema debe rechazar el guardado. | `T` | Regla 2 |
 | `CC-13` | Ubicuo | Para cada artículo cotizado por un proveedor, el sistema debe exigir un costo unitario sin IVA mayor o igual a `$0.00` y menor o igual a `$999,999.9999` (con precisión de 4 decimales) y calcular automáticamente el costo total de línea como `cantidad × costo_unitario` redondeado a 4 decimales. | `T` | Campo formato 12 / Regla 3 |
 | `CC-14` | Donde | Donde un proveedor no cotice un artículo específico, el sistema debe permitir registrarlo como "no cotizado" (costo unitario `NULL`), aportando `$0.00` al importe de ese proveedor. | `T` | Evidencia folio `00267` / Regla 2 |
 | `CC-15` | Si/entonces | Si el proveedor ganador (adjudicado) tiene todos los artículos de la solicitud marcados como "no cotizado", entonces el sistema debe rechazar el guardado (los proveedores no ganadores sí pueden dejar todos los artículos sin cotizar). | `T` | Integridad de cotización / Decisión 16-dic |
@@ -377,16 +377,16 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 
 | ID | Patrón EARS | Regla | Verif. | Origen |
 |---|---|---|---|---|
-| `CC-19` | Ubicuo | Para cada uno de los 3 proveedores, el sistema debe registrar la evaluación de los 5 criterios fijos del Instructivo de Adjudicaciones Directas: `precio`, `tiempo_entrega`, `tiempo_respuesta`, `financiamiento` y `garantia`. | `T` | Campo formato 18 / Instructivo pág. 4 |
+| `CC-19` | Ubicuo | Para cada proveedor del cuadro, el sistema debe registrar la evaluación de los 5 criterios fijos del Instructivo de Adjudicaciones Directas: `precio`, `tiempo_entrega`, `tiempo_respuesta`, `financiamiento` y `garantia`. | `T` | Campo formato 18 / Instructivo pág. 4 |
 | `CC-20` | Ubicuo | Para cada criterio evaluado de cada proveedor, el sistema debe exigir una calificación entera manual de `0` a `9` (`0 <= calificación <= 9`) y una observación en texto no vacía. | `T` | Decisión 25-nov / Evidencia folio `00267` |
 | `CC-21` | Si/entonces | Si falta alguno de los 5 criterios para un proveedor, una calificación está fuera del rango entero `0` a `9`, o su observación está vacía o solo contiene espacios, entonces el sistema debe rechazar el guardado. | `T` | Decisión 25-nov |
-| `CC-22` | Ubicuo | Para cada proveedor, el sistema debe calcular automáticamente el puntaje total como la suma de sus 5 calificaciones (entero de `0` a `45`) y guardar en un campo propio del Cuadro Comparativo el puntaje total más alto entre los 3 proveedores. | `T` | Decisión 25-nov |
+| `CC-22` | Ubicuo | Para cada proveedor, el sistema debe calcular automáticamente el puntaje total como la suma de sus 5 calificaciones (entero de `0` a `45`) y guardar en un campo propio del Cuadro Comparativo el puntaje total más alto entre los proveedores del cuadro. | `T` | Decisión 25-nov |
 
 #### Adjudicación, justificación y montos finales
 
 | ID | Patrón EARS | Regla | Verif. | Origen |
 |---|---|---|---|---|
-| `CC-23` | Ubicuo | Cada Cuadro Comparativo debe designar automáticamente como proveedor adjudicado al proveedor con el puntaje total más alto entre los 3 del cuadro, cubriendo la solicitud completa. | `T` | Campo formato 19 / Decisión 25-nov |
+| `CC-23` | Ubicuo | Cada Cuadro Comparativo debe designar automáticamente como proveedor adjudicado al proveedor con el puntaje total más alto entre los proveedores del cuadro, cubriendo la solicitud completa. | `T` | Campo formato 19 / Decisión 25-nov |
 | `CC-24` | Ubicuo | La justificación de adjudicación debe ser siempre opcional en el Cuadro Comparativo y conservarse si se captura, sin exigirla cuando el proveedor adjudicado tenga un total mayor al de otros proveedores. | `T` | Decisión 26-nov / Evidencia folio `00267` |
 | `CC-25` | Ubicuo | El sistema debe aceptar la fecha de entrega (`delivery_date`) como dato opcional en el Cuadro Comparativo. | `T` | Campo formato 20 / Regla 3 |
 | `CC-26` | Cuando | Cuando Recursos Materiales confirma el envío de la solicitud a `PENDIENTE_APROBACION_SUFICIENCIA` y la solicitud cuenta con un Cuadro Comparativo guardado, el sistema debe guardar en cada `product_items.final_amount` el costo total de línea **sin IVA** (`cantidad × costo_unitario`) correspondiente al proveedor adjudicado. | `T` | Regla 4 / Evidencia folio `00267` |
@@ -399,7 +399,7 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 
 | ID | Patrón EARS | Regla | Verif. | Origen |
 |---|---|---|---|---|
-| `CC-29` | Mientras | Mientras exista un Cuadro Comparativo guardado para la solicitud, el sistema debe ofrecer la generación y descarga de su formato en Excel (`.xlsx`) con los datos capturados: cabecera (con `VARIOS` si hay más de 1 fila), tabla de productos con los 3 proveedores, totales desglosados, tabla de 5 criterios (`0–9`) con observaciones, puntajes totales (`0–45`), puntaje total más alto, proveedor adjudicado, justificación si existe y fecha de entrega si se capturó. | `D` | Decisión 25-nov / Formato oficial |
+| `CC-29` | Mientras | Mientras exista un Cuadro Comparativo guardado para la solicitud, el sistema debe ofrecer la generación y descarga de su formato en Excel (`.xlsx`) con los datos capturados: cabecera (con `VARIOS` si hay más de 1 fila), tabla de productos con los proveedores capturados (de 1 a 3), totales desglosados, tabla de 5 criterios (`0–9`) con observaciones, puntajes totales (`0–45`), puntaje total más alto, proveedor adjudicado, justificación si existe y fecha de entrega si se capturó. | `D` | Decisión 25-nov / Formato oficial |
 | `CC-30` | Ubicuo | El archivo Excel (`.xlsx`) generado del Cuadro Comparativo no debe incluir logos, encabezado ni los apartados de firmas físicas (campos 21–24 del formato oficial); debe dejar bloques marcados para que Recursos Materiales pegue el encabezado y las firmas. | `I` | Decisión 25-nov |
 | `CC-31` | Ubicuo | Las firmas físicas gestionadas fuera del sistema sobre el Excel descargado/impreso no deben introducir estados ni pasos de aprobación digital adicionales en el flujo de solicitudes. | `I` | Regla 6 |
 
@@ -431,7 +431,7 @@ Como referencia descriptiva del *Instructivo de Adjudicaciones Directas* (pág. 
 | `8` | Partida COG | `product_items` → `budget_items.code` | `CC-09` |
 | `9` | Unidades | Únicamente el nombre de la unidad de medida (`measurement_units.name`, conforme al ejemplo real `00267`) | `CC-09` |
 | `10` | Descripción del artículo | `product_items.description` | `CC-09` |
-| `11` | Nombre de los 3 proveedores | Catálogo de proveedores activos del sistema | `CC-11`, `CC-12` |
+| `11` | Nombre de los proveedores (de 1 a 3) | Catálogo de proveedores activos del sistema | `CC-11`, `CC-12` |
 | `12` | Costo unitario y costo total | Costo unitario sin IVA capturado (o `NULL` si no cotizó) y `cantidad × costo_unitario` | `CC-13`, `CC-14` |
 | `13` | Importe | Suma de costos totales de línea sin IVA por proveedor | `CC-16` |
 | `14` | IVA | Capturado por proveedor (`>= 0.00`) | `CC-17` |
