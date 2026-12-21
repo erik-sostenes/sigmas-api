@@ -1,6 +1,6 @@
 import type { PurchaseType } from './purchase-request.model';
 import { TechnicalAnnexValidationError } from './technical-annex.errors';
-import { roundMoney } from './money';
+import { MONEY_DECIMALS, roundMoney } from './money';
 
 export const TECHNICAL_ANNEX_PURCHASE_TYPES: readonly PurchaseType[] = [
   'COMPRA_ADJ_DIRECTA',
@@ -46,7 +46,7 @@ export interface TechnicalAnnexHeaderInput {
   projectCode?: string | null;
   projectName?: string | null;
   resourceScheduleMonth?: string | null;
-  subtotal?: number | null;
+  subtotal: number;
   iva?: number | null;
   itemAssignments?: TechnicalAnnexItemAssignmentInput[];
 }
@@ -105,10 +105,21 @@ function normalizeMoneyInput(
   }
   if (roundMoney(parsed) !== parsed) {
     throw new TechnicalAnnexValidationError(
-      `${fieldLabel} no puede tener más de 2 decimales.`,
+      `${fieldLabel} no puede tener más de ${MONEY_DECIMALS} decimales.`,
     );
   }
   return roundMoney(parsed);
+}
+
+// El subtotal es obligatorio y mayor a 0 (decisión 21-dic).
+function normalizeRequiredSubtotal(value: number | null | undefined): number {
+  const subtotal = normalizeMoneyInput(value, 'El subtotal');
+  if (subtotal <= 0) {
+    throw new TechnicalAnnexValidationError(
+      'El subtotal es obligatorio y debe ser mayor a 0.',
+    );
+  }
+  return subtotal;
 }
 
 function normalizeResourceScheduleMonth(
@@ -259,7 +270,7 @@ export function validateAndComputeTechnicalAnnex(
   const resourceScheduleMonth = normalizeResourceScheduleMonth(
     headerInput.resourceScheduleMonth,
   );
-  const subtotal = normalizeMoneyInput(headerInput.subtotal, 'El subtotal');
+  const subtotal = normalizeRequiredSubtotal(headerInput.subtotal);
   const iva = normalizeMoneyInput(headerInput.iva, 'El IVA');
   const total = roundMoney(subtotal + iva);
 

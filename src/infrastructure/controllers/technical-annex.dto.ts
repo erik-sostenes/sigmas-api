@@ -21,6 +21,7 @@ import {
   PROJECT_NAME_MAX_LENGTH,
   RESOURCE_SCHEDULE_MONTH_REGEX,
 } from '../../business/technical-annex.model';
+import { MIN_POSITIVE_AMOUNT, MONEY_DECIMALS } from '../../business/money';
 import { ISO_DATE_PATTERN } from '../../business/report-period';
 import {
   REQUEST_STATUSES,
@@ -84,7 +85,7 @@ export class TechnicalAnnexItemAssignmentDto {
   requestComponentId: string;
 }
 
-// Campos opcionales + asignación opcional de partidas a distribuciones presupuestales.
+// Subtotal obligatorio; los demás campos y la asignación de partidas son opcionales.
 export class UpdateTechnicalAnnexDto {
   @IsOptional()
   @ValidateIf(
@@ -133,20 +134,19 @@ export class UpdateTechnicalAnnexDto {
   })
   resourceScheduleMonth?: string | null;
 
-  @IsOptional()
   @Type(() => Number)
   @IsNumber(
-    { maxDecimalPlaces: 2 },
-    { message: 'subtotal debe ser un número con máximo 2 decimales.' },
+    { maxDecimalPlaces: MONEY_DECIMALS },
+    { message: `subtotal debe tener máximo ${MONEY_DECIMALS} decimales.` },
   )
-  @Min(0, { message: 'subtotal debe ser mayor o igual a 0.' })
-  subtotal?: number;
+  @Min(MIN_POSITIVE_AMOUNT, { message: 'subtotal debe ser mayor a 0.' })
+  subtotal: number;
 
   @IsOptional()
   @Type(() => Number)
   @IsNumber(
-    { maxDecimalPlaces: 2 },
-    { message: 'iva debe ser un número con máximo 2 decimales.' },
+    { maxDecimalPlaces: MONEY_DECIMALS },
+    { message: `iva debe tener máximo ${MONEY_DECIMALS} decimales.` },
   )
   @Min(0, { message: 'iva debe ser mayor o igual a 0.' })
   iva?: number;
