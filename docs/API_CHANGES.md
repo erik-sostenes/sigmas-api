@@ -177,7 +177,7 @@ Hay otros dos formatos que no vienen de los errores de negocio:
 ```
 
 - `estimatedAmount` de un producto es el **importe total de la línea, con impuestos incluidos**. No es un precio unitario.
-- La suma de `requestComponents[].estimatedAmount` tiene que ser igual a la suma de `productItems[].estimatedAmount`, con tolerancia de $0.01.
+- La suma de `requestComponents[].estimatedAmount` tiene que ser igual a la suma de `productItems[].estimatedAmount`, exacta a 4 decimales (sin tolerancia desde el 20-dic).
 
 **Respuesta:** `201 { "id": "<uuid>" }`
 
@@ -840,7 +840,7 @@ La respuesta tiene la forma de siempre: `{ "statusCode", "error", "message" }`.
 
 **Reglas y validaciones:**
 
-- Aplica exactamente las mismas validaciones de creación (al menos 1 norma ISO, al menos 1 fila de distribución, al menos 1 producto, actividad perteneciente al componente y con líder activo actual, sin combinaciones duplicadas y suma de importes de `requestComponents` igual a suma de `productItems` con tolerancia de `$0.01`).
+- Aplica exactamente las mismas validaciones de creación (al menos 1 norma ISO, al menos 1 fila de distribución, al menos 1 producto, actividad perteneciente al componente y con líder activo actual, sin combinaciones duplicadas y suma de importes de `requestComponents` igual a suma de `productItems` cuadre exacto a 4 decimales).
 - En folios o subfolios segmentados (`565`, `565-1`), la edición aplica de forma independiente a ese folio y la suma de actividades debe cuadrar con los productos propios de ese folio/subfolio.
 - Reemplaza ISOs, `request_components` (todas reiniciadas a `leaderStatus: "PENDIENTE"`, `leaderDecidedAt: null`, `finalAmount: 0` y asignadas al líder activo actual de cada actividad) y `product_items` (con `finalAmount: 0`).
 - Conserva intacto el historial previo (`ON DELETE SET NULL` en `request_component_id`) y agrega un nuevo evento en `history` con `decision: "REENVIADO"`, `statusBefore: <RECHAZA_*>`, `statusAfter: "SOLICITADO"`, `justification: null` y el usuario solicitante.
@@ -1510,7 +1510,7 @@ La orden solo existe en Adjudicación directa, que siempre tiene Cuadro Comparat
 - **Mínimos:** `productItems.estimatedAmount` y `finalSubtotal` ahora aceptan desde `0.0001`.
 - **Precio unitario máximo:** `$999,999.9999` (`MAX_UNIT_PRICE`).
 - **Sin cambio:** `productItems.quantity` (2 decimales, hasta `99,999.99`) y la penalización en porcentaje del RAAS (2 decimales).
-- **Redondeo:** todos los cálculos (línea, subtotal, total, reparto Federal/Fiscal del RAAS) redondean a 4 decimales. Las tolerancias de cuadre siguen en `$0.01`.
+- **Redondeo:** todos los cálculos (línea, subtotal, total, reparto Federal/Fiscal del RAAS) redondean a 4 decimales. Los cuadres ya no tienen tolerancia de `$0.01`: la suma de filas contra productos y el reparto de montos finales por actividad deben coincidir exacto a 4 decimales.
 - **Textos y Excel:** los mensajes y los Excel muestran al menos 2 decimales y hasta 4 solo si el importe los trae. La cantidad con letra sigue en centavos (`20/100 M.N.`).
 
 **Qué hacer en el front (`sigmas`):** dejar capturar hasta 4 decimales en todos los importes, redondear a 4 y mostrar el dinero con 2 a 4 decimales.

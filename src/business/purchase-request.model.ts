@@ -587,10 +587,11 @@ export class PurchaseRequest {
       ),
     );
 
-    const tolerance = 0.01;
+    // Los montos ya vienen redondeados a 4 decimales: deben cuadrar exacto.
+    const total = roundMoney(this._totalAmountEstimated);
 
     // Productos vs Solicitud Total
-    if (Math.abs(sumProducts - this._totalAmountEstimated) > tolerance) {
+    if (sumProducts !== total) {
       throw new ProductsAmountMismatchError(
         sumProducts,
         this._totalAmountEstimated,
@@ -598,7 +599,7 @@ export class PurchaseRequest {
     }
 
     // Componentes vs Solicitud Total
-    if (Math.abs(sumComponents - this._totalAmountEstimated) > tolerance) {
+    if (sumComponents !== total) {
       throw new ComponentsAmountMismatchError(
         sumComponents,
         this._totalAmountEstimated,

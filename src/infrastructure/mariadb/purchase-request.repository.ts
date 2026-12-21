@@ -1249,7 +1249,7 @@ export class PurchaseRequestRepository
         );
       }
 
-      if (Math.abs(sumFinal - finalTotal) > 0.01) {
+      if (sumFinal !== roundMoney(finalTotal)) {
         throw new InvalidComponentFinalAmountsError(
           `la suma de los montos por actividad (${formatMoney(sumFinal)}) debe coincidir con el monto final (${formatMoney(finalTotal)}).`,
         );
