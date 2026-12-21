@@ -49,6 +49,7 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 | `POST`/`PUT /api/v1/technical-annexes` | ✅ | Cambio (21-dic). `subtotal` es obligatorio y mayor a 0; `subtotal` e `iva` aceptan hasta 4 decimales |
 | `POST .../resources/:id/segment` y `PATCH .../purchase-type` | ✅ | Cambio (21-dic). Permite segmentar productos y **distribuciones** (`originalComponents`/`derivedComponents` con cuadre exacto de `estimatedAmount`); el Anexo Técnico original conserva todas sus partidas marcando las movidas con `(<subfolio>)` en columna 8 y el Cuadro Comparativo se divide entre ambos folios |
 | `GET .../review`, `POST .../resources/:id/register-final`, `POST .../review/:id/{authorize-purchase-order,finalize}` y `GET .../review/:id/reverse` | ✅ | Cambio (21-dic). Servicios Administrativos ve las 4 modalidades; Mostrador, Invitación y Licitación pasan a `APRUEBA_SUFICIENCIA` y se finalizan directo sin orden de compra |
+| `GET /api/v1/purchase-requests/resources` | ✅ | Cambio (21-dic). Nuevos query params opcionales `excludeFinalized=true` y `prioritizeUnclassified=true` para el Panel principal de RMyS |
 
 ---
 
@@ -1678,3 +1679,21 @@ La orden solo existe en Adjudicación directa, que siempre tiene Cuadro Comparat
 - En `PurchaseRequestDetail.jsx` (`reviewCard`), para Mostrador, Invitación y Licitación en `APRUEBA_SUFICIENCIA`, mostrar el botón **Finalizar solicitud** (llamando `finalizeAsReview`) en lugar de **Autorizar orden de compra**, y ajustar el mensaje de cierre.
 - En `ReviewDocuments.jsx`, ocultar **Ver orden de compra** y el aviso de espera de orden para Mostrador, Invitación y Licitación, y habilitar **Ver reverso** desde `APRUEBA_SUFICIENCIA` y `FINALIZADA`.
 - En `ResourcesWorkflowSection.jsx` y `SendToSufficiencyDialog.jsx`, actualizar los textos de Mostrador, Invitación y Licitación para indicar que la solicitud pasa a Servicios Administrativos para su finalización.
+
+---
+
+## ✅ Panel principal de RMyS: sin clasificar y en revisión (21-dic)
+
+**Por qué:** el Panel principal de Recursos Materiales ahora muestra tanto las solicitudes sin clasificar como las que están activas en revisión (sin finalizadas ni rechazadas), priorizando las sin clasificar primero; el histórico completo queda en **Historial** (antes "Consulta por estado").
+
+### Qué cambia
+
+- **`GET /api/v1/purchase-requests/resources`:**
+  - Nuevo query param opcional `excludeFinalized=true`: excluye solicitudes en estado `FINALIZADA`.
+  - Nuevo query param opcional `prioritizeUnclassified=true`: ordena primero las solicitudes en `AUTORIZA_SUFICIENCIA` con `purchase_type IS NULL`, y luego por año/folio descendente y subfolio ascendente.
+  - Ambos parámetros solo aplican a la bandeja `resources`.
+- **Sin cambios en la base de datos ni en la respuesta.**
+
+**Qué hacer en el front (`sigmas`):**
+- En `purchaseRequestViews.js`, usar `excludeRejected: true`, `excludeFinalized: true` y `prioritizeUnclassified: true` en el Panel principal de `resources` (en lugar de `unclassified: true`).
+- Renombrar `"Consulta por estado"` a `"Historial"` en el menú y el título de `PATHS.HISTORIAL`.

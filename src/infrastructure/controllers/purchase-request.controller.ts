@@ -73,6 +73,8 @@ const toInboxFilters = (
     unclassified: query.unclassified,
     purchaseTypes: query.purchaseTypes,
     excludeRejected: query.excludeRejected,
+    excludeFinalized: query.excludeFinalized,
+    prioritizeUnclassified: query.prioritizeUnclassified,
     page: query.page ?? 1,
     limit: query.limit ?? 10,
   };

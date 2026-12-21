@@ -472,6 +472,10 @@ export class PurchaseRequestRepository
       params.push(...rejected.params);
     }
 
+    if (query.excludeFinalized) {
+      conditions.push("pr.status <> 'FINALIZADA'");
+    }
+
     if (query.statusGroup) {
       const group = this.buildStatusGroupSql(query.statusGroup);
       conditions.push(group.sql);
@@ -503,10 +507,13 @@ export class PurchaseRequestRepository
       query.stages,
       query.viewerId,
     );
+    const orderBy = query.prioritizeUnclassified
+      ? "(pr.status = 'AUTORIZA_SUFICIENCIA' AND pr.purchase_type IS NULL) DESC, pr.request_year DESC, pr.request_number DESC, pr.segment_number ASC"
+      : 'pr.request_year DESC, pr.request_number DESC, pr.segment_number ASC';
     const rows = (await this.execute(
       `${select.sql}
        WHERE ${whereSql}
-       ORDER BY pr.request_year DESC, pr.request_number DESC, pr.segment_number ASC
+       ORDER BY ${orderBy}
        LIMIT ? OFFSET ?`,
       [...select.params, ...params, query.limit, offset],
     )) as DatabaseInboxRow[];

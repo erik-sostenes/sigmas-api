@@ -269,6 +269,24 @@ export class ResourcesInboxQueryDto extends InboxQueryDto {
   })
   @IsBoolean({ message: 'excludeRejected debe ser true o false.' })
   excludeRejected?: boolean;
+
+  @IsOptional()
+  @Transform(({ value }) => {
+    if (value === 'true' || value === true) return true;
+    if (value === 'false' || value === false) return false;
+    return value;
+  })
+  @IsBoolean({ message: 'excludeFinalized debe ser true o false.' })
+  excludeFinalized?: boolean;
+
+  @IsOptional()
+  @Transform(({ value }) => {
+    if (value === 'true' || value === true) return true;
+    if (value === 'false' || value === false) return false;
+    return value;
+  })
+  @IsBoolean({ message: 'prioritizeUnclassified debe ser true o false.' })
+  prioritizeUnclassified?: boolean;
 }
 
 export class AssignPurchaseTypeDto {

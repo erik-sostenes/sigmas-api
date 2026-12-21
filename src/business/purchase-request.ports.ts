@@ -195,10 +195,12 @@ export interface InboxFilters {
   search?: string;
   // Solo bandeja del líder: estado de sus filas
   leaderStatus?: ComponentLeaderStatus;
-  // Solo bandeja de Recursos Materiales: sin clasificar, modalidades o excluir rechazadas
+  // Solo bandeja de Recursos Materiales: filtros y ordenamiento del panel principal
   unclassified?: boolean;
   purchaseTypes?: PurchaseType[];
   excludeRejected?: boolean;
+  excludeFinalized?: boolean;
+  prioritizeUnclassified?: boolean;
   page: number;
   limit: number;
 }
