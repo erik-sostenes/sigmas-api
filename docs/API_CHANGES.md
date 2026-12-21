@@ -50,6 +50,7 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 | `POST .../resources/:id/segment` y `PATCH .../purchase-type` | ✅ | Cambio (21-dic). Permite segmentar productos y **distribuciones** (`originalComponents`/`derivedComponents` con cuadre exacto de `estimatedAmount`); el Anexo Técnico original conserva todas sus partidas marcando las movidas con `(<subfolio>)` en columna 8 y el Cuadro Comparativo se divide entre ambos folios |
 | `GET .../review`, `POST .../resources/:id/register-final`, `POST .../review/:id/{authorize-purchase-order,finalize}` y `GET .../review/:id/reverse` | ✅ | Cambio (21-dic). Servicios Administrativos ve las 4 modalidades; Mostrador, Invitación y Licitación pasan a `APRUEBA_SUFICIENCIA` y se finalizan directo sin orden de compra |
 | `GET /api/v1/purchase-requests/resources` | ✅ | Cambio (21-dic). Nuevos query params opcionales `excludeFinalized=true` y `prioritizeUnclassified=true` para el Panel principal de RMyS |
+| `POST`/`PUT /api/v1/technical-annexes` | ✅ | Cambio (21-dic). `itemAssignments[]` acepta `amount?` y permite dividir una partida en varias distribuciones (cuadrando exacto contra `estimatedAmount`); ya no bloquea cuando hay más distribuciones que partidas |
 
 ---
 
@@ -1697,3 +1698,31 @@ La orden solo existe en Adjudicación directa, que siempre tiene Cuadro Comparat
 **Qué hacer en el front (`sigmas`):**
 - En `purchaseRequestViews.js`, usar `excludeRejected: true`, `excludeFinalized: true` y `prioritizeUnclassified: true` en el Panel principal de `resources` (en lugar de `unclassified: true`).
 - Renombrar `"Consulta por estado"` a `"Historial"` en el menú y el título de `PATHS.HISTORIAL`.
+
+---
+
+## ✅ Prioridad de pendientes en Líder de actividad y Suficiencia (21-dic)
+
+- `GET /api/v1/purchase-requests/leader` y `GET /api/v1/purchase-requests/sufficiency` ahora ordenan primero las solicitudes en etapa `por_validar` ("Te toca decidir") y luego por año/folio descendente y subfolio ascendente.
+- Sin cambios en query params, respuesta ni frontend.
+
+---
+
+## ✅ Anexo Técnico: dividir partidas entre múltiples distribuciones (21-dic)
+
+**Por qué:** una solicitud (original o segmentada) con más distribuciones que partidas no podía generar el Anexo Técnico por el bloqueo `distributionRowIds.length > productItems.length`. Ahora una partida puede desglosarse en una fila por distribución (`BUSINESS_RULES.md`, reglas `AT-09` y `AT-15`).
+
+### Qué cambia
+
+- **Base de datos (`technical_annex_items`):** la llave única `uq_tai_annex_product (technical_annex_id, product_item_id)` cambia a `uq_tai_annex_product_component (technical_annex_id, product_item_id, request_component_id)`. **Requiere recrear la base de datos local y volver a cargar `db/inserts.sql`.**
+- **`POST` y `PUT /api/v1/technical-annexes`:**
+  - Se elimina el rechazo cuando `components.length > productItems.length`.
+  - Cada elemento de `itemAssignments[]` acepta el campo opcional `amount` (`> 0`, máx. 4 decimales).
+  - Si un `productItemId` aparece 1 sola vez, `amount` es opcional (si se envía, debe coincidir exacto con `estimatedAmount`).
+  - Si un `productItemId` aparece 2+ veces (sin repetir el par `productItemId + requestComponentId`), `amount` es obligatorio en cada fila y la suma debe cuadrar exacto a 4 decimales con `product_items.estimated_amount`.
+  - Se mantiene `AT-09`: todas las partidas deben estar cubiertas y cada distribución debe tener al menos 1 fila.
+- **`GET /api/v1/technical-annexes/:id` y Excel (`.xlsx`):** `items[]` y `previewRows[]` pueden incluir varias filas para un mismo `productItemId`, conservando `quantity` y `unitPrice` originales y mostrando el `amount` asignado a cada distribución.
+
+**Qué hacer en el front (`sigmas`):**
+- Quitar el bloqueo de menos partidas que distribuciones en `ResourcesWorkflowSection.jsx` y `TechnicalAnnexPage.jsx`.
+- Permitir dividir una partida entre varias distribuciones en `TechnicalAnnexItemsTable.jsx` y `TechnicalAnnexPage.jsx` capturando el importe por distribución y enviando `amount` en `itemAssignments[]`.

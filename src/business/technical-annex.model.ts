@@ -1,6 +1,6 @@
 import type { PurchaseType } from './purchase-request.model';
 import { TechnicalAnnexValidationError } from './technical-annex.errors';
-import { MONEY_DECIMALS, roundMoney } from './money';
+import { formatMoney, MONEY_DECIMALS, roundMoney } from './money';
 
 export const TECHNICAL_ANNEX_PURCHASE_TYPES: readonly PurchaseType[] = [
   'COMPRA_ADJ_DIRECTA',
@@ -39,6 +39,7 @@ export interface TechnicalAnnexProductReference {
 export interface TechnicalAnnexItemAssignmentInput {
   productItemId: string;
   requestComponentId: string;
+  amount?: number;
 }
 
 export interface TechnicalAnnexHeaderInput {
@@ -159,20 +160,30 @@ export function formatResourceScheduleMonth(
   return `${abbr}-${yearPart.slice(-2)}`;
 }
 
+type ResolvedAssignment = {
+  requestComponentId: string;
+  amount: number | undefined;
+};
+
 function resolveItemAssignments(
   productItems: TechnicalAnnexProductReference[],
   distributionRowIds: string[],
   rawAssignments?: TechnicalAnnexItemAssignmentInput[],
-): Map<string, string> {
+): Map<string, ResolvedAssignment[]> {
   const validDistributionIds = new Set(distributionRowIds);
-  const assignments = new Map<string, string>();
+  const assignmentsByProduct = new Map<string, ResolvedAssignment[]>();
 
-  if (distributionRowIds.length === 1 && (!rawAssignments || rawAssignments.length === 0)) {
+  if (
+    distributionRowIds.length === 1 &&
+    (!rawAssignments || rawAssignments.length === 0)
+  ) {
     const onlyDistributionId = distributionRowIds[0];
     for (const item of productItems) {
-      assignments.set(item.id, onlyDistributionId);
+      assignmentsByProduct.set(item.id, [
+        { requestComponentId: onlyDistributionId, amount: undefined },
+      ]);
     }
-    return assignments;
+    return assignmentsByProduct;
   }
 
   if (!rawAssignments || rawAssignments.length === 0) {
@@ -183,6 +194,7 @@ function resolveItemAssignments(
 
   const validProductIds = new Set(productItems.map((item) => item.id));
   const coveredDistributionIds = new Set<string>();
+  const seenPairs = new Set<string>();
 
   for (const entry of rawAssignments) {
     if (!validProductIds.has(entry.productItemId)) {
@@ -190,21 +202,29 @@ function resolveItemAssignments(
         'Una de las partidas asignadas no pertenece a la solicitud.',
       );
     }
-    if (assignments.has(entry.productItemId)) {
-      throw new TechnicalAnnexValidationError(
-        'Cada partida solo puede asignarse a una distribución presupuestal.',
-      );
-    }
     if (!validDistributionIds.has(entry.requestComponentId)) {
       throw new TechnicalAnnexValidationError(
         'Una de las distribuciones seleccionadas no pertenece a la solicitud.',
       );
     }
-    assignments.set(entry.productItemId, entry.requestComponentId);
+    const pairKey = `${entry.productItemId}:${entry.requestComponentId}`;
+    if (seenPairs.has(pairKey)) {
+      throw new TechnicalAnnexValidationError(
+        'No puedes repetir la misma distribución en una misma partida.',
+      );
+    }
+    seenPairs.add(pairKey);
+
+    const list = assignmentsByProduct.get(entry.productItemId) ?? [];
+    list.push({
+      requestComponentId: entry.requestComponentId,
+      amount: entry.amount,
+    });
+    assignmentsByProduct.set(entry.productItemId, list);
     coveredDistributionIds.add(entry.requestComponentId);
   }
 
-  if (assignments.size !== productItems.length) {
+  if (assignmentsByProduct.size !== productItems.length) {
     throw new TechnicalAnnexValidationError(
       'Todas las partidas de la solicitud deben quedar asignadas a una distribución.',
     );
@@ -216,14 +236,14 @@ function resolveItemAssignments(
     );
   }
 
-  return assignments;
+  return assignmentsByProduct;
 }
 
 /**
  * Valida los campos opcionales y montos globales, y arma los renglones del Anexo Técnico.
- * Los renglones salen de la solicitud y no se capturan: especificaciones =
- * descripción del producto y P.U. = importe estimado ÷ cantidad. Asigna cada partida
- * a una distribución presupuestal y calcula Total = Subtotal + IVA.
+ * Los renglones salen de la solicitud: especificaciones = descripción del producto y
+ * P.U. = importe estimado ÷ cantidad. Cada partida se asigna a una distribución o se
+ * desglosa en varias filas (una por distribución) cuadrando exacto con su importe estimado.
  */
 export function validateAndComputeTechnicalAnnex(
   headerInput: TechnicalAnnexHeaderInput,
@@ -240,13 +260,8 @@ export function validateAndComputeTechnicalAnnex(
       'La solicitud no tiene distribuciones presupuestales para el anexo técnico.',
     );
   }
-  if (distributionRowIds.length > productItems.length) {
-    throw new TechnicalAnnexValidationError(
-      'La solicitud tiene más distribuciones presupuestales que partidas; no es posible asignar al menos una partida a cada distribución.',
-    );
-  }
 
-  const assignmentByProductId = resolveItemAssignments(
+  const assignmentsByProduct = resolveItemAssignments(
     productItems,
     distributionRowIds,
     headerInput.itemAssignments,
@@ -282,22 +297,77 @@ export function validateAndComputeTechnicalAnnex(
     subtotal,
     iva,
     total,
-    items: productItems.map((product) =>
-      computeItemFromProduct(product, assignmentByProductId.get(product.id)!),
+    items: productItems.flatMap((product) =>
+      computeItemsFromProduct(product, assignmentsByProduct.get(product.id)!),
     ),
   };
 }
 
-function computeItemFromProduct(
+function computeItemsFromProduct(
   product: TechnicalAnnexProductReference,
-  requestComponentId: string,
-): ComputedTechnicalAnnexItem {
+  entries: ResolvedAssignment[],
+): ComputedTechnicalAnnexItem[] {
   const unitPrice = roundMoney(product.estimatedAmount / product.quantity);
-  return {
-    productItemId: product.id,
-    requestComponentId,
-    technicalSpecifications: product.description.trim(),
-    unitPrice,
-    amount: roundMoney(product.quantity * unitPrice),
-  };
+  const technicalSpecifications = product.description.trim();
+  const expectedTotal = roundMoney(product.estimatedAmount);
+
+  if (entries.length === 1) {
+    const [entry] = entries;
+    let amount = roundMoney(product.quantity * unitPrice);
+    if (entry.amount !== undefined) {
+      const provided = normalizeMoneyInput(entry.amount, 'El importe asignado');
+      if (provided <= 0) {
+        throw new TechnicalAnnexValidationError(
+          'El importe asignado debe ser mayor a 0.',
+        );
+      }
+      if (provided !== expectedTotal) {
+        throw new TechnicalAnnexValidationError(
+          `El importe asignado a la partida ($${formatMoney(provided)}) debe coincidir con su importe estimado ($${formatMoney(expectedTotal)}).`,
+        );
+      }
+      amount = provided;
+    }
+    return [
+      {
+        productItemId: product.id,
+        requestComponentId: entry.requestComponentId,
+        technicalSpecifications,
+        unitPrice,
+        amount,
+      },
+    ];
+  }
+
+  let sum = 0;
+  const computed: ComputedTechnicalAnnexItem[] = [];
+  for (const entry of entries) {
+    if (entry.amount === undefined) {
+      throw new TechnicalAnnexValidationError(
+        'Cuando una partida se divide entre varias distribuciones, cada fila debe indicar un importe mayor a 0.',
+      );
+    }
+    const amount = normalizeMoneyInput(entry.amount, 'El importe asignado');
+    if (amount <= 0) {
+      throw new TechnicalAnnexValidationError(
+        'El importe asignado de cada distribución debe ser mayor a 0.',
+      );
+    }
+    sum = roundMoney(sum + amount);
+    computed.push({
+      productItemId: product.id,
+      requestComponentId: entry.requestComponentId,
+      technicalSpecifications,
+      unitPrice,
+      amount,
+    });
+  }
+
+  if (sum !== expectedTotal) {
+    throw new TechnicalAnnexValidationError(
+      `La suma de los importes asignados a la partida ($${formatMoney(sum)}) no coincide con su importe estimado ($${formatMoney(expectedTotal)}).`,
+    );
+  }
+
+  return computed;
 }

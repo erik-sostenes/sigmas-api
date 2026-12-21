@@ -83,6 +83,16 @@ export class TechnicalAnnexItemAssignmentDto {
 
   @IsUUID('all', { message: 'requestComponentId debe ser un UUID válido.' })
   requestComponentId: string;
+
+  @IsOptional()
+  @IsNumber(
+    { maxDecimalPlaces: MONEY_DECIMALS },
+    { message: `amount debe tener máximo ${MONEY_DECIMALS} decimales.` },
+  )
+  @Min(MIN_POSITIVE_AMOUNT, {
+    message: 'amount debe ser mayor a 0.',
+  })
+  amount?: number;
 }
 
 // Subtotal obligatorio; los demás campos y la asignación de partidas son opcionales.

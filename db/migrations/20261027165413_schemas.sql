@@ -401,7 +401,7 @@ CREATE TABLE IF NOT EXISTS technical_annex_items (
     technical_specifications VARCHAR(5000) NOT NULL,
     unit_price DECIMAL(14,4) NOT NULL,
     amount DECIMAL(14,4) NOT NULL,
-    UNIQUE KEY uq_tai_annex_product (technical_annex_id, product_item_id),
+    UNIQUE KEY uq_tai_annex_product_component (technical_annex_id, product_item_id, request_component_id),
     KEY idx_tai_product_item (product_item_id),
     KEY idx_tai_request_component (request_component_id),
     CONSTRAINT chk_tai_specifications CHECK (TRIM(technical_specifications) <> ''),
