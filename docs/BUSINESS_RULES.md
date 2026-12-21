@@ -364,7 +364,7 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 
 | ID | Patrón EARS | Regla | Verif. | Origen |
 |---|---|---|---|---|
-| `CC-11` | Ubicuo | Cada Cuadro Comparativo debe asociar de 1 a 3 proveedores distintos seleccionados del catálogo de proveedores activos del sistema. En el Excel, los lugares sin proveedor quedan en blanco. | `T` | Campo formato 11 / Regla 2 / Decisión 20-dic |
+| `CC-11` | Ubicuo | Cada Cuadro Comparativo debe asociar de 1 a 3 proveedores distintos seleccionados del catálogo de proveedores activos del sistema. El Excel siempre lleva los 3 lugares con sus encabezados y líneas; los que no tienen proveedor quedan en blanco. | `T` | Campo formato 11 / Regla 2 / Decisión 20-dic |
 | `CC-12` | Si/entonces | Si la captura del Cuadro Comparativo incluye menos de 1 o más de 3 proveedores, repite un mismo proveedor o referencia un proveedor inexistente o inactivo, entonces el sistema debe rechazar el guardado. | `T` | Regla 2 |
 | `CC-13` | Ubicuo | Para cada artículo cotizado por un proveedor, el sistema debe exigir un costo unitario sin IVA mayor o igual a `$0.00` y menor o igual a `$999,999.9999` (con precisión de 4 decimales) y calcular automáticamente el costo total de línea como `cantidad × costo_unitario` redondeado a 4 decimales. | `T` | Campo formato 12 / Regla 3 |
 | `CC-14` | Donde | Donde un proveedor no cotice un artículo específico, el sistema debe permitir registrarlo como "no cotizado" (costo unitario `NULL`), aportando `$0.00` al importe de ese proveedor. | `T` | Evidencia folio `00267` / Regla 2 |

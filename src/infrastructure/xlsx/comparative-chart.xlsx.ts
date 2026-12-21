@@ -5,6 +5,7 @@ import type {
   ComparativeChartDetailView,
 } from '../../business/comparative-chart.ports';
 import {
+  CHART_MAX_PROVIDERS,
   EVALUATION_CRITERIA,
   EVALUATION_CRITERION_LABELS,
 } from '../../business/comparative-chart.model';
@@ -42,6 +43,19 @@ function width(col: number): number {
   return COLUMN_WIDTHS[col - 1];
 }
 
+// Lugar de proveedor en el formato; null si el cuadro tiene menos de 3.
+type ChartSlot = ComparativeChartColumnView | null;
+
+// El formato siempre lleva los 3 lugares con sus encabezados y líneas; los
+// que no tienen proveedor quedan en blanco (CC-11).
+function chartSlots(columns: ComparativeChartColumnView[]): ChartSlot[] {
+  return Array.from(
+    { length: CHART_MAX_PROVIDERS },
+    (_, index) =>
+      columns.find((column) => column.position === index + 1) ?? null,
+  );
+}
+
 function describe(ref: RequestHeaderRef): string {
   return ref.code === ref.name ? ref.name : `${ref.code} · ${ref.name}`;
 }
@@ -53,7 +67,7 @@ export class ComparativeChartXlsx {
       'Cuadro comparativo',
       COLUMN_WIDTHS,
     );
-    const columns = [...chart.columns].sort((a, b) => a.position - b.position);
+    const columns = chartSlots(chart.columns);
 
     let row = addPlaceholder(sheet, 1, HEADER_PLACEHOLDER_TEXT) + 1;
     row = this.writeRequestData(sheet, row, chart) + 1;
@@ -118,7 +132,7 @@ export class ComparativeChartXlsx {
     sheet: Worksheet,
     row: number,
     chart: ComparativeChartDetailView,
-    columns: ComparativeChartColumnView[],
+    columns: ChartSlot[],
   ): number {
     const headerEnd = row + 2;
     [
@@ -148,7 +162,7 @@ export class ComparativeChartXlsx {
         row: row + 1,
         col,
         toCol: col + 1,
-        value: column.provider.name,
+        value: column?.provider.name ?? null,
         header: true,
       });
       setCell(sheet, {
@@ -196,6 +210,16 @@ export class ComparativeChartXlsx {
       });
       columns.forEach((column, index) => {
         const col = providerCol(index);
+        if (!column) {
+          setCell(sheet, { row: current, col, value: null, bordered: true });
+          setCell(sheet, {
+            row: current,
+            col: col + 1,
+            value: null,
+            bordered: true,
+          });
+          return;
+        }
         const quote = column.items.find((q) => q.productItemId === item.id);
         if (!quote || quote.unitCost === null) {
           setCell(sheet, {
@@ -242,7 +266,7 @@ export class ComparativeChartXlsx {
         setCell(sheet, {
           row: current,
           col: col + 1,
-          value: column[line.key],
+          value: column ? column[line.key] : null,
           money: true,
           bordered: true,
           bold: line.key === 'total',
@@ -258,7 +282,7 @@ export class ComparativeChartXlsx {
     sheet: Worksheet,
     row: number,
     chart: ComparativeChartDetailView,
-    columns: ComparativeChartColumnView[],
+    columns: ChartSlot[],
   ): number {
     setCell(sheet, {
       row,
@@ -272,7 +296,7 @@ export class ComparativeChartXlsx {
         row,
         col,
         toCol: col + 1,
-        value: column.provider.name,
+        value: column?.provider.name ?? null,
         header: true,
       });
     });
@@ -288,7 +312,7 @@ export class ComparativeChartXlsx {
       const observations: { text: string; width: number }[] = [];
       columns.forEach((column, index) => {
         const col = providerCol(index);
-        const evaluation = column.evaluations.find(
+        const evaluation = column?.evaluations.find(
           (e) => e.criterion === criterion,
         );
         setCell(sheet, {
@@ -326,7 +350,7 @@ export class ComparativeChartXlsx {
         row: current,
         col,
         toCol: col + 1,
-        value: column.totalScore,
+        value: column?.totalScore ?? null,
         bold: true,
         bordered: true,
         horizontal: 'center',
@@ -357,10 +381,10 @@ export class ComparativeChartXlsx {
     sheet: Worksheet,
     row: number,
     chart: ComparativeChartDetailView,
-    columns: ComparativeChartColumnView[],
+    columns: ChartSlot[],
   ): number {
     const awarded = columns.find(
-      (column) => column.provider.id === chart.awardedProviderId,
+      (column) => column?.provider.id === chart.awardedProviderId,
     );
     const lines: { label: string; value: string }[] = [
       { label: 'PROVEEDOR ADJUDICADO', value: awarded?.provider.name ?? '' },
