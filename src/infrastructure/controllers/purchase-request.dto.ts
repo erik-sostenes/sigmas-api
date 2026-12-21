@@ -18,6 +18,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
+import { MIN_POSITIVE_AMOUNT, MONEY_DECIMALS } from '../../business/money';
 import {
   MAX_PRODUCT_QUANTITY,
   PRODUCT_DESCRIPTION_MAX_LENGTH,
@@ -60,10 +61,9 @@ export class CreateRequestComponentDto {
   fundingSourceId: number;
 
   @IsNumber(
-    { maxDecimalPlaces: 2 },
+    { maxDecimalPlaces: MONEY_DECIMALS },
     {
-      message:
-        'requestComponents.estimatedAmount debe tener máximo 2 decimales.',
+      message: `requestComponents.estimatedAmount debe tener máximo ${MONEY_DECIMALS} decimales.`,
     },
   )
   @Min(0, {
@@ -101,10 +101,14 @@ export class CreateProductItemDto {
   description: string;
 
   @IsNumber(
-    { maxDecimalPlaces: 2 },
-    { message: 'productItems.estimatedAmount debe tener máximo 2 decimales.' },
+    { maxDecimalPlaces: MONEY_DECIMALS },
+    {
+      message: `productItems.estimatedAmount debe tener máximo ${MONEY_DECIMALS} decimales.`,
+    },
   )
-  @Min(0.01, { message: 'productItems.estimatedAmount debe ser mayor a 0.' })
+  @Min(MIN_POSITIVE_AMOUNT, {
+    message: 'productItems.estimatedAmount debe ser mayor a 0.',
+  })
   estimatedAmount: number;
 }
 
@@ -292,8 +296,8 @@ export class ComponentFinalAmountDto {
   requestComponentId: string;
 
   @IsNumber(
-    { maxDecimalPlaces: 2 },
-    { message: 'finalAmount debe tener máximo 2 decimales.' },
+    { maxDecimalPlaces: MONEY_DECIMALS },
+    { message: `finalAmount debe tener máximo ${MONEY_DECIMALS} decimales.` },
   )
   @Min(0, { message: 'finalAmount debe ser mayor o igual a 0.' })
   finalAmount: number;
@@ -314,15 +318,15 @@ export class RegisterFinalAwardDto extends SendToSufficiencyDto {
   awardedProviderId: number;
 
   @IsNumber(
-    { maxDecimalPlaces: 2 },
-    { message: 'finalSubtotal debe tener máximo 2 decimales.' },
+    { maxDecimalPlaces: MONEY_DECIMALS },
+    { message: `finalSubtotal debe tener máximo ${MONEY_DECIMALS} decimales.` },
   )
-  @Min(0.01, { message: 'finalSubtotal debe ser mayor a 0.' })
+  @Min(MIN_POSITIVE_AMOUNT, { message: 'finalSubtotal debe ser mayor a 0.' })
   finalSubtotal: number;
 
   @IsNumber(
-    { maxDecimalPlaces: 2 },
-    { message: 'finalIva debe tener máximo 2 decimales.' },
+    { maxDecimalPlaces: MONEY_DECIMALS },
+    { message: `finalIva debe tener máximo ${MONEY_DECIMALS} decimales.` },
   )
   @Min(0, { message: 'finalIva debe ser mayor o igual a 0.' })
   finalIva: number;

@@ -206,7 +206,7 @@ export class TechnicalAnnexRepository
        INNER JOIN users u ON u.id = pr.requested_by
        INNER JOIN departments d ON d.id = u.department_id
        WHERE ${whereSql}
-       ORDER BY ta.updated_at DESC, pr.request_number DESC
+       ORDER BY ta.updated_at DESC, pr.request_year DESC, pr.request_number DESC
        LIMIT ? OFFSET ?`,
       [...whenParams, ...params, query.limit, offset],
     );

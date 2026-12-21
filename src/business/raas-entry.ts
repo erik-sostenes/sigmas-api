@@ -1,4 +1,4 @@
-import { formatMoney, roundMoney } from './money';
+import { formatMoney, MONEY_DECIMALS } from './money';
 import { InvalidPurchaseRequestError } from './purchase-request.errors';
 import { isCalendarDate } from './report-period';
 
@@ -10,11 +10,16 @@ type RaasPaymentMethod = (typeof RAAS_PAYMENT_METHODS)[number];
 
 const RAAS_ENTRY_TEXT_MAX_LENGTH = 255;
 const RAAS_PENALTY_PERCENTAGE_MAX = 100;
-// Importe más alto que cabe en DECIMAL(12,2).
-const RAAS_ENTRY_MAX_AMOUNT = 9999999999.99;
+// Importe más alto que cabe en DECIMAL(14,4).
+const RAAS_ENTRY_MAX_AMOUNT = 9999999999.9999;
+// El porcentaje de penalización conserva 2 decimales.
+const PERCENTAGE_DECIMALS = 2;
 
 export type RaasEntryFieldType =
-  'text' | 'date' | 'money' | 'percentage' | 'paymentMethod';
+  'text' | 'date' | 'money' | 'percentage' | 'paymentMethod' | 'check';
+
+// Nombre del campo de la cuenta bancaria; es la del instituto, no la del proveedor.
+export const INSTITUTE_BANK_ACCOUNT_LABEL = 'Cuenta bancaria del ITSOEH';
 
 interface RaasEntryField {
   key: string;
@@ -84,129 +89,129 @@ export const RAAS_ENTRY_FIELDS = [
     column: 'AL',
     type: 'paymentMethod',
   },
-  { key: 'completionStatus', label: 'Completo', column: 'AN', type: 'text' },
-  { key: 'invoiceDate', label: 'Fecha de factura', column: 'AP', type: 'date' },
+  { key: 'invoiceDate', label: 'Fecha de factura', column: 'AO', type: 'date' },
   {
     key: 'invoiceFolio',
     label: 'Folio de factura',
-    column: 'AQ',
+    column: 'AP',
     type: 'text',
   },
   {
     key: 'invoiceNumber',
     label: 'Número de factura',
-    column: 'AR',
+    column: 'AQ',
     type: 'text',
   },
   {
     key: 'invoiceFiscalFolio',
     label: 'Folio fiscal',
-    column: 'AS',
+    column: 'AR',
     type: 'text',
   },
   {
     key: 'financialResourcesDeliveryDate',
     label: 'Fecha de entrega a Recursos Financieros',
-    column: 'AZ',
-    type: 'date',
-  },
-  {
-    key: 'planningDeliveryDate',
-    label: 'Fecha de entrega a Planeación',
-    column: 'BA',
+    column: 'AY',
     type: 'date',
   },
   {
     key: 'contractSigningDate',
     label: 'Fecha de contrato',
-    column: 'BB',
+    column: 'AZ',
     type: 'date',
   },
   {
     key: 'contractExpirationDate',
     label: 'Fecha de vencimiento del contrato',
-    column: 'BC',
+    column: 'BA',
     type: 'date',
   },
   {
     key: 'goodsDeliveryDate',
     label: 'Fecha de entrega del bien o servicio',
-    column: 'BD',
+    column: 'BB',
     type: 'date',
   },
   {
     key: 'advanceAmount',
     label: 'Monto de anticipo',
-    column: 'BE',
+    column: 'BC',
     type: 'money',
   },
-  { key: 'paymentPolicy', label: 'Póliza', column: 'BF', type: 'text' },
+  { key: 'paymentPolicy', label: 'Póliza', column: 'BD', type: 'text' },
+  { key: 'paymentDate', label: 'Fecha del pago', column: 'BG', type: 'date' },
   {
-    key: 'paymentAmount',
-    label: 'Monto del pago',
-    column: 'BG',
-    type: 'money',
+    key: 'instituteBankAccount',
+    label: INSTITUTE_BANK_ACCOUNT_LABEL,
+    column: 'BH',
+    type: 'text',
   },
-  { key: 'paymentDate', label: 'Fecha del pago', column: 'BH', type: 'date' },
   {
     key: 'penaltyPercentage',
     label: 'Penalización (%)',
-    column: 'BJ',
+    column: 'BI',
     type: 'percentage',
   },
   {
     key: 'penaltyAmount',
     label: 'Penalización ($)',
-    column: 'BK',
+    column: 'BJ',
     type: 'money',
   },
   {
     key: 'advanceGuaranteeAmount',
     label: 'Garantía de anticipo',
-    column: 'BL',
+    column: 'BK',
     type: 'money',
   },
   {
     key: 'hiddenDefectsGuaranteeAmount',
     label: 'Garantía de vicios ocultos',
-    column: 'BM',
+    column: 'BL',
     type: 'money',
   },
   {
     key: 'performanceGuaranteeAmount',
     label: 'Garantía de cumplimiento de contrato',
-    column: 'BN',
+    column: 'BM',
     type: 'money',
   },
-  {
-    key: 'committedAmount',
-    label: 'Comprometido',
-    column: 'BO',
-    type: 'money',
-  },
-  { key: 'accruedAmount', label: 'Devengado', column: 'BP', type: 'money' },
-  { key: 'paidAmount', label: 'Pagado', column: 'BQ', type: 'money' },
+  { key: 'committed', label: 'Comprometido', column: 'BN', type: 'check' },
+  { key: 'accrued', label: 'Devengado', column: 'BO', type: 'check' },
+  { key: 'paid', label: 'Pagado', column: 'BP', type: 'check' },
 ] as const satisfies readonly RaasEntryField[];
 
 export type RaasEntryKey = (typeof RAAS_ENTRY_FIELDS)[number]['key'];
 
-// Texto, fecha 'YYYY-MM-DD', importe o porcentaje; null si no se ha capturado.
-export type RaasEntryValue = string | number | null;
+// Texto, fecha 'YYYY-MM-DD', importe o porcentaje (null si no se ha
+// capturado), o casilla marcada o no.
+export type RaasEntryValue = string | number | boolean | null;
 export type RaasEntry = Record<RaasEntryKey, RaasEntryValue>;
 
-// Entrada sin capturar: todos los campos en null.
+type RaasEntryFieldDefinition = (typeof RAAS_ENTRY_FIELDS)[number];
+
+// Una casilla sin marcar es que aún no; no es un dato que falte.
+function isCheckField(field: RaasEntryFieldDefinition): boolean {
+  return field.type === 'check';
+}
+
+// Entrada sin capturar: campos en null y casillas sin marcar.
 export function emptyRaasEntry(): RaasEntry {
   return Object.fromEntries(
-    RAAS_ENTRY_FIELDS.map((field) => [field.key, null]),
+    RAAS_ENTRY_FIELDS.map((field) => [
+      field.key,
+      isCheckField(field) ? false : null,
+    ]),
   ) as RaasEntry;
 }
 
-// Cuántos campos faltan por capturar; la bandeja del RAAS lo muestra por solicitud.
+// Cuántos campos faltan por capturar; la bandeja del RAAS lo muestra por
+// solicitud. Las casillas no cuentan.
 export function countPendingRaasEntryFields(entry: RaasEntry): number {
-  return RAAS_ENTRY_FIELDS.filter((field) => entry[field.key] === null).length;
+  return RAAS_ENTRY_FIELDS.filter(
+    (field) => !isCheckField(field) && entry[field.key] === null,
+  ).length;
 }
-
-type RaasEntryFieldDefinition = (typeof RAAS_ENTRY_FIELDS)[number];
 
 const RAAS_ENTRY_KEYS = new Set<string>(
   RAAS_ENTRY_FIELDS.map((field) => field.key),
@@ -252,23 +257,36 @@ function parsePaymentMethod(
 }
 
 // Mensaje de cada tipo numérico cuando el valor no es válido.
-const MONEY_RULE = `debe ser un importe entre ${formatMoney(0)} y ${formatMoney(RAAS_ENTRY_MAX_AMOUNT)} con máximo 2 decimales.`;
-const PERCENTAGE_RULE = `debe ser un porcentaje entre 0 y ${RAAS_PENALTY_PERCENTAGE_MAX} con máximo 2 decimales.`;
+const MONEY_RULE = `debe ser un importe entre ${formatMoney(0)} y ${formatMoney(RAAS_ENTRY_MAX_AMOUNT)} con máximo ${MONEY_DECIMALS} decimales.`;
+const PERCENTAGE_RULE = `debe ser un porcentaje entre 0 y ${RAAS_PENALTY_PERCENTAGE_MAX} con máximo ${PERCENTAGE_DECIMALS} decimales.`;
 
 function parseAmount(
   field: RaasEntryFieldDefinition,
   value: unknown,
   max: number,
+  decimals: number,
   rule: string,
 ): number {
+  const factor = 10 ** decimals;
   if (
     typeof value !== 'number' ||
     !Number.isFinite(value) ||
     value < 0 ||
     value > max ||
-    roundMoney(value) !== value
+    Math.round(value * factor) / factor !== value
   ) {
     throw invalidField(field, rule);
+  }
+  return value;
+}
+
+// Ausente o null es sin marcar.
+function parseCheck(field: RaasEntryFieldDefinition, value: unknown): boolean {
+  if (value === undefined || value === null) {
+    return false;
+  }
+  if (typeof value !== 'boolean') {
+    throw invalidField(field, 'debe ser verdadero o falso.');
   }
   return value;
 }
@@ -277,6 +295,9 @@ function parseFieldValue(
   field: RaasEntryFieldDefinition,
   value: unknown,
 ): RaasEntryValue {
+  if (field.type === 'check') {
+    return parseCheck(field, value);
+  }
   if (value === undefined || value === null) {
     return null;
   }
@@ -292,19 +313,27 @@ function parseFieldValue(
     case 'paymentMethod':
       return parsePaymentMethod(field, value);
     case 'money':
-      return parseAmount(field, value, RAAS_ENTRY_MAX_AMOUNT, MONEY_RULE);
+      return parseAmount(
+        field,
+        value,
+        RAAS_ENTRY_MAX_AMOUNT,
+        MONEY_DECIMALS,
+        MONEY_RULE,
+      );
     case 'percentage':
       return parseAmount(
         field,
         value,
         RAAS_PENALTY_PERCENTAGE_MAX,
+        PERCENTAGE_DECIMALS,
         PERCENTAGE_RULE,
       );
   }
 }
 
 // Valida lo que captura Recursos Materiales. Un campo ausente o vacío se
-// guarda como null; un campo que no es del RAAS se rechaza.
+// guarda como null (una casilla, sin marcar); un campo que no es del RAAS se
+// rechaza.
 export function parseRaasEntry(raw: Record<string, unknown>): RaasEntry {
   const unknownKey = Object.keys(raw).find((key) => !RAAS_ENTRY_KEYS.has(key));
   if (unknownKey) {

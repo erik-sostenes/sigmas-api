@@ -38,6 +38,8 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 | `GET .../mine/:id/xlsx` y `POST`/`PUT /api/v1/comparative-charts` | ✅ | Corrección (15-dic). La FECHA del Excel y la fecha por omisión del Cuadro Comparativo salen en la hora de México |
 | Todas las respuestas con fechas y horas (`createdAt`, `history[].createdAt`, etc.) | ✅ | Corrección (15-dic). Ya no llegan recorridas cuando la base y la API corren en zonas horarias distintas |
 | `POST`/`PUT /api/v1/purchase-requests`, `POST`/`PUT /api/v1/comparative-charts` y `POST /api/v1/purchase-orders` | ✅ | Validación nueva (16-dic). El precio unitario no puede pasar de $999,999.99. Responde 400 |
+| `folio` en todas las respuestas y en los Excel | ✅ | Cambio (20-dic). Folio con al menos 3 dígitos (`001`) que se reinicia cada año; en el RAAS se escribe como texto |
+| Todos los importes (body y respuestas) | ✅ | Cambio (20-dic). El dinero acepta hasta 4 decimales; el precio unitario máximo es $999,999.9999 |
 | `GET /api/v1/purchase-requests/resources/raas` y `/xlsx` | ✅ | Nuevo (16-dic). Bandeja JSON y descarga Excel del RAAS por periodo (`recursos_materiales`) |
 | `GET /api/v1/purchase-requests/resources/raas/preview` | ✅ | Nuevo (17-dic). La hoja del RAAS como datos, para la vista previa antes de descargar (`recursos_materiales`) |
 | `PUT /api/v1/purchase-requests/resources/:id/raas-entry` | ✅ | Nuevo (17-dic). Captura de los datos manuales del RAAS por solicitud (`recursos_materiales`) |
@@ -175,7 +177,7 @@ Hay otros dos formatos que no vienen de los errores de negocio:
 ```
 
 - `estimatedAmount` de un producto es el **importe total de la línea, con impuestos incluidos**. No es un precio unitario.
-- La suma de `requestComponents[].estimatedAmount` tiene que ser igual a la suma de `productItems[].estimatedAmount`, con tolerancia de $0.01.
+- La suma de `requestComponents[].estimatedAmount` tiene que ser igual a la suma de `productItems[].estimatedAmount`, exacta a 4 decimales (sin tolerancia desde el 20-dic).
 
 **Respuesta:** `201 { "id": "<uuid>" }`
 
@@ -576,7 +578,7 @@ Cada solicitud ahora incluye:
 | `PATCH /api/v1/purchase-requests/resources/:id/counter-purchase`   | Capturar proveedor e importe en mostrador | **Eliminado el 18-dic** (ver "Compra de mostrador con registro final"). Body `{ awardedProviderId, totalAmountFinal }`. Solo en `EN_REVISION_RECURSOS` con `COMPRA_MOSTRADOR`                                                                                                                |
 | `POST /api/v1/purchase-requests/resources/:id/send-to-sufficiency` | Enviar a 2ª validación de Suficiencia     | Body `{ componentFinalAmounts? }`. Pasa a `PENDIENTE_APROBACION_SUFICIENCIA`, fija `product_items.final_amount`, `awarded_provider_id`, desglose fiscal y `total_amount_final`                                       |
 | `GET /api/v1/comparative-charts`                                   | Bandeja de cuadros comparativos           | Filtros `status`, `statusGroup`, `search`, `page`, `limit`. Regresa `data`, `meta` y `summary`                                                                                                                       |
-| `GET /api/v1/comparative-charts/:id`                               | Detalle completo de cuadro comparativo    | Incluye `request` (`PurchaseRequestView`) y `columns` (3 proveedores con cotizaciones y evaluaciones)                                                                                                                |
+| `GET /api/v1/comparative-charts/:id`                               | Detalle completo de cuadro comparativo    | Incluye `request` (`PurchaseRequestView`) y `columns` (de 1 a 3 proveedores con cotizaciones y evaluaciones)                                                                                                         |
 | `POST /api/v1/comparative-charts`                                  | Guardar cuadro comparativo completo       | Sin borradores parciales (`CC-04`). Mantiene la solicitud en `EN_REVISION_RECURSOS` (`CC-06`)                                                                                                                        |
 | `PUT /api/v1/comparative-charts/:id`                               | Actualizar cuadro comparativo             | Solo permitido en `EN_REVISION_RECURSOS` (`CC-05`). En otro estado responde `409 ComparativeChartReadOnlyError`                                                                                                      |
 | `DELETE /api/v1/comparative-charts/:id`                            | Eliminar cuadro comparativo               | Solo permitido en `EN_REVISION_RECURSOS` (`CC-05`). Desbloquea segmentación y cambio de modalidad (`CC-32`)                                                                                                          |
@@ -838,7 +840,7 @@ La respuesta tiene la forma de siempre: `{ "statusCode", "error", "message" }`.
 
 **Reglas y validaciones:**
 
-- Aplica exactamente las mismas validaciones de creación (al menos 1 norma ISO, al menos 1 fila de distribución, al menos 1 producto, actividad perteneciente al componente y con líder activo actual, sin combinaciones duplicadas y suma de importes de `requestComponents` igual a suma de `productItems` con tolerancia de `$0.01`).
+- Aplica exactamente las mismas validaciones de creación (al menos 1 norma ISO, al menos 1 fila de distribución, al menos 1 producto, actividad perteneciente al componente y con líder activo actual, sin combinaciones duplicadas y suma de importes de `requestComponents` igual a suma de `productItems` cuadre exacto a 4 decimales).
 - En folios o subfolios segmentados (`565`, `565-1`), la edición aplica de forma independiente a ese folio y la suma de actividades debe cuadrar con los productos propios de ese folio/subfolio.
 - Reemplaza ISOs, `request_components` (todas reiniciadas a `leaderStatus: "PENDIENTE"`, `leaderDecidedAt: null`, `finalAmount: 0` y asignadas al líder activo actual de cada actividad) y `product_items` (con `finalAmount: 0`).
 - Conserva intacto el historial previo (`ON DELETE SET NULL` en `request_component_id`) y agrega un nuevo evento en `history` con `decision: "REENVIADO"`, `statusBefore: <RECHAZA_*>`, `statusAfter: "SOLICITADO"`, `justification: null` y el usuario solicitante.
@@ -1310,17 +1312,17 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
           "name": "Proveedor 1",
           "rfc": "AAA010101AAA",
           "email": "ventas@proveedor.test",
-          "clabe": "012180001234567890",
           "taxAddress": { "calle": "Juárez", "codigo_postal": "42000" }
         },
         "deliveryDate": "2026-03-05",
+        "paymentSubtotal": 1000.01,
         "contractAmount": 1160.01,
         "retentionIsr": 0,
         "federal": 580,
         "fiscal": 580.01,
         "ownIncome": null,
-        "entry": { "budgetBranch": "11", "contractNumber": null, "paymentMethod": "PPD", "...": null },
-        "pendingEntryFields": 32
+        "entry": { "budgetBranch": "11", "contractNumber": null, "paymentMethod": "PPD", "committed": false, "...": null },
+        "pendingEntryFields": 27
       }
     ]
   }
@@ -1329,9 +1331,9 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
 - `administrativeUnit`, `component` y `activity` traen `"VARIOS"` cuando hay más de uno.
 - `modality` es `"Ad"`, `"ICTP"`, `"LP"` o `null` si todavía no tiene tipo de compra.
 - `marketStudy` trae hasta 3 proveedores del Cuadro Comparativo por posición. En Mostrador es el proveedor adjudicado. Sin Cuadro, viene vacío.
-- Mientras no haya monto final, `contractedProvider`, `contractAmount`, `retentionIsr`, `federal`, `fiscal` y `ownIncome` vienen en `null`.
-- Federal/Fiscal se divide a la mitad entre `federal` y `fiscal`; el centavo impar va a `fiscal`.
-- `entry` trae los 34 campos capturados (mismo formato que la respuesta del `PUT .../raas-entry`) y `pendingEntryFields` cuántos siguen vacíos.
+- Mientras no haya monto final, `contractedProvider`, `paymentSubtotal`, `contractAmount`, `retentionIsr`, `federal`, `fiscal` y `ownIncome` vienen en `null`.
+- Federal/Fiscal se divide a la mitad entre `federal` y `fiscal`; la unidad mínima impar (`0.0001`) va a `fiscal`.
+- `entry` trae los 32 campos capturados (mismo formato que la respuesta del `PUT .../raas-entry`) y `pendingEntryFields` cuántos de los 29 que no son casilla siguen vacíos.
 - Si no hay solicitudes en el periodo, responde `200` con `rows: []`.
 - **Errores:**
   - `400 Bad Request`: falta una fecha, no es válida o la inicial es posterior a la final. El `message` se puede mostrar tal cual ("La fecha inicial no puede ser posterior a la fecha final.").
@@ -1340,12 +1342,12 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
 ### Nuevo: `GET /api/v1/purchase-requests/resources/raas/xlsx?startDate=YYYY-MM-DD&endDate=YYYY-MM-DD`
 
 - Mismos permisos, query params y errores que el JSON.
-- Responde el archivo `RAAS_{startDate}_{endDate}.xlsx`, idéntico a la hoja trimestral del RAAS (82 columnas, encabezado de 3 renglones), con los datos capturados en sus columnas. La hoja se llama como el trimestre (`ENE-MAR`, …) si el periodo es uno exacto; si no, `RAAS`.
+- Responde el archivo `RAAS_{startDate}_{endDate}.xlsx`, con la hoja trimestral del RAAS (81 columnas, encabezado de 3 renglones), con los datos capturados en sus columnas. La hoja se llama como el trimestre (`ENE-MAR`, …) si el periodo es uno exacto; si no, `RAAS`.
 
 ### Nuevo: `GET /api/v1/purchase-requests/resources/raas/preview?startDate=YYYY-MM-DD&endDate=YYYY-MM-DD`
 
 - Mismos permisos, query params y errores que el JSON.
-- **Por qué es un endpoint aparte:** la vista previa necesita el encabezado y las 82 columnas; meterlos en el JSON de la bandeja haría pesada cada carga aunque nadie la abra. Sale del mismo código que el Excel, así los dos muestran lo mismo (`RA-17`).
+- **Por qué es un endpoint aparte:** la vista previa necesita el encabezado y las 81 columnas; meterlos en el JSON de la bandeja haría pesada cada carga aunque nadie la abra. Sale del mismo código que el Excel, así los dos muestran lo mismo (`RA-17`).
 - Respuesta:
   ```json
   {
@@ -1354,7 +1356,7 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
     "columns": [
       { "letter": "A", "width": 46.71, "format": null },
       { "letter": "P", "width": 11.43, "format": "date" },
-      { "letter": "BJ", "width": 11.43, "format": "percentage" }
+      { "letter": "BI", "width": 11.43, "format": "percentage" }
     ],
     "header": [
       { "row": 1, "column": 2, "rowSpan": 1, "colSpan": 7, "text": "CLAVE PRESUPUESTAL", "fill": "#D9E2F3", "vertical": false },
@@ -1363,7 +1365,7 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
     "rows": [["CARPETAS; HOJAS", 2026, "FEBRERO", null, "…"]]
   }
   ```
-  - `columns` trae las 82 columnas en orden (A a CD). `format` es `text`, `date`, `money`, `percentage` o `null` (sin formato).
+  - `columns` trae las 81 columnas en orden (A a CC). `format` es `text`, `date`, `money`, `percentage` o `null` (sin formato).
   - `header` trae cada bloque del encabezado con su renglón y columna (desde 1) y cuántos renglones y columnas abarca. Las celdas del encabezado que no están en ningún bloque van en blanco. `fill` es el color de fondo o `null`; `vertical` indica texto girado.
   - `rows` trae una lista por solicitud con un valor por columna, en el mismo orden que `columns`. Fechas `"YYYY-MM-DD"`, importes como número y `null` en lo vacío.
 
@@ -1371,26 +1373,26 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
 
 - Solo usuarios activos con rol `recursos_materiales`. Sirve para cualquier solicitud, en cualquier estado.
 - Lo ya capturado no se pide aparte: viene en `entry` de cada fila de `GET .../resources/raas`.
-- Body: `{ "entry": { ...campos } }`, con los 34 campos. Fechas `"YYYY-MM-DD"`, importes y porcentaje como número, el resto como texto:
+- Body: `{ "entry": { ...campos } }`, con los 32 campos. Fechas `"YYYY-MM-DD"`, importes y porcentaje como número, casillas como `true` o `false`, el resto como texto:
   ```json
   {
     "budgetBranch": "11", "budgetUnit": null, "budgetCategory": null, "expenseObject": null, "budgetProject": null,
     "authorizationLetterNumber": null, "contractNumber": "C-12/2026", "contractDate": "2026-02-28",
     "validityStartDate": null, "validityEndDate": null, "legalRepresentative": null,
-    "paymentMethod": "PPD", "completionStatus": null, "invoiceDate": null, "invoiceFolio": null,
-    "invoiceNumber": null, "invoiceFiscalFolio": null, "financialResourcesDeliveryDate": null,
-    "planningDeliveryDate": null, "contractSigningDate": null, "contractExpirationDate": null,
-    "goodsDeliveryDate": null, "advanceAmount": 1500.1, "paymentPolicy": null, "paymentAmount": null,
-    "paymentDate": null, "penaltyPercentage": 12.5, "penaltyAmount": null, "advanceGuaranteeAmount": null,
-    "hiddenDefectsGuaranteeAmount": null, "performanceGuaranteeAmount": null, "committedAmount": null,
-    "accruedAmount": null, "paidAmount": null
+    "paymentMethod": "PPD", "invoiceDate": null, "invoiceFolio": null, "invoiceNumber": null,
+    "invoiceFiscalFolio": null, "financialResourcesDeliveryDate": null, "contractSigningDate": null,
+    "contractExpirationDate": null, "goodsDeliveryDate": null, "advanceAmount": 1500.1,
+    "paymentPolicy": null, "paymentDate": null, "instituteBankAccount": "0123456789",
+    "penaltyPercentage": 12.5, "penaltyAmount": null, "advanceGuaranteeAmount": null,
+    "hiddenDefectsGuaranteeAmount": null, "performanceGuaranteeAmount": null,
+    "committed": true, "accrued": false, "paid": false
   }
   ```
 - Columna del Excel y tipo de cada campo: `BUSINESS_RULES.md`, sección 17.4.
-- Reemplaza la captura completa: un campo ausente, `null` o `""` se guarda vacío. El texto se guarda sin espacios al inicio ni al final.
-- Responde `200` con la captura guardada: los 34 campos, con `null` en los vacíos.
+- Reemplaza la captura completa: un campo ausente, `null` o `""` se guarda vacío (una casilla, sin marcar). El texto se guarda sin espacios al inicio ni al final.
+- Responde `200` con la captura guardada: los 32 campos, con `null` en los vacíos y `true` o `false` en las casillas.
 - **Errores:**
-  - `400 Bad Request` si el `id` no es UUID, o con un `message` que se puede mostrar tal cual si un campo no es válido, por ejemplo: `Fecha del contrato debe ser una fecha válida (AAAA-MM-DD).`, `Método de pago debe ser PPD o PUE.`, `Penalización (%) debe ser un porcentaje entre 0 y 100 con máximo 2 decimales.`, `Monto de anticipo debe ser un importe entre $0.00 y $9,999,999,999.99 con máximo 2 decimales.`, `RM (Ramo) no puede exceder 255 caracteres.`, `El campo 'otro' no pertenece al RAAS.` o `entry debe ser un objeto con los datos del RAAS.`
+  - `400 Bad Request` si el `id` no es UUID, o con un `message` que se puede mostrar tal cual si un campo no es válido, por ejemplo: `Fecha del contrato debe ser una fecha válida (AAAA-MM-DD).`, `Método de pago debe ser PPD o PUE.`, `Penalización (%) debe ser un porcentaje entre 0 y 100 con máximo 2 decimales.`, `Monto de anticipo debe ser un importe entre $0.00 y $9,999,999,999.9999 con máximo 4 decimales.`, `Comprometido debe ser verdadero o falso.`, `RM (Ramo) no puede exceder 255 caracteres.`, `El campo 'otro' no pertenece al RAAS.` o `entry debe ser un objeto con los datos del RAAS.`
   - `403 Forbidden`: sin rol `recursos_materiales`.
   - `404 Not Found`: la solicitud no existe.
 
@@ -1401,7 +1403,7 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
 
 **Base de datos:** tabla nueva `raas_entries` en la migración inicial (una fila por solicitud, una columna por campo capturado). Hay que bajar y volver a subir la base y recargar `db/inserts.sql`.
 
-**Qué hacer en el front (`sigmas`):** agregar al menú de Recursos Materiales la página "Reporte RAAS". Lleva el mismo selector de periodo que el Reporte de Evaluación y el botón `"Vista previa"`, que abre la hoja con `GET .../resources/raas/preview` y, dentro, el botón `"Descargar Excel"` (`GET .../resources/raas/xlsx`, `responseType: 'blob'` y `descargarArchivo`). Debajo va la tabla de solicitudes del periodo con `GET .../resources/raas`, sin recalcular nada, con estado vacío cuando `rows` venga vacío. Cada fila muestra cuántos datos faltan (`pendingEntryFields`) y tiene "Agregar información", que abre un panel lateral con los 34 campos (toma lo guardado de `entry` y guarda con `PUT .../resources/:id/raas-entry`) y muestra el `message` del `400` tal cual.
+**Qué hacer en el front (`sigmas`):** agregar al menú de Recursos Materiales la página "Reporte RAAS". Lleva el mismo selector de periodo que el Reporte de Evaluación y el botón `"Vista previa"`, que abre la hoja con `GET .../resources/raas/preview` y, dentro, el botón `"Descargar Excel"` (`GET .../resources/raas/xlsx`, `responseType: 'blob'` y `descargarArchivo`). Debajo va la tabla de solicitudes del periodo con `GET .../resources/raas`, sin recalcular nada, con estado vacío cuando `rows` venga vacío. Cada fila muestra cuántos datos faltan (`pendingEntryFields`) y tiene "Agregar información", que abre un panel lateral con los 32 campos (toma lo guardado de `entry` y guarda con `PUT .../resources/:id/raas-entry`) y muestra el `message` del `400` tal cual.
 ## ✅ Tope de cantidad por producto
 
 **Por qué:** la cantidad por producto en una solicitud se limita a 5 enteros y 2 decimales (máximo **`99,999.99`**). Es una regla de negocio (decisión 16-dic, ver `BUSINESS_RULES.md`, sección 4).
@@ -1481,6 +1483,101 @@ La orden solo existe en Adjudicación directa, que siempre tiene Cuadro Comparat
 
 ---
 
+## ✅ Folio por año con 3 dígitos
+
+**Por qué:** en la revisión de funcionamiento (20-dic) se pidió que el folio empiece en `001`, llegue hasta 4 dígitos y se reinicie cada año, como en los formatos en papel.
+
+### Qué cambia
+
+- **Base de datos (`purchase_requests`):** se elimina la secuencia `purchase_request_number_seq`. Nueva columna `request_year`; el `request_number` es el siguiente del año al crear la solicitud. Las llaves únicas pasan a ser `(request_year, request_number, segment_number)` y `(request_year, folio)`. Hay que bajar y volver a subir la base y recargar `db/inserts.sql`.
+- **`folio`:** `001`, `002`, …, `999`, `1000`; los subfolios quedan como `001-1`. No incluye el año: dos años distintos pueden tener el mismo folio.
+- **`requestNumber`:** sigue siendo el número sin ceros (`1`); para mostrar el folio de la solicitud original usa la parte de `folio` antes del guion.
+- **Listados:** se ordenan por año y luego por número.
+- **Reporte RAAS:** las columnas FOLIO (O) y NÚMERO DE ADJUDICACIÓN (AH) se escriben como texto para conservar los ceros.
+
+**Qué hacer en el front (`sigmas`):** mostrar el folio original con la parte de `folio` antes del guion en lugar de `requestNumber`.
+
+---
+
+## ✅ Dinero con 4 decimales
+
+**Por qué:** regla general de la revisión de funcionamiento (20-dic): todo lo que tiene que ver con dinero lleva hasta 4 decimales.
+
+### Qué cambia
+
+- **Base de datos:** todas las columnas de dinero pasan de `DECIMAL(12,2)` a `DECIMAL(14,4)` (conservan 10 enteros). Hay que bajar y volver a subir la base y recargar `db/inserts.sql`.
+- **Validación (`400`):** los importes de `POST`/`PUT /api/v1/purchase-requests` (`requestComponents.estimatedAmount`, `productItems.estimatedAmount`), `send-to-sufficiency` y `register-final` (`finalAmount`, `finalSubtotal`, `finalIva`), `POST`/`PUT /api/v1/comparative-charts` (`unitCost`, `iva`, `retentionIva`, `retentionIsr`) y los importes del RAAS aceptan hasta 4 decimales. El mensaje dice "máximo 4 decimales".
+- **Mínimos:** `productItems.estimatedAmount` y `finalSubtotal` ahora aceptan desde `0.0001`.
+- **Precio unitario máximo:** `$999,999.9999` (`MAX_UNIT_PRICE`).
+- **Sin cambio:** `productItems.quantity` (2 decimales, hasta `99,999.99`) y la penalización en porcentaje del RAAS (2 decimales).
+- **Redondeo:** todos los cálculos (línea, subtotal, total, reparto Federal/Fiscal del RAAS) redondean a 4 decimales. Los cuadres ya no tienen tolerancia de `$0.01`: la suma de filas contra productos y el reparto de montos finales por actividad deben coincidir exacto a 4 decimales.
+- **Textos y Excel:** los mensajes y los Excel muestran al menos 2 decimales y hasta 4 solo si el importe los trae. La cantidad con letra sigue en centavos (`20/100 M.N.`).
+
+**Qué hacer en el front (`sigmas`):** dejar capturar hasta 4 decimales en todos los importes, redondear a 4 y mostrar el dinero con 2 a 4 decimales.
+
+---
+
+## ✅ Cuadro Comparativo con 1 a 3 proveedores
+
+**Por qué:** en la revisión de funcionamiento (20-dic) se pidió que el Cuadro Comparativo acepte desde 1 proveedor y hasta 3, en lugar de exigir siempre 3.
+
+### Qué cambia
+
+- **`POST`/`PUT /api/v1/comparative-charts`:** `columns` acepta de 1 a 3 proveedores (`CHART_MIN_PROVIDERS`, `CHART_MAX_PROVIDERS`). Fuera de ese rango responde `400` con `"Debe incluir de 1 a 3 proveedores."`. Si se repite un proveedor responde `400` con `"Los proveedores del cuadro deben ser distintos."`.
+- **Posición:** cada proveedor toma la posición de su lugar en `columns` (1, 2 y 3), igual que antes.
+- **Ganador:** sale del puntaje más alto entre los proveedores capturados. Con 1 proveedor, ese es el adjudicado.
+- **Excel del Cuadro:** siempre lleva los 3 lugares con sus encabezados, líneas y renglones de totales; los que no tienen proveedor quedan en blanco. En el RAAS, las columnas de esos lugares quedan vacías.
+- **Sin cambio en la base de datos.**
+
+**Qué hacer en el front (`sigmas`):** dejar guardar el cuadro con 1, 2 o 3 proveedores, mandar en `columns` solo los lugares que tienen proveedor y permitir quitar un proveedor ya elegido.
+
+---
+
+## ✅ RAAS: subtotal del pago, cuenta del ITSOEH y casillas de presupuesto
+
+**Por qué:** en la revisión de funcionamiento (20-dic) se pidió quitar del RAAS las columnas "Completo" y "Fecha de entrega a Planeación". También se pidió agregar el subtotal al pago y llenar solo el monto del pago. La cuenta bancaria debe ser la del ITSOEH y no la del proveedor. Comprometido, Devengado y Pagado pasan a ser casillas.
+
+### Qué cambia
+
+- **Base de datos (`raas_entries`):**
+  - Se quitan `completion_status`, `planning_delivery_date` y `payment_amount`.
+  - Se agrega `institute_bank_account`.
+  - `committed_amount`, `accrued_amount` y `paid_amount` pasan a `committed`, `accrued` y `paid` (`BOOLEAN`, por omisión `FALSE`).
+  - Hay que bajar y volver a subir la base y recargar `db/inserts.sql`.
+- **`PUT .../resources/:id/raas-entry` y `entry` de `GET .../resources/raas`:** son 32 campos.
+  - Se quitan `completionStatus`, `planningDeliveryDate` y `paymentAmount`. Si llegan, responde `400` con `El campo '...' no pertenece al RAAS.`.
+  - Nuevo `instituteBankAccount`: texto libre de hasta 255 caracteres, con la etiqueta "Cuenta bancaria del ITSOEH".
+  - `committedAmount`, `accruedAmount` y `paidAmount` pasan a `committed`, `accrued` y `paid`. Son `true` o `false`; ausente o `null` es `false`. Otro valor responde `400` con `Comprometido debe ser verdadero o falso.`.
+  ```json
+  {
+    "budgetBranch": "11", "budgetUnit": null, "budgetCategory": null, "expenseObject": null, "budgetProject": null,
+    "authorizationLetterNumber": null, "contractNumber": "C-12/2026", "contractDate": "2026-02-28",
+    "validityStartDate": null, "validityEndDate": null, "legalRepresentative": null,
+    "paymentMethod": "PPD", "invoiceDate": null, "invoiceFolio": null, "invoiceNumber": null,
+    "invoiceFiscalFolio": null, "financialResourcesDeliveryDate": null, "contractSigningDate": null,
+    "contractExpirationDate": null, "goodsDeliveryDate": null, "advanceAmount": 1500.1,
+    "paymentPolicy": null, "paymentDate": null, "instituteBankAccount": "0123456789",
+    "penaltyPercentage": 12.5, "penaltyAmount": null, "advanceGuaranteeAmount": null,
+    "hiddenDefectsGuaranteeAmount": null, "performanceGuaranteeAmount": null,
+    "committed": true, "accrued": false, "paid": false
+  }
+  ```
+- **`pendingEntryFields`:** cuenta solo los 29 campos que no son casilla. Una casilla sin marcar significa "aún no" y no cuenta como faltante.
+- **Filas de `GET .../resources/raas`:**
+  - Nuevo `paymentSubtotal`: el subtotal final, en `null` mientras no haya monto final.
+  - `contractedProvider` ya no trae `clabe`.
+- **Excel y vista previa:** ahora son 81 columnas (A a CC).
+  - Se quitan `AN` (Completo) y `BA` (Fecha de entrega a Planeación), y las demás columnas se recorren.
+  - PAGO queda como `BD` Póliza, `BE` **SUBTOTAL** (subtotal final), `BF` MONTO (total final, automático) y `BG` FECHA.
+  - `BH` CUENTA BANCARIA es la cuenta del ITSOEH capturada.
+  - `BN`, `BO` y `BP` (Comprometido, Devengado y Pagado) llevan `√` si la casilla está marcada y quedan en blanco si no.
+  - Las letras de cada columna están en `BUSINESS_RULES.md`, secciones 17.3 y 17.4.
+
+**Qué hacer en el front (`sigmas`):**
+- Quitar del panel "Agregar información" Completo, Fecha de entrega a Planeación y Monto del pago.
+- Agregar "Cuenta bancaria del ITSOEH" como texto.
+- Mostrar Comprometido, Devengado y Pagado como casillas que mandan `true` o `false`.
+- Actualizar los textos de 34 a 32 campos.
 ## ✅ Anexo Técnico: Subtotal, IVA, Total, filtro por periodo e impresión consolidada
 
 **Por qué:** los campos 15 (`Subtotal`), 16 (`IVA`) y 17 (`Total`) del formato oficial ahora se capturan a nivel documento, se guardan en `technical_annexes` y se imprimen debajo de la tabla en el Excel. Además, la bandeja filtra por periodo/trimestre usando la fecha de la solicitud original y permite seleccionar varios anexos para previsualizar y descargar un Excel consolidado (ver `BUSINESS_RULES.md`, reglas `AT-16`, `AT-18`, `AT-19`, `AT-20`).

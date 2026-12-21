@@ -66,7 +66,7 @@ import {
 } from '../../business/purchase-request.stages';
 import { ROLE } from '../../business/role-codes';
 import { MariaDBRepository, type Row, type Tx } from './mariadb.repository';
-import { roundMoney } from '../../business/money';
+import { formatMoney, roundMoney } from '../../business/money';
 import { toInstitutionDateOnly } from '../../business/dates';
 import {
   RAAS_ENTRY_FIELDS,
@@ -86,6 +86,7 @@ import {
 type DatabasePurchaseRequestRow = {
   id: string;
   parent_request_id: string | null;
+  request_year: number;
   request_number: number;
   segment_number: number;
   folio: string;
@@ -143,28 +144,26 @@ const RAAS_ENTRY_COLUMNS: Record<RaasEntryKey, string> = {
   validityEndDate: 'validity_end_date',
   legalRepresentative: 'legal_representative',
   paymentMethod: 'payment_method',
-  completionStatus: 'completion_status',
   invoiceDate: 'invoice_date',
   invoiceFolio: 'invoice_folio',
   invoiceNumber: 'invoice_number',
   invoiceFiscalFolio: 'invoice_fiscal_folio',
   financialResourcesDeliveryDate: 'financial_resources_delivery_date',
-  planningDeliveryDate: 'planning_delivery_date',
   contractSigningDate: 'contract_signing_date',
   contractExpirationDate: 'contract_expiration_date',
   goodsDeliveryDate: 'goods_delivery_date',
   advanceAmount: 'advance_amount',
   paymentPolicy: 'payment_policy',
-  paymentAmount: 'payment_amount',
   paymentDate: 'payment_date',
+  instituteBankAccount: 'institute_bank_account',
   penaltyPercentage: 'penalty_percentage',
   penaltyAmount: 'penalty_amount',
   advanceGuaranteeAmount: 'advance_guarantee_amount',
   hiddenDefectsGuaranteeAmount: 'hidden_defects_guarantee_amount',
   performanceGuaranteeAmount: 'performance_guarantee_amount',
-  committedAmount: 'committed_amount',
-  accruedAmount: 'accrued_amount',
-  paidAmount: 'paid_amount',
+  committed: 'committed',
+  accrued: 'accrued',
+  paid: 'paid',
 };
 
 const RAAS_ENTRY_NUMERIC_TYPES = new Set(['money', 'percentage']);
@@ -186,6 +185,10 @@ function raasEntryFromRow(row: Row): RaasEntry {
     if (value === null || value === undefined) {
       continue;
     }
+    if (field.type === 'check') {
+      entry[field.key] = Boolean(value);
+      continue;
+    }
     entry[field.key] = RAAS_ENTRY_NUMERIC_TYPES.has(field.type)
       ? Number(value)
       : String(value);
@@ -198,6 +201,7 @@ type DatabaseRaasRow = {
   folio: string;
   request_created_at: Date;
   purchase_type: PurchaseType | null;
+  final_subtotal: string | number;
   total_amount_final: string | number;
   final_retention_isr: string | number;
   requester_name: string;
@@ -205,7 +209,6 @@ type DatabaseRaasRow = {
   provider_name: string | null;
   provider_rfc: string | null;
   provider_email: string | null;
-  provider_clabe: string | null;
   delivery_date: string | null;
   distribution: unknown;
   product_items: unknown;
@@ -502,7 +505,7 @@ export class PurchaseRequestRepository
     const rows = (await this.execute(
       `${select.sql}
        WHERE ${whereSql}
-       ORDER BY pr.request_number DESC, pr.segment_number ASC
+       ORDER BY pr.request_year DESC, pr.request_number DESC, pr.segment_number ASC
        LIMIT ? OFFSET ?`,
       [...select.params, ...params, query.limit, offset],
     )) as DatabaseInboxRow[];
@@ -768,9 +771,9 @@ export class PurchaseRequestRepository
         tx,
         `SELECT COALESCE(MAX(segment_number), 0) AS max_segment
          FROM purchase_requests
-         WHERE request_number = ?
+         WHERE request_year = ? AND request_number = ?
          FOR UPDATE`,
-        [row.request_number],
+        [row.request_year, row.request_number],
       );
       const nextSegment = Number(maxRows[0]?.max_segment ?? 0) + 1;
       const rootParentId = row.parent_request_id ?? row.id;
@@ -778,14 +781,15 @@ export class PurchaseRequestRepository
       const insertedDerived = await this.executeOn(
         tx,
         `INSERT INTO purchase_requests
-           (parent_request_id, request_number, segment_number, requested_by,
+           (parent_request_id, request_year, request_number, segment_number, requested_by,
             department_id, status, purchase_type, awarded_provider_id, justification,
             total_amount_estimated, final_subtotal, final_iva,
             final_retention_iva, final_retention_isr, total_amount_final)
-         VALUES (?, ?, ?, ?, ?, 'AUTORIZA_SUFICIENCIA', NULL, NULL, ?, ?, 0.00, 0.00, 0.00, 0.00, 0.00)
+         VALUES (?, ?, ?, ?, ?, ?, 'AUTORIZA_SUFICIENCIA', NULL, NULL, ?, ?, 0.00, 0.00, 0.00, 0.00, 0.00)
          RETURNING id`,
         [
           rootParentId,
+          row.request_year,
           row.request_number,
           nextSegment,
           row.requested_by,
@@ -1066,11 +1070,11 @@ export class PurchaseRequestRepository
     const rows = (await this.execute(
       `SELECT pr.id AS purchase_request_id, pr.folio, pr.purchase_type,
               COALESCE(parent.created_at, pr.created_at) AS request_created_at,
-              pr.total_amount_final, pr.final_retention_isr,
+              pr.final_subtotal, pr.total_amount_final, pr.final_retention_isr,
               CONCAT_WS(' ', u.title, u.first_name, u.last_name) AS requester_name,
               d.name AS department_name,
               ap.name AS provider_name, ap.rfc AS provider_rfc,
-              ap.email AS provider_email, ap.clabe AS provider_clabe,
+              ap.email AS provider_email,
               ${TAX_ADDRESS_COLUMN_LIST.map((column) => `ap.${column}`).join(', ')},
               DATE_FORMAT(COALESCE(po.delivery_date, cc.delivery_date), '%Y-%m-%d') AS delivery_date,
               ${raasEntrySelectList('re')},
@@ -1110,7 +1114,7 @@ export class PurchaseRequestRepository
        LEFT JOIN raas_entries re ON re.purchase_request_id = pr.id
        WHERE COALESCE(parent.created_at, pr.created_at) >= TIMESTAMP(?)
          AND COALESCE(parent.created_at, pr.created_at) < TIMESTAMP(DATE_ADD(?, INTERVAL 1 DAY))
-       ORDER BY pr.request_number ASC, pr.segment_number ASC`,
+       ORDER BY pr.request_year ASC, pr.request_number ASC, pr.segment_number ASC`,
       [period.startDate, period.endDate],
     )) as DatabaseRaasRow[];
 
@@ -1247,9 +1251,9 @@ export class PurchaseRequestRepository
         );
       }
 
-      if (Math.abs(sumFinal - finalTotal) > 0.01) {
+      if (sumFinal !== roundMoney(finalTotal)) {
         throw new InvalidComponentFinalAmountsError(
-          `la suma de los montos por actividad ($${sumFinal.toFixed(2)}) debe coincidir con el monto final ($${finalTotal.toFixed(2)}).`,
+          `la suma de los montos por actividad (${formatMoney(sumFinal)}) debe coincidir con el monto final (${formatMoney(finalTotal)}).`,
         );
       }
     }
@@ -1627,23 +1631,45 @@ export class PurchaseRequestRepository
   // Validations & Inserts
   // ==========================================
 
+  // Siguiente número de solicitud del año en curso; se reinicia cada año. El
+  // bloqueo evita que dos solicitudes simultáneas tomen el mismo número.
+  private async nextRequestNumber(
+    tx: Tx,
+  ): Promise<{ requestYear: number; requestNumber: number }> {
+    const rows = await this.executeOn(
+      tx,
+      `SELECT YEAR(CURRENT_DATE) AS request_year,
+              COALESCE(MAX(request_number), 0) + 1 AS request_number
+       FROM purchase_requests
+       WHERE request_year = YEAR(CURRENT_DATE)
+       FOR UPDATE`,
+    );
+    return {
+      requestYear: Number(rows[0].request_year),
+      requestNumber: Number(rows[0].request_number),
+    };
+  }
+
   private async insertPurchaseRequest(
     tx: Tx,
     request: PurchaseRequest,
   ): Promise<PurchaseRequestID> {
+    const { requestYear, requestNumber } = await this.nextRequestNumber(tx);
     let rows: Row[];
 
     try {
       rows = await this.executeOn(
         tx,
         `INSERT INTO purchase_requests
-   (requested_by, department_id, status, purchase_type, justification,
-    total_amount_estimated, total_amount_final)
-      SELECT u.id, u.department_id, ?, ?, ?, ?, ?
+   (request_year, request_number, requested_by, department_id, status,
+    purchase_type, justification, total_amount_estimated, total_amount_final)
+      SELECT ?, ?, u.id, u.department_id, ?, ?, ?, ?, ?
        FROM users u
          WHERE u.id = ?
            RETURNING id`,
         [
+          requestYear,
+          requestNumber,
           request.status,
           request.purchaseType,
           request.justification,
@@ -1855,11 +1881,11 @@ export class PurchaseRequestRepository
             name: row.provider_name,
             rfc: String(row.provider_rfc),
             email: row.provider_email,
-            clabe: row.provider_clabe,
             taxAddress: taxAddressFromRow(row),
           }
         : null,
       deliveryDate: row.delivery_date,
+      finalSubtotal: Number(row.final_subtotal),
       totalAmountFinal: Number(row.total_amount_final),
       finalRetentionIsr: Number(row.final_retention_isr),
       entry: raasEntryFromRow(row),

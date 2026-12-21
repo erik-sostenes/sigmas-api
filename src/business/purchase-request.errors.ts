@@ -1,3 +1,5 @@
+import { formatMoney } from './money';
+
 export abstract class PurchaseRequestDomainError extends Error {
   constructor(message: string) {
     super(message);
@@ -162,7 +164,7 @@ export class MissingProductItemsError extends InvalidPurchaseRequestError {
 export class ComponentsAmountMismatchError extends InvalidPurchaseRequestError {
   constructor(sumComponents: number, totalRequest: number) {
     super(
-      `La suma de los montos estimados de los componentes ($${sumComponents.toFixed(2)}) no coincide con el total de la solicitud ($${totalRequest.toFixed(2)}).`,
+      `La suma de los montos estimados de los componentes (${formatMoney(sumComponents)}) no coincide con el total de la solicitud (${formatMoney(totalRequest)}).`,
     );
   }
 }
@@ -170,7 +172,7 @@ export class ComponentsAmountMismatchError extends InvalidPurchaseRequestError {
 export class ProductsAmountMismatchError extends InvalidPurchaseRequestError {
   constructor(sumProducts: number, totalRequest: number) {
     super(
-      `La suma de los importes de los productos ($${sumProducts.toFixed(2)}) no coincide con el total de la solicitud ($${totalRequest.toFixed(2)}).`,
+      `La suma de los importes de los productos (${formatMoney(sumProducts)}) no coincide con el total de la solicitud (${formatMoney(totalRequest)}).`,
     );
   }
 }

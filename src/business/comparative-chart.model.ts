@@ -20,6 +20,10 @@ export const EVALUATION_CRITERION_LABELS: Record<EvaluationCriterion, string> =
     GARANTIA: 'Garantía por defecto o vicio oculto',
   };
 
+// El cuadro lleva de 1 a 3 proveedores (CC-11, decisión 20-dic).
+export const CHART_MIN_PROVIDERS = 1;
+export const CHART_MAX_PROVIDERS = 3;
+
 // Mostrador no lleva Cuadro; Invitación y Licitación hacen su estudio de
 // mercado fuera del sistema (CC-01).
 export const COMPARATIVE_CHART_PURCHASE_TYPES: readonly PurchaseType[] = [
@@ -80,9 +84,13 @@ export function validateAndComputeComparativeChart(
   columnsInput: ChartColumnInput[],
   productItems: ChartProductReference[],
 ): ComputedComparativeChart {
-  if (!Array.isArray(columnsInput) || columnsInput.length !== 3) {
+  if (
+    !Array.isArray(columnsInput) ||
+    columnsInput.length < CHART_MIN_PROVIDERS ||
+    columnsInput.length > CHART_MAX_PROVIDERS
+  ) {
     throw new ComparativeChartValidationError(
-      'Debes capturar exactamente 3 proveedores distintos.',
+      `Debes capturar de ${CHART_MIN_PROVIDERS} a ${CHART_MAX_PROVIDERS} proveedores distintos.`,
     );
   }
 
@@ -95,10 +103,10 @@ export function validateAndComputeComparativeChart(
   const providerIds = columnsInput.map((c) => Number(c.providerId));
   if (
     providerIds.some((id) => !Number.isInteger(id) || id <= 0) ||
-    new Set(providerIds).size !== 3
+    new Set(providerIds).size !== providerIds.length
   ) {
     throw new ComparativeChartValidationError(
-      'Debes seleccionar exactamente 3 proveedores distintos.',
+      'Los proveedores del cuadro deben ser distintos.',
     );
   }
 

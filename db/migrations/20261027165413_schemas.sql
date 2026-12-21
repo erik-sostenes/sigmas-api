@@ -140,15 +140,19 @@ CREATE TABLE IF NOT EXISTS providers (
     CONSTRAINT chk_providers_tax_postal_code CHECK (tax_postal_code REGEXP '^[0-9]{1,5}$')
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE SEQUENCE IF NOT EXISTS purchase_request_number_seq START WITH 1 INCREMENT BY 1;
-
 CREATE TABLE if not exists purchase_requests (
     id CHAR(36) PRIMARY KEY DEFAULT (UUID()),
     parent_request_id CHAR(36) NULL,
-    request_number INT NOT NULL DEFAULT (NEXT VALUE FOR purchase_request_number_seq),
+    -- El número de solicitud se reinicia cada año; el folio lo muestra con al
+    -- menos 3 dígitos (001, 002, ..., 1000) y el subfolio como 001-1.
+    request_year SMALLINT UNSIGNED NOT NULL,
+    request_number INT UNSIGNED NOT NULL,
     segment_number SMALLINT UNSIGNED NOT NULL DEFAULT 0,
     folio VARCHAR(20) GENERATED ALWAYS AS (
-      IF(segment_number = 0, CAST(request_number AS CHAR), CONCAT(request_number, '-', segment_number))
+      CONCAT(
+        IF(request_number < 100, LPAD(request_number, 3, '0'), request_number),
+        IF(segment_number = 0, '', CONCAT('-', segment_number))
+      )
     ) STORED,
     requested_by CHAR(36) NOT NULL,
         department_id INT UNSIGNED NULL,
@@ -170,16 +174,16 @@ CREATE TABLE if not exists purchase_requests (
     purchase_type ENUM('COMPRA_MOSTRADOR', 'COMPRA_ADJ_DIRECTA', 'COMPRA_LICITACION', 'COMPRA_INVITACION') NULL,
     awarded_provider_id INT UNSIGNED NULL,
     justification TEXT NOT NULL,
-    total_amount_estimated DECIMAL(12,2) NOT NULL DEFAULT 0, 
-    final_subtotal DECIMAL(12,2) NOT NULL DEFAULT 0.00,
-    final_iva DECIMAL(12,2) NOT NULL DEFAULT 0.00,
-    final_retention_iva DECIMAL(12,2) NOT NULL DEFAULT 0.00,
-    final_retention_isr DECIMAL(12,2) NOT NULL DEFAULT 0.00,
-    total_amount_final DECIMAL(12,2) NOT NULL DEFAULT 0,     
+    total_amount_estimated DECIMAL(14,4) NOT NULL DEFAULT 0, 
+    final_subtotal DECIMAL(14,4) NOT NULL DEFAULT 0.00,
+    final_iva DECIMAL(14,4) NOT NULL DEFAULT 0.00,
+    final_retention_iva DECIMAL(14,4) NOT NULL DEFAULT 0.00,
+    final_retention_isr DECIMAL(14,4) NOT NULL DEFAULT 0.00,
+    total_amount_final DECIMAL(14,4) NOT NULL DEFAULT 0,     
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY uq_pr_number_segment (request_number, segment_number),
-    UNIQUE KEY uq_pr_folio (folio),
+    UNIQUE KEY uq_pr_number_segment (request_year, request_number, segment_number),
+    UNIQUE KEY uq_pr_folio (request_year, folio),
     KEY idx_pr_parent (parent_request_id),
     KEY idx_pr_awarded_provider (awarded_provider_id),
     CONSTRAINT chk_pr_segment_parent CHECK (
@@ -210,8 +214,8 @@ CREATE TABLE IF NOT EXISTS request_components (
     component_id INT UNSIGNED NOT NULL,
     activity_id INT UNSIGNED NOT NULL,
     funding_source_id INT UNSIGNED NOT NULL,
-    estimated_amount DECIMAL(12,2) NOT NULL,
-    final_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+    estimated_amount DECIMAL(14,4) NOT NULL,
+    final_amount DECIMAL(14,4) NOT NULL DEFAULT 0,
     leader_id CHAR(36) NOT NULL, -- líder de la actividad, fijado al crear la solicitud
     leader_status ENUM('PENDIENTE', 'APROBADO', 'RECHAZADO') NOT NULL DEFAULT 'PENDIENTE',
     leader_decided_at TIMESTAMP NULL,
@@ -234,8 +238,8 @@ CREATE TABLE IF NOT EXISTS product_items (
     measurement_unit_id INT UNSIGNED NOT NULL,
     quantity DECIMAL(10,2) NOT NULL,
     description VARCHAR(5000) NOT NULL,
-    estimated_amount DECIMAL(12,2) NOT NULL,
-    final_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+    estimated_amount DECIMAL(14,4) NOT NULL,
+    final_amount DECIMAL(14,4) NOT NULL DEFAULT 0,
     position SMALLINT UNSIGNED NOT NULL, -- orden en que lo capturó el solicitante (0, 1, 2…)
     UNIQUE KEY uq_product_item_position (purchase_request_id, position),
     CONSTRAINT chk_pi_quantity  CHECK (quantity        >  0),
@@ -303,11 +307,11 @@ CREATE TABLE IF NOT EXISTS comparative_chart_providers (
     comparative_chart_id CHAR(36) NOT NULL,
     provider_id INT UNSIGNED NOT NULL,
     position TINYINT UNSIGNED NOT NULL,
-    subtotal DECIMAL(12,2) NOT NULL DEFAULT 0.00,
-    iva DECIMAL(12,2) NOT NULL DEFAULT 0.00,
-    retention_iva DECIMAL(12,2) NOT NULL DEFAULT 0.00,
-    retention_isr DECIMAL(12,2) NOT NULL DEFAULT 0.00,
-    total DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    subtotal DECIMAL(14,4) NOT NULL DEFAULT 0.00,
+    iva DECIMAL(14,4) NOT NULL DEFAULT 0.00,
+    retention_iva DECIMAL(14,4) NOT NULL DEFAULT 0.00,
+    retention_isr DECIMAL(14,4) NOT NULL DEFAULT 0.00,
+    total DECIMAL(14,4) NOT NULL DEFAULT 0.00,
     total_score TINYINT UNSIGNED NOT NULL DEFAULT 0,
     UNIQUE KEY uq_ccp_chart_provider (comparative_chart_id, provider_id),
     UNIQUE KEY uq_ccp_chart_position (comparative_chart_id, position),
@@ -327,8 +331,8 @@ CREATE TABLE IF NOT EXISTS comparative_chart_items (
     id CHAR(36) PRIMARY KEY DEFAULT (UUID()),
     comparative_chart_provider_id CHAR(36) NOT NULL,
     product_item_id CHAR(36) NOT NULL,
-    unit_cost DECIMAL(12,2) NULL,
-    total_cost DECIMAL(12,2) NULL,
+    unit_cost DECIMAL(14,4) NULL,
+    total_cost DECIMAL(14,4) NULL,
     UNIQUE KEY uq_cci_chart_provider_product (comparative_chart_provider_id, product_item_id),
     KEY idx_cci_product_item (product_item_id),
     CONSTRAINT chk_cci_unit_cost CHECK (unit_cost IS NULL OR unit_cost >= 0),
@@ -395,8 +399,8 @@ CREATE TABLE IF NOT EXISTS technical_annex_items (
     product_item_id CHAR(36) NOT NULL,
     request_component_id CHAR(36) NOT NULL,
     technical_specifications VARCHAR(5000) NOT NULL,
-    unit_price DECIMAL(12,2) NOT NULL,
-    amount DECIMAL(12,2) NOT NULL,
+    unit_price DECIMAL(14,4) NOT NULL,
+    amount DECIMAL(14,4) NOT NULL,
     UNIQUE KEY uq_tai_annex_product (technical_annex_id, product_item_id),
     KEY idx_tai_product_item (product_item_id),
     KEY idx_tai_request_component (request_component_id),
@@ -424,11 +428,11 @@ CREATE TABLE IF NOT EXISTS purchase_orders (
     provider_email VARCHAR(254) NULL,
     delivery_address VARCHAR(500) NOT NULL,
     delivery_date DATE NOT NULL,
-    subtotal DECIMAL(12,2) NOT NULL,
-    iva DECIMAL(12,2) NOT NULL,
-    retention_iva DECIMAL(12,2) NOT NULL DEFAULT 0.00,
-    retention_isr DECIMAL(12,2) NOT NULL DEFAULT 0.00,
-    total DECIMAL(12,2) NOT NULL,
+    subtotal DECIMAL(14,4) NOT NULL,
+    iva DECIMAL(14,4) NOT NULL,
+    retention_iva DECIMAL(14,4) NOT NULL DEFAULT 0.00,
+    retention_isr DECIMAL(14,4) NOT NULL DEFAULT 0.00,
+    total DECIMAL(14,4) NOT NULL,
     created_by CHAR(36) NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY uq_po_purchase_request (purchase_request_id),
@@ -455,8 +459,8 @@ CREATE TABLE IF NOT EXISTS purchase_order_items (
     description VARCHAR(5000) NOT NULL,
     measurement_unit_name VARCHAR(100) NOT NULL,
     quantity DECIMAL(10,2) NOT NULL,
-    unit_price DECIMAL(12,2) NOT NULL,
-    amount DECIMAL(12,2) NOT NULL,
+    unit_price DECIMAL(14,4) NOT NULL,
+    amount DECIMAL(14,4) NOT NULL,
     UNIQUE KEY uq_poi_order_position (purchase_order_id, position),
     UNIQUE KEY uq_poi_order_product (purchase_order_id, product_item_id),
     KEY idx_poi_product_item (product_item_id),
@@ -478,7 +482,7 @@ CREATE TABLE IF NOT EXISTS raas_entries (
     budget_category VARCHAR(255) NULL,
     expense_object VARCHAR(255) NULL,
     budget_project VARCHAR(255) NULL,
-    -- Contrato (I a N, BB y BC)
+    -- Contrato (I a N, AZ y BA)
     authorization_letter_number VARCHAR(255) NULL,
     contract_number VARCHAR(255) NULL,
     contract_date DATE NULL,
@@ -487,46 +491,41 @@ CREATE TABLE IF NOT EXISTS raas_entries (
     legal_representative VARCHAR(255) NULL,
     contract_signing_date DATE NULL,
     contract_expiration_date DATE NULL,
-    -- Factura (AL, AN y AP a AS)
+    -- Factura (AL y AO a AR)
     payment_method ENUM('PPD', 'PUE') NULL,
-    completion_status VARCHAR(255) NULL,
     invoice_date DATE NULL,
     invoice_folio VARCHAR(255) NULL,
     invoice_number VARCHAR(255) NULL,
     invoice_fiscal_folio VARCHAR(255) NULL,
-    -- Entregas (AZ, BA y BD)
+    -- Entregas (AY y BB)
     financial_resources_delivery_date DATE NULL,
-    planning_delivery_date DATE NULL,
     goods_delivery_date DATE NULL,
-    -- Anticipo y pago (BE a BH)
-    advance_amount DECIMAL(12,2) NULL,
+    -- Anticipo, pago y cuenta bancaria del ITSOEH (BC, BD, BG y BH); el
+    -- subtotal y el monto del pago (BE y BF) salen del monto final.
+    advance_amount DECIMAL(14,4) NULL,
     payment_policy VARCHAR(255) NULL,
-    payment_amount DECIMAL(12,2) NULL,
     payment_date DATE NULL,
-    -- Penalización y garantías (BJ a BN)
+    institute_bank_account VARCHAR(255) NULL,
+    -- Penalización y garantías (BI a BM)
     penalty_percentage DECIMAL(5,2) NULL,
-    penalty_amount DECIMAL(12,2) NULL,
-    advance_guarantee_amount DECIMAL(12,2) NULL,
-    hidden_defects_guarantee_amount DECIMAL(12,2) NULL,
-    performance_guarantee_amount DECIMAL(12,2) NULL,
-    -- Presupuesto (BO a BQ)
-    committed_amount DECIMAL(12,2) NULL,
-    accrued_amount DECIMAL(12,2) NULL,
-    paid_amount DECIMAL(12,2) NULL,
+    penalty_amount DECIMAL(14,4) NULL,
+    advance_guarantee_amount DECIMAL(14,4) NULL,
+    hidden_defects_guarantee_amount DECIMAL(14,4) NULL,
+    performance_guarantee_amount DECIMAL(14,4) NULL,
+    -- Presupuesto (BN a BP): casillas; sin marcar es que aún no.
+    committed BOOLEAN NOT NULL DEFAULT FALSE,
+    accrued BOOLEAN NOT NULL DEFAULT FALSE,
+    paid BOOLEAN NOT NULL DEFAULT FALSE,
     updated_by CHAR(36) NOT NULL,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uq_re_purchase_request (purchase_request_id),
     KEY idx_re_updated_by (updated_by),
     CONSTRAINT chk_re_advance_amount CHECK (advance_amount >= 0),
-    CONSTRAINT chk_re_payment_amount CHECK (payment_amount >= 0),
     CONSTRAINT chk_re_penalty_percentage CHECK (penalty_percentage BETWEEN 0 AND 100),
     CONSTRAINT chk_re_penalty_amount CHECK (penalty_amount >= 0),
     CONSTRAINT chk_re_advance_guarantee_amount CHECK (advance_guarantee_amount >= 0),
     CONSTRAINT chk_re_hidden_defects_guarantee_amount CHECK (hidden_defects_guarantee_amount >= 0),
     CONSTRAINT chk_re_performance_guarantee_amount CHECK (performance_guarantee_amount >= 0),
-    CONSTRAINT chk_re_committed_amount CHECK (committed_amount >= 0),
-    CONSTRAINT chk_re_accrued_amount CHECK (accrued_amount >= 0),
-    CONSTRAINT chk_re_paid_amount CHECK (paid_amount >= 0),
     CONSTRAINT fk_re_purchase_request FOREIGN KEY (purchase_request_id) REFERENCES purchase_requests(id) ON DELETE CASCADE,
     CONSTRAINT fk_re_updated_by FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -547,7 +546,6 @@ DROP TABLE IF EXISTS product_items;
 DROP TABLE IF EXISTS request_components;
 DROP TABLE IF EXISTS purchase_request_isos;
 DROP TABLE IF EXISTS purchase_requests;
-DROP SEQUENCE IF EXISTS purchase_request_number_seq;
 DROP TABLE IF EXISTS providers;
 DROP TABLE IF EXISTS invitations;
 DROP TABLE IF EXISTS user_activities;

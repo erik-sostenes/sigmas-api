@@ -47,7 +47,7 @@ Garantías en la base de datos:
 
 **Cabecera**
 
-- Folio (`folio`: numérico en la solicitud original, ej. `565`, con `segment_number = 0`; al segmentarse en Recursos Materiales genera derivados con `parent_request_id` y subfolio `565-1`, `565-2`, etc.), fecha y área solicitante (el departamento del solicitante).
+- Folio (`folio`: numérico en la solicitud original, con al menos 3 dígitos (`001`, `002`, …, `999`, `1000`) y `segment_number = 0`; la numeración se reinicia cada año (`request_year`) y el folio se muestra sin el año (decisión 20-dic); al segmentarse en Recursos Materiales genera derivados con `parent_request_id` y subfolio `565-1`, `565-2`, etc.), fecha y área solicitante (el departamento del solicitante).
 - Justificación y normas ISO (una o varias).
 - `purchase_type` va en `NULL` al crear. Lo define Recursos Materiales al asignar el tipo de compra antes de iniciar el estudio de mercado.
 - `awarded_provider_id` va en `NULL` al crear. Lo registra Recursos Materiales al concluir el estudio de mercado: en `COMPRA_ADJ_DIRECTA` desde el Cuadro Comparativo; y en `COMPRA_MOSTRADOR`, `COMPRA_INVITACION` y `COMPRA_LICITACION` directamente al registrar el proveedor y el monto final (`proveedor + subtotal + IVA`, [sección 11.5](#115-registro-final-en-mostrador-invitación-y-licitación-decisión-15-dic-y-18-dic)).
@@ -85,9 +85,10 @@ Cada fila tiene componente, actividad, fuente de financiamiento ("presupuesto a 
   - Al menos 1 fila de distribución y al menos 1 producto.
   - Cada actividad tiene que tener un líder asignado. Si alguna no lo tiene, la solicitud no se crea.
   - La actividad pertenece al componente de su fila.
-  - Suma de importes de las filas = suma de importes de los productos, con tolerancia de $0.01.
+  - Suma de importes de las filas = suma de importes de los productos, sin tolerancia: cuadre exacto a 4 decimales (decisión 20-dic).
+  - **Dinero con 4 decimales (decisión 20-dic):** todo importe del sistema (precios unitarios, importes, IVA, retenciones, subtotales y totales, en la solicitud, el Cuadro Comparativo, el Anexo Técnico, la Orden de compra y el RAAS) acepta y guarda hasta 4 decimales (`DECIMAL(14,4)`, constante `MONEY_DECIMALS` en `src/business/money.ts`). En pantalla y en los Excel se muestran al menos 2 decimales y hasta 4 solo cuando el importe los trae. La cantidad con letra sigue en centavos (`… PESOS 20/100 M.N.`), como el formato oficial. La cantidad de los productos y el porcentaje de penalización conservan 2 decimales.
   - La cantidad de cada producto debe estar entre **`0.01` y `99,999.99`** (5 enteros y 2 decimales; decisión 16-dic; constante `MAX_PRODUCT_QUANTITY` en `src/business/product-item.model.ts`).
-  - El precio unitario de cada producto no puede pasar de **$999,999.99** (6 enteros y 2 decimales; decisión 16-dic). La solicitud no guarda el precio unitario, así que el backend lo valida como `importe ≤ cantidad × 999999.99`. El mismo tope aplica al costo unitario del Cuadro Comparativo, de donde la Orden de compra toma sus precios (constante `MAX_UNIT_PRICE` en `src/business/money.ts`).
+  - El precio unitario de cada producto no puede pasar de **$999,999.9999** (6 enteros y 4 decimales; decisión 16-dic y 20-dic). La solicitud no guarda el precio unitario, así que el backend lo valida como `importe ≤ cantidad × 999999.9999`. El mismo tope aplica al costo unitario del Cuadro Comparativo, de donde la Orden de compra toma sus precios (constante `MAX_UNIT_PRICE` en `src/business/money.ts`).
   - `final_amount` es 0 en filas y productos.
 - Al crear, solo se ofrecen las actividades con un **líder activo**, y los componentes que tienen al menos una. Es la misma condición que valida el backend al guardar.
   - El componente se ofrece por sus actividades, no por su líder de componente, que es solo de seguimiento.
@@ -225,7 +226,7 @@ Cuando Recursos Materiales detecta durante el estudio de mercado que algunos pro
 - **Bloqueo por documentos del estudio (`CC-32`, `AT-08`):** No se permite segmentar una solicitud mientras tenga un Cuadro Comparativo o un Anexo Técnico guardado; primero debe eliminar el documento guardado (lo cual solo es posible mientras siga en `EN_REVISION_RECURSOS`).
 - **Reparto por actividad:** Al segmentar no se reparte `request_components.estimated_amount`; tanto la solicitud original como el subfolio derivado conservan todas sus actividades con su `estimated_amount` original y actualizan únicamente su `total_amount_estimated` según los productos que quedan en cada folio. La distribución real por actividad se captura manualmente en `final_amount` al enviar a segunda revisión de Suficiencia (iniciando en `$0.00` cuando hay más de una actividad).
 - **Ciclo de vida independiente ante rechazos:** Cada folio original y cada subfolio derivado (`565`, `565-1`, etc.) sigue su trámite de forma totalmente independiente. Si Recursos Materiales o Suficiencia rechazan un subfolio (o el folio original), solo ese folio regresa al solicitante para corrección (`RECHAZA_RECURSOS` / `RECHAZA_SUFICIENCIA_FINAL` → `SOLICITADO` → Líderes → 1ª Suficiencia → Recursos Materiales), mientras los demás folios no rechazados continúan su ciclo de vida sin interrupciones.
-- **Edición de un folio/subfolio segmentado rechazado:** Al editar una solicitud o subfolio derivado que fue rechazado, el solicitante puede modificar todos sus campos y sus montos estimados se toman y cuadran a partir de los productos propios de ese folio/subfolio (`suma(request_components.estimated_amount) = suma(product_items.estimated_amount)` con tolerancia de `$0.01`).
+- **Edición de un folio/subfolio segmentado rechazado:** Al editar una solicitud o subfolio derivado que fue rechazado, el solicitante puede modificar todos sus campos y sus montos estimados se toman y cuadran a partir de los productos propios de ese folio/subfolio (`suma(request_components.estimated_amount) = suma(product_items.estimated_amount)` cuadre exacto a 4 decimales).
 
 ## 6. Visibilidad
 
@@ -363,12 +364,12 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 
 | ID | Patrón EARS | Regla | Verif. | Origen |
 |---|---|---|---|---|
-| `CC-11` | Ubicuo | Cada Cuadro Comparativo debe asociar exactamente 3 proveedores distintos seleccionados del catálogo de proveedores activos del sistema. | `T` | Campo formato 11 / Regla 2 |
-| `CC-12` | Si/entonces | Si la captura del Cuadro Comparativo incluye una cantidad de proveedores distinta de 3, repite un mismo proveedor o referencia un proveedor inexistente o inactivo, entonces el sistema debe rechazar el guardado. | `T` | Regla 2 |
-| `CC-13` | Ubicuo | Para cada artículo cotizado por un proveedor, el sistema debe exigir un costo unitario sin IVA mayor o igual a `$0.00` y menor o igual a `$999,999.99` (con precisión de 2 decimales) y calcular automáticamente el costo total de línea como `cantidad × costo_unitario` redondeado a 2 decimales. | `T` | Campo formato 12 / Regla 3 |
+| `CC-11` | Ubicuo | Cada Cuadro Comparativo debe asociar de 1 a 3 proveedores distintos seleccionados del catálogo de proveedores activos del sistema. El Excel siempre lleva los 3 lugares con sus encabezados y líneas; los que no tienen proveedor quedan en blanco. | `T` | Campo formato 11 / Regla 2 / Decisión 20-dic |
+| `CC-12` | Si/entonces | Si la captura del Cuadro Comparativo incluye menos de 1 o más de 3 proveedores, repite un mismo proveedor o referencia un proveedor inexistente o inactivo, entonces el sistema debe rechazar el guardado. | `T` | Regla 2 |
+| `CC-13` | Ubicuo | Para cada artículo cotizado por un proveedor, el sistema debe exigir un costo unitario sin IVA mayor o igual a `$0.00` y menor o igual a `$999,999.9999` (con precisión de 4 decimales) y calcular automáticamente el costo total de línea como `cantidad × costo_unitario` redondeado a 4 decimales. | `T` | Campo formato 12 / Regla 3 |
 | `CC-14` | Donde | Donde un proveedor no cotice un artículo específico, el sistema debe permitir registrarlo como "no cotizado" (costo unitario `NULL`), aportando `$0.00` al importe de ese proveedor. | `T` | Evidencia folio `00267` / Regla 2 |
 | `CC-15` | Si/entonces | Si el proveedor ganador (adjudicado) tiene todos los artículos de la solicitud marcados como "no cotizado", entonces el sistema debe rechazar el guardado (los proveedores no ganadores sí pueden dejar todos los artículos sin cotizar). | `T` | Integridad de cotización / Decisión 16-dic |
-| `CC-16` | Ubicuo | Para cada proveedor, el sistema debe calcular automáticamente `importe` como la suma exacta de los costos totales de línea (sin IVA) de los artículos que cotizó, redondeada a 2 decimales. | `T` | Campo formato 13 |
+| `CC-16` | Ubicuo | Para cada proveedor, el sistema debe calcular automáticamente `importe` como la suma exacta de los costos totales de línea (sin IVA) de los artículos que cotizó, redondeada a 4 decimales. | `T` | Campo formato 13 |
 | `CC-17` | Ubicuo | Para cada proveedor, el sistema debe recibir `iva` (obligatorio, `>= 0.00`), `ret_iva` (opcional, valor por defecto `0.00`, `>= 0.00`) y `ret_isr` (opcional, valor por defecto `0.00`, `>= 0.00`) y calcular automáticamente `total = importe + iva - ret_iva - ret_isr` redondeado a 2 decimales. | `T` | Campos formato 14–17 / Regla 3 |
 | `CC-18` | Si/entonces | Si el `total` calculado de algún proveedor es menor que `$0.00`, entonces el sistema debe rechazar el guardado. | `T` | Integridad financiera |
 
@@ -376,16 +377,16 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 
 | ID | Patrón EARS | Regla | Verif. | Origen |
 |---|---|---|---|---|
-| `CC-19` | Ubicuo | Para cada uno de los 3 proveedores, el sistema debe registrar la evaluación de los 5 criterios fijos del Instructivo de Adjudicaciones Directas: `precio`, `tiempo_entrega`, `tiempo_respuesta`, `financiamiento` y `garantia`. | `T` | Campo formato 18 / Instructivo pág. 4 |
+| `CC-19` | Ubicuo | Para cada proveedor del cuadro, el sistema debe registrar la evaluación de los 5 criterios fijos del Instructivo de Adjudicaciones Directas: `precio`, `tiempo_entrega`, `tiempo_respuesta`, `financiamiento` y `garantia`. | `T` | Campo formato 18 / Instructivo pág. 4 |
 | `CC-20` | Ubicuo | Para cada criterio evaluado de cada proveedor, el sistema debe exigir una calificación entera manual de `0` a `9` (`0 <= calificación <= 9`) y una observación en texto no vacía. | `T` | Decisión 25-nov / Evidencia folio `00267` |
 | `CC-21` | Si/entonces | Si falta alguno de los 5 criterios para un proveedor, una calificación está fuera del rango entero `0` a `9`, o su observación está vacía o solo contiene espacios, entonces el sistema debe rechazar el guardado. | `T` | Decisión 25-nov |
-| `CC-22` | Ubicuo | Para cada proveedor, el sistema debe calcular automáticamente el puntaje total como la suma de sus 5 calificaciones (entero de `0` a `45`) y guardar en un campo propio del Cuadro Comparativo el puntaje total más alto entre los 3 proveedores. | `T` | Decisión 25-nov |
+| `CC-22` | Ubicuo | Para cada proveedor, el sistema debe calcular automáticamente el puntaje total como la suma de sus 5 calificaciones (entero de `0` a `45`) y guardar en un campo propio del Cuadro Comparativo el puntaje total más alto entre los proveedores del cuadro. | `T` | Decisión 25-nov |
 
 #### Adjudicación, justificación y montos finales
 
 | ID | Patrón EARS | Regla | Verif. | Origen |
 |---|---|---|---|---|
-| `CC-23` | Ubicuo | Cada Cuadro Comparativo debe designar automáticamente como proveedor adjudicado al proveedor con el puntaje total más alto entre los 3 del cuadro, cubriendo la solicitud completa. | `T` | Campo formato 19 / Decisión 25-nov |
+| `CC-23` | Ubicuo | Cada Cuadro Comparativo debe designar automáticamente como proveedor adjudicado al proveedor con el puntaje total más alto entre los proveedores del cuadro, cubriendo la solicitud completa. | `T` | Campo formato 19 / Decisión 25-nov |
 | `CC-24` | Ubicuo | La justificación de adjudicación debe ser siempre opcional en el Cuadro Comparativo y conservarse si se captura, sin exigirla cuando el proveedor adjudicado tenga un total mayor al de otros proveedores. | `T` | Decisión 26-nov / Evidencia folio `00267` |
 | `CC-25` | Ubicuo | El sistema debe aceptar la fecha de entrega (`delivery_date`) como dato opcional en el Cuadro Comparativo. | `T` | Campo formato 20 / Regla 3 |
 | `CC-26` | Cuando | Cuando Recursos Materiales confirma el envío de la solicitud a `PENDIENTE_APROBACION_SUFICIENCIA` y la solicitud cuenta con un Cuadro Comparativo guardado, el sistema debe guardar en cada `product_items.final_amount` el costo total de línea **sin IVA** (`cantidad × costo_unitario`) correspondiente al proveedor adjudicado. | `T` | Regla 4 / Evidencia folio `00267` |
@@ -398,7 +399,7 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 
 | ID | Patrón EARS | Regla | Verif. | Origen |
 |---|---|---|---|---|
-| `CC-29` | Mientras | Mientras exista un Cuadro Comparativo guardado para la solicitud, el sistema debe ofrecer la generación y descarga de su formato en Excel (`.xlsx`) con los datos capturados: cabecera (con `VARIOS` si hay más de 1 fila), tabla de productos con los 3 proveedores, totales desglosados, tabla de 5 criterios (`0–9`) con observaciones, puntajes totales (`0–45`), puntaje total más alto, proveedor adjudicado, justificación si existe y fecha de entrega si se capturó. | `D` | Decisión 25-nov / Formato oficial |
+| `CC-29` | Mientras | Mientras exista un Cuadro Comparativo guardado para la solicitud, el sistema debe ofrecer la generación y descarga de su formato en Excel (`.xlsx`) con los datos capturados: cabecera (con `VARIOS` si hay más de 1 fila), tabla de productos con los proveedores capturados (de 1 a 3), totales desglosados, tabla de 5 criterios (`0–9`) con observaciones, puntajes totales (`0–45`), puntaje total más alto, proveedor adjudicado, justificación si existe y fecha de entrega si se capturó. | `D` | Decisión 25-nov / Formato oficial |
 | `CC-30` | Ubicuo | El archivo Excel (`.xlsx`) generado del Cuadro Comparativo no debe incluir logos, encabezado ni los apartados de firmas físicas (campos 21–24 del formato oficial); debe dejar bloques marcados para que Recursos Materiales pegue el encabezado y las firmas. | `I` | Decisión 25-nov |
 | `CC-31` | Ubicuo | Las firmas físicas gestionadas fuera del sistema sobre el Excel descargado/impreso no deben introducir estados ni pasos de aprobación digital adicionales en el flujo de solicitudes. | `I` | Regla 6 |
 
@@ -430,7 +431,7 @@ Como referencia descriptiva del *Instructivo de Adjudicaciones Directas* (pág. 
 | `8` | Partida COG | `product_items` → `budget_items.code` | `CC-09` |
 | `9` | Unidades | Únicamente el nombre de la unidad de medida (`measurement_units.name`, conforme al ejemplo real `00267`) | `CC-09` |
 | `10` | Descripción del artículo | `product_items.description` | `CC-09` |
-| `11` | Nombre de los 3 proveedores | Catálogo de proveedores activos del sistema | `CC-11`, `CC-12` |
+| `11` | Nombre de los proveedores (de 1 a 3) | Catálogo de proveedores activos del sistema | `CC-11`, `CC-12` |
 | `12` | Costo unitario y costo total | Costo unitario sin IVA capturado (o `NULL` si no cotizó) y `cantidad × costo_unitario` | `CC-13`, `CC-14` |
 | `13` | Importe | Suma de costos totales de línea sin IVA por proveedor | `CC-16` |
 | `14` | IVA | Capturado por proveedor (`>= 0.00`) | `CC-17` |
@@ -485,7 +486,7 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 | `AT-03` | Complejo | Cada solicitud puede tener como máximo 1 Anexo Técnico; mientras la solicitud permanezca en `EN_REVISION_RECURSOS`, el sistema debe permitir editarlo (enviándolo completo, sin borradores parciales) o eliminarlo; una vez que pase a `PENDIENTE_APROBACION_SUFICIENCIA` o posterior (o a `FINALIZADA` en Invitación y Licitación) debe mantenerlo en solo lectura rechazando cualquier edición, eliminación o creación adicional por el usuario (eliminándose automáticamente si la solicitud es rechazada en `RECHAZA_RECURSOS` o `RECHAZA_SUFICIENCIA_FINAL`). | `T` | Relación 1:1 / Decisión 7-dic / 10-dic / 15-dic |
 | `AT-04` | Cuando | Cuando Recursos Materiales guarda, actualiza o elimina un Anexo Técnico, el sistema debe mantener el estado de la solicitud en `EN_REVISION_RECURSOS` sin realizar transición automática. | `T` | Flujo / Decisión 7-dic |
 | `AT-05` | Si/entonces | Si Recursos Materiales intenta registrar el proveedor y el monto final de una solicitud con `purchase_type` en `{COMPRA_INVITACION, COMPRA_LICITACION}` sin contar con un Anexo Técnico guardado, entonces el sistema debe rechazar el registro; en `COMPRA_ADJ_DIRECTA`, el Anexo Técnico debe ser opcional. | `T` | Decisión 7-dic / 15-dic |
-| `AT-06` | Complejo | Mientras una solicitud con `purchase_type` en `{COMPRA_INVITACION, COMPRA_LICITACION}` esté en `EN_REVISION_RECURSOS` y cuente con Anexo Técnico guardado, cuando Recursos Materiales confirme el registro del proveedor y el monto final, el sistema debe exigir un proveedor activo (`awarded_provider_id`), un subtotal (`final_subtotal > $0.00`, 2 decimales) y un IVA (`final_iva >= $0.00`, 2 decimales), fijar `final_retention_iva = 0.00`, `final_retention_isr = 0.00`, dejar `product_items.final_amount = 0.00` y calcular `total_amount_final = redondear(final_subtotal + final_iva, 2)`. | `T` | Decisión 7-dic / 15-dic |
+| `AT-06` | Complejo | Mientras una solicitud con `purchase_type` en `{COMPRA_INVITACION, COMPRA_LICITACION}` esté en `EN_REVISION_RECURSOS` y cuente con Anexo Técnico guardado, cuando Recursos Materiales confirme el registro del proveedor y el monto final, el sistema debe exigir un proveedor activo (`awarded_provider_id`), un subtotal (`final_subtotal > $0.00`, 4 decimales) y un IVA (`final_iva >= $0.00`, 4 decimales), fijar `final_retention_iva = 0.00`, `final_retention_isr = 0.00`, dejar `product_items.final_amount = 0.00` y calcular `total_amount_final = redondear(final_subtotal + final_iva, 4)`. | `T` | Decisión 7-dic / 15-dic |
 | `AT-07` | Si/entonces | Si al registrar el proveedor y el monto final de una solicitud en `COMPRA_INVITACION` o `COMPRA_LICITACION` el proveedor no existe o está inactivo, `final_subtotal <= $0.00` o `final_iva < $0.00`, entonces el sistema debe rechazar el registro. | `T` | Integridad financiera / Decisión 7-dic / 15-dic |
 | `AT-08` | Si/entonces | Si una solicitud cuenta con un Anexo Técnico guardado, entonces el sistema debe rechazar su segmentación (o cambio de `purchase_type`) hasta que el Anexo Técnico sea eliminado en estado `EN_REVISION_RECURSOS`. | `T` | Integridad de flujo / Decisión 7-dic |
 | `AT-09` | Si/entonces | Si una solicitud cuenta con más de 1 fila de distribución en `request_components`, entonces Recursos Materiales debe asignar manualmente cada partida de `product_items` a exactamente 1 fila de distribución (`request_components.id`), garantizando que todas las partidas queden asignadas y que cada distribución tenga al menos 1 partida (si hay más distribuciones que partidas, se debe rechazar la creación del Anexo Técnico; en ningún caso se sustituyen los datos por `VARIOS`). | `T` | Decisión 7-dic, actualizada 18-dic |
@@ -684,7 +685,7 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 | 16 a 20. Importe, IVA, retenciones y total | Montos finales que aprobó Suficiencia |
 | 21. Importe con letra | Se calcula del total, por ejemplo `ONCE MIL SETECIENTOS DIECIOCHO PESOS 20/100 M.N.` |
 
-Los importes de los renglones deben sumar el subtotal aprobado. Si el proveedor adjudicado no cotizó algún renglón, la orden no se genera. El precio unitario ya respeta el tope de $999,999.99 del Cuadro Comparativo (decisión 16-dic).
+Los importes de los renglones deben sumar el subtotal aprobado. Si el proveedor adjudicado no cotizó algún renglón, la orden no se genera. El precio unitario ya respeta el tope de $999,999.9999 del Cuadro Comparativo (decisión 16-dic y 20-dic).
 
 ### 15.3 Excel (`.xlsx`)
 
@@ -742,15 +743,15 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 
 ### 17.1 Alcance y relación con el flujo
 
-El **RAAS** es el registro trimestral que lleva Recursos Materiales con todas las solicitudes de compra. El sistema muestra las solicitudes del periodo en la bandeja **Reporte RAAS** y genera el Excel (`.xlsx`) de una hoja trimestral. Las columnas que el sistema ya conoce se llenan solas. Las demás (clave presupuestal salvo el año, oficio, contrato, factura, entregas, anticipo y pago, penalizaciones, garantías y comprometido, devengado y pagado) las captura Recursos Materiales en el sistema, por solicitud, con **"Agregar información"** ([17.4](#174-datos-que-captura-recursos-materiales)). Se guardan en la tabla `raas_entries` y el Excel sale con todo (decisión 17-dic).
+El **RAAS** es el registro trimestral que lleva Recursos Materiales con todas las solicitudes de compra. El sistema muestra las solicitudes del periodo en la bandeja **Reporte RAAS** y genera el Excel (`.xlsx`) de una hoja trimestral. Las columnas que el sistema ya conoce se llenan solas. Las demás (clave presupuestal salvo el año, oficio, contrato, factura, entregas, anticipo, póliza y fecha del pago, cuenta bancaria del ITSOEH, penalizaciones, garantías y las casillas de comprometido, devengado y pagado) las captura Recursos Materiales en el sistema, por solicitud, con **"Agregar información"** ([17.4](#174-datos-que-captura-recursos-materiales)). Se guardan en la tabla `raas_entries` y el Excel sale con todo (decisión 17-dic).
 
 - **Acceso y permisos:** solo usuarios activos con el rol **`recursos_materiales`**, desde la opción "Reporte RAAS" de su menú.
 - **Selección de periodo:** igual que el Reporte de Evaluación a Proveedores ([sección 16](#16-reporte-de-evaluación-a-proveedores)): `startDate` y `endDate` inclusivos, con `startDate <= endDate`. La validación es la misma para los dos reportes (`src/business/report-period.ts`) y responde mensajes claros ("La fecha inicial no puede ser posterior a la fecha final.").
 - **Qué solicitudes entran:** **todas**, en cualquier estado, cuya fecha de creación (en la hora de México) caiga en el periodo. Un subfolio usa la fecha de su solicitud original. Se ordenan por folio y subfolio.
 - **Una fila por solicitud o subfolio.**
-- **Monto final:** el proveedor contratado, su RFC, correo, CLABE y domicilio fiscal, el monto del contrato, los montos por fuente, la retención de ISR y el monto a pagar se llenan solo cuando la solicitud ya tiene monto final (`total_amount_final > 0`). Nunca se usa el monto estimado.
-- **Excel idéntico al RAAS:** las mismas 82 columnas (A a CD), el encabezado de 3 renglones con sus textos, colores, combinaciones, anchos y rotación, y el filtro en el renglón 3. Los datos van en Calibri 11, sin colores. Los bordes que en el archivo original quedaron incompletos salen cerrados. La hoja se llama como el trimestre (`ENE-MAR`, `ABR-JUN`, `JUL-SEPT`, `OCT-DIC`) cuando el periodo es uno exacto; si no, se llama `RAAS`. El archivo se llama `RAAS_{startDate}_{endDate}.xlsx`.
-- **Vista previa antes de descargar:** el botón "Vista previa" muestra la hoja tal como saldrá en el Excel (encabezado, colores y las 82 columnas) y desde ahí se descarga. Se pide cada vez que se abre, así que incluye lo último que se capturó. La arma el mismo código que el Excel (decisión 17-dic).
+- **Monto final:** el proveedor contratado, su RFC, correo y domicilio fiscal, el monto del contrato, los montos por fuente, la retención de ISR, el monto a pagar y el subtotal y monto del pago se llenan solo cuando la solicitud ya tiene monto final (`total_amount_final > 0`). Nunca se usa el monto estimado.
+- **Excel idéntico al RAAS:** 81 columnas (A a CC): las del RAAS sin `Completo` ni `Fecha de entrega a Planeación` y con `SUBTOTAL` en PAGO (decisión 20-dic), el encabezado de 3 renglones con sus textos, colores, combinaciones, anchos y rotación, y el filtro en el renglón 3. Los datos van en Calibri 11, sin colores; los colores de las filas los pone Recursos Materiales a mano. Los bordes que en el archivo original quedaron incompletos salen cerrados. La hoja se llama como el trimestre (`ENE-MAR`, `ABR-JUN`, `JUL-SEPT`, `OCT-DIC`) cuando el periodo es uno exacto; si no, se llama `RAAS`. El archivo se llama `RAAS_{startDate}_{endDate}.xlsx`.
+- **Vista previa antes de descargar:** el botón "Vista previa" muestra la hoja tal como saldrá en el Excel (encabezado, colores y las 81 columnas) y desde ahí se descarga. Se pide cada vez que se abre, así que incluye lo último que se capturó. La arma el mismo código que el Excel (decisión 17-dic).
 - **Solo se genera la hoja trimestral:** las hojas SIPC mensuales y las hojas de trabajo `Hoja1` y `Hoja2` del archivo original no se generan (decisión 17-dic).
 
 ### 17.2 Reglas de negocio verificables (EARS)
@@ -765,14 +766,14 @@ El **RAAS** es el registro trimestral que lleva Recursos Materiales con todas la
 | `RA-06` | Ubicuo | La columna `AG` (MODALIDAD) debe ser `Ad` para Mostrador y Adjudicación directa, `ICTP` para Invitación y `LP` para Licitación; la letra I, N o E de la licitación se agrega fuera del sistema. | `T` | Decisión 16-dic |
 | `RA-07` | Ubicuo | Las columnas `S`, `T` y `U` (unidad administrativa, componente y actividad) deben llevar la clave cuando la solicitud tiene una sola y `VARIOS` cuando tiene más de una. | `T` | `CC-08` / Decisión 16-dic |
 | `RA-08` | Ubicuo | La columna `W` (PRESUPUESTO) debe usar los nombres del RAAS (`Federal/Fiscal`, `Federal`, `Fiscal`, `Ingresos Propios`), en ese orden y separados por `/`. | `T` | Decisión 16-dic |
-| `RA-09` | Ubicuo | Los montos por fuente (`AU` FEDERAL, `AV` FISCAL, `AW` INGRESOS PROPIOS) deben salir de `request_components.final_amount`. El monto de la fuente Federal/Fiscal (`25/11`) se divide a la mitad entre Federal y Fiscal y el centavo impar va a Fiscal. | `T` | Decisión 16-dic |
-| `RA-10` | Mientras | Mientras la solicitud no tenga monto final, el sistema debe dejar vacíos el proveedor contratado, sus datos, los montos por fuente, la retención de ISR, el monto del contrato y el monto a pagar. | `T` | Decisión 16-dic |
+| `RA-09` | Ubicuo | Los montos por fuente (`AT` FEDERAL, `AU` FISCAL, `AV` INGRESOS PROPIOS) deben salir de `request_components.final_amount`. El monto de la fuente Federal/Fiscal (`25/11`) se divide a la mitad entre Federal y Fiscal y la unidad mínima impar (`$0.0001`) va a Fiscal. | `T` | Decisión 16-dic / 20-dic |
+| `RA-10` | Mientras | Mientras la solicitud no tenga monto final, el sistema debe dejar vacíos el proveedor contratado, sus datos, los montos por fuente, la retención de ISR, el monto del contrato, el monto a pagar y el subtotal y monto del pago. | `T` | Decisión 16-dic / 20-dic |
 | `RA-11` | Ubicuo | La investigación de mercado (`X` a `AF`) debe llevar hasta 3 proveedores del Cuadro Comparativo en el orden de su posición. En Mostrador, el proveedor 1 es el adjudicado con el monto final. Sin Cuadro Comparativo, las columnas quedan vacías. | `T` | Decisión 16-dic |
 | `RA-12` | Ubicuo | La bandeja y el Excel deben construirse con los mismos datos, y el Excel debe reproducir el encabezado de la hoja trimestral del RAAS. | `I` | Decisión 16-dic |
-| `RA-13` | Ubicuo | El sistema debe permitir capturar los 34 campos manuales de cualquier solicitud del RAAS, en cualquier estado, y guardar una sola captura por solicitud. | `T` | Decisión 17-dic |
-| `RA-14` | Si/entonces | Si un campo capturado no cumple su tipo (fecha `AAAA-MM-DD`, importe entre $0.00 y $9,999,999,999.99 con máximo 2 decimales, porcentaje entre 0 y 100, método de pago `PPD` o `PUE`, texto de hasta 255 caracteres) o no pertenece al RAAS, entonces el sistema debe responder `400` con el nombre del campo. | `T` | Decisión 17-dic |
-| `RA-15` | Ubicuo | Al guardar, el sistema debe reemplazar la captura completa de la solicitud; un campo vacío se guarda como vacío (`NULL`). | `T` | Decisión 17-dic |
-| `RA-16` | Ubicuo | El Excel debe escribir cada dato capturado en su columna con el formato de su tipo, y la bandeja debe indicar cuántos de los 34 campos faltan por capturar. | `T` | Decisión 17-dic |
+| `RA-13` | Ubicuo | El sistema debe permitir capturar los 32 campos manuales de cualquier solicitud del RAAS, en cualquier estado, y guardar una sola captura por solicitud. | `T` | Decisión 17-dic |
+| `RA-14` | Si/entonces | Si un campo capturado no cumple su tipo (fecha `AAAA-MM-DD`, importe entre $0.00 y $9,999,999,999.9999 con máximo 4 decimales, porcentaje entre 0 y 100 con máximo 2 decimales, método de pago `PPD` o `PUE`, texto de hasta 255 caracteres, casilla verdadero o falso) o no pertenece al RAAS, entonces el sistema debe responder `400` con el nombre del campo. | `T` | Decisión 17-dic |
+| `RA-15` | Ubicuo | Al guardar, el sistema debe reemplazar la captura completa de la solicitud; un campo vacío se guarda como vacío (`NULL`) y una casilla sin marcar, como no marcada. | `T` | Decisión 17-dic / 20-dic |
+| `RA-16` | Ubicuo | El Excel debe escribir cada dato capturado en su columna con el formato de su tipo, y la bandeja debe indicar cuántos de los 29 campos que no son casilla faltan por capturar. Las casillas marcadas se escriben como `√` y las no marcadas quedan en blanco. | `T` | Decisión 17-dic / 20-dic |
 | `RA-17` | Ubicuo | La vista previa debe mostrar los mismos encabezados, columnas y valores que el Excel del mismo periodo, con los datos guardados al momento de abrirla. | `T` | Decisión 17-dic |
 
 ### 17.3 De dónde sale cada columna
@@ -792,12 +793,13 @@ Las columnas que no aparecen aquí son las que captura Recursos Materiales ([17.
 | `W` | PRESUPUESTO | Fuentes de financiamiento (`RA-08`) |
 | `X` a `AF` | INVESTIGACIÓN DE MERCADO | Nombre, RFC y total de cada proveedor del Cuadro Comparativo (`RA-11`) |
 | `AG` | MODALIDAD | `purchase_type` (`RA-06`) |
-| `AJ` / `AK` / `AO` / `BI` | PROVEEDOR CONTRATADO / RFC / CORREO / CUENTA BANCARIA | Proveedor adjudicado (`RA-10`) |
+| `AJ` / `AK` / `AN` | PROVEEDOR CONTRATADO / RFC / CORREO | Proveedor adjudicado (`RA-10`) |
 | `AM` | FECHA DE ENTREGA | Fecha de entrega de la orden de compra; si no hay, la del Cuadro Comparativo |
-| `AT` / `AY` | MONTO DEL CONTRATO / MONTO A PAGAR | `total_amount_final` (`RA-10`) |
-| `AU` / `AV` / `AW` | FEDERAL / FISCAL / INGRESOS PROPIOS | `RA-09` |
-| `AX` | RETENCIÓN DE ISR | `final_retention_isr` (`RA-10`) |
-| `BR` a `CD` | DOMICILIO FISCAL | Las 13 columnas `tax_*` del proveedor adjudicado (`RA-10`) |
+| `AS` / `AX` / `BF` | MONTO DEL CONTRATO / MONTO A PAGAR / MONTO del pago | `total_amount_final` (`RA-10`) |
+| `AT` / `AU` / `AV` | FEDERAL / FISCAL / INGRESOS PROPIOS | `RA-09` |
+| `AW` | RETENCIÓN DE ISR | `final_retention_isr` (`RA-10`) |
+| `BE` | SUBTOTAL del pago | `final_subtotal` (`RA-10`) |
+| `BQ` a `CC` | DOMICILIO FISCAL | Las 13 columnas `tax_*` del proveedor adjudicado (`RA-10`) |
 
 ### 17.4 Datos que captura Recursos Materiales
 
@@ -807,17 +809,17 @@ Se capturan en el panel "Agregar información" de la bandeja RAAS y se guardan e
 |---|---|---|
 | Clave presupuestal | `D` RM, `E` UP, `F` Rubro, `G` Objeto del gasto, `H` Proyecto | Texto |
 | Contrato | `I` Oficio de autorización, `J` Número de contrato, `N` Representante legal | Texto |
-| Contrato | `K` Fecha, `L` Inicio de vigencia, `M` Término de vigencia, `BB` Fecha de contrato, `BC` Fecha de vencimiento | Fecha |
+| Contrato | `K` Fecha, `L` Inicio de vigencia, `M` Término de vigencia, `AZ` Fecha de contrato, `BA` Fecha de vencimiento | Fecha |
 | Factura | `AL` Método de pago | `PPD` o `PUE` |
-| Factura | `AN` Completo, `AQ` Folio factura, `AR` Número factura, `AS` Folio fiscal | Texto |
-| Factura | `AP` Fecha factura | Fecha |
-| Entregas | `AZ` Entrega a Recursos Financieros, `BA` Entrega a Planeación, `BD` Entrega del bien o servicio | Fecha |
-| Anticipo y pago | `BE` Monto de anticipo, `BG` Monto del pago | Importe |
-| Anticipo y pago | `BF` Póliza | Texto |
-| Anticipo y pago | `BH` Fecha del pago | Fecha |
-| Penalización y garantías | `BJ` Penalización % | Porcentaje |
-| Penalización y garantías | `BK` Penalización $, `BL` Anticipo, `BM` Vicios ocultos, `BN` Cumplimiento de contrato | Importe |
-| Presupuesto | `BO` Comprometido, `BP` Devengado, `BQ` Pagado | Importe |
+| Factura | `AP` Folio factura, `AQ` Número factura, `AR` Folio fiscal | Texto |
+| Factura | `AO` Fecha factura | Fecha |
+| Entregas | `AY` Entrega a Recursos Financieros, `BB` Entrega del bien o servicio | Fecha |
+| Anticipo y pago | `BC` Monto de anticipo | Importe |
+| Anticipo y pago | `BD` Póliza, `BH` Cuenta bancaria del ITSOEH (no la del proveedor; texto libre) | Texto |
+| Anticipo y pago | `BG` Fecha del pago | Fecha |
+| Penalización y garantías | `BI` Penalización % | Porcentaje |
+| Penalización y garantías | `BJ` Penalización $, `BK` Anticipo, `BL` Vicios ocultos, `BM` Cumplimiento de contrato | Importe |
+| Presupuesto | `BN` Comprometido, `BO` Devengado, `BP` Pagado | Casilla (`√` si está marcada; sin marcar es que aún no y no cuenta como faltante) |
 
 ## 18. Pendientes por definir
 

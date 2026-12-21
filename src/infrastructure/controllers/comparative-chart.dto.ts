@@ -18,7 +18,10 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { MONEY_DECIMALS } from '../../business/money';
 import {
+  CHART_MAX_PROVIDERS,
+  CHART_MIN_PROVIDERS,
   EVALUATION_CRITERIA,
   type EvaluationCriterion,
 } from '../../business/comparative-chart.model';
@@ -68,8 +71,8 @@ export class ChartItemDto {
 
   @ValidateIf((o: ChartItemDto) => o.unitCost !== null)
   @IsNumber(
-    { maxDecimalPlaces: 2 },
-    { message: 'unitCost debe tener máximo 2 decimales.' },
+    { maxDecimalPlaces: MONEY_DECIMALS },
+    { message: `unitCost debe tener máximo ${MONEY_DECIMALS} decimales.` },
   )
   @Min(0, { message: 'unitCost debe ser mayor o igual a 0.' })
   unitCost: number | null;
@@ -98,24 +101,24 @@ export class ChartColumnDto {
   providerId: number;
 
   @IsNumber(
-    { maxDecimalPlaces: 2 },
-    { message: 'iva debe tener máximo 2 decimales.' },
+    { maxDecimalPlaces: MONEY_DECIMALS },
+    { message: `iva debe tener máximo ${MONEY_DECIMALS} decimales.` },
   )
   @Min(0, { message: 'iva debe ser mayor o igual a 0.' })
   iva: number;
 
   @IsOptional()
   @IsNumber(
-    { maxDecimalPlaces: 2 },
-    { message: 'retentionIva debe tener máximo 2 decimales.' },
+    { maxDecimalPlaces: MONEY_DECIMALS },
+    { message: `retentionIva debe tener máximo ${MONEY_DECIMALS} decimales.` },
   )
   @Min(0, { message: 'retentionIva debe ser mayor o igual a 0.' })
   retentionIva?: number = 0;
 
   @IsOptional()
   @IsNumber(
-    { maxDecimalPlaces: 2 },
-    { message: 'retentionIsr debe tener máximo 2 decimales.' },
+    { maxDecimalPlaces: MONEY_DECIMALS },
+    { message: `retentionIsr debe tener máximo ${MONEY_DECIMALS} decimales.` },
   )
   @Min(0, { message: 'retentionIsr debe ser mayor o igual a 0.' })
   retentionIsr?: number = 0;
@@ -158,8 +161,12 @@ export class UpdateComparativeChartDto {
   deliveryDate?: string | null;
 
   @IsArray({ message: 'columns debe ser un arreglo.' })
-  @ArrayMinSize(3, { message: 'Debe incluir exactamente 3 proveedores.' })
-  @ArrayMaxSize(3, { message: 'Debe incluir exactamente 3 proveedores.' })
+  @ArrayMinSize(CHART_MIN_PROVIDERS, {
+    message: `Debe incluir de ${CHART_MIN_PROVIDERS} a ${CHART_MAX_PROVIDERS} proveedores.`,
+  })
+  @ArrayMaxSize(CHART_MAX_PROVIDERS, {
+    message: `Debe incluir de ${CHART_MIN_PROVIDERS} a ${CHART_MAX_PROVIDERS} proveedores.`,
+  })
   @ValidateNested({ each: true })
   @Type(() => ChartColumnDto)
   columns: ChartColumnDto[];

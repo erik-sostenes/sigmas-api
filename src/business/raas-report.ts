@@ -1,6 +1,6 @@
 import { FUNDING_SOURCE_CODE } from './funding-source.model';
 import { countPendingRaasEntryFields, type RaasEntry } from './raas-entry';
-import { roundMoney } from './money';
+import { MONEY_UNITS_PER_PESO, roundMoney } from './money';
 import type { ProviderTaxAddress } from './provider.model';
 import type { PurchaseType } from './purchase-request.model';
 import { SPANISH_MONTHS, type ReportPeriod } from './report-period';
@@ -28,7 +28,6 @@ const RAAS_FUNDING_LABELS: readonly { code: string; label: string }[] = [
 const DESCRIPTION_SEPARATOR = '; ';
 const BUDGET_ITEM_SEPARATOR = ', ';
 const FUNDING_SEPARATOR = '/';
-const CENTS_PER_PESO = 100;
 
 export interface RaasProviderQuote {
   name: string;
@@ -40,7 +39,6 @@ export interface RaasContractedProvider {
   name: string;
   rfc: string;
   email: string | null;
-  clabe: string | null;
   taxAddress: ProviderTaxAddress | null;
 }
 
@@ -66,6 +64,7 @@ export interface RaasReportSourceRow {
   quotes: RaasProviderQuote[];
   awardedProvider: RaasContractedProvider | null;
   deliveryDate: string | null;
+  finalSubtotal: number;
   totalAmountFinal: number;
   finalRetentionIsr: number;
   // Lo que Recursos Materiales capturó a mano (campos en null si no hay nada).
@@ -95,9 +94,11 @@ export interface RaasReportRow extends RaasFundingAmounts {
   concept: string;
   marketStudy: RaasProviderQuote[];
   modality: string | null;
-  // Proveedor, montos y cuenta: solo cuando ya hay monto final.
+  // Proveedor y montos: solo cuando ya hay monto final.
   contractedProvider: RaasContractedProvider | null;
   deliveryDate: string | null;
+  // Subtotal final del pago (sin IVA ni retenciones).
+  paymentSubtotal: number | null;
   contractAmount: number | null;
   retentionIsr: number | null;
   entry: RaasEntry;
@@ -131,8 +132,8 @@ function amountOrNull(amount: number): number | null {
 }
 
 /**
- * Suma el monto final por fuente. Federal/Fiscal se divide a la mitad y el
- * centavo impar va a Fiscal.
+ * Suma el monto final por fuente. Federal/Fiscal se divide a la mitad y la
+ * unidad mínima impar (0.0001) va a Fiscal.
  */
 function splitFundingAmounts(
   distribution: RaasDistributionRow[],
@@ -153,8 +154,8 @@ function splitFundingAmounts(
         ownIncome += row.finalAmount;
         break;
       case FUNDING_SOURCE_CODE.FEDERAL_FISCAL: {
-        const cents = Math.round(row.finalAmount * CENTS_PER_PESO);
-        const federalHalf = Math.floor(cents / 2) / CENTS_PER_PESO;
+        const units = Math.round(row.finalAmount * MONEY_UNITS_PER_PESO);
+        const federalHalf = Math.floor(units / 2) / MONEY_UNITS_PER_PESO;
         federal += federalHalf;
         fiscal += row.finalAmount - federalHalf;
         break;
@@ -230,6 +231,7 @@ function toRaasRow(source: RaasReportSourceRow): RaasReportRow {
     modality: source.purchaseType ? RAAS_MODALITY[source.purchaseType] : null,
     contractedProvider,
     deliveryDate: source.deliveryDate,
+    paymentSubtotal: hasFinalAmount ? source.finalSubtotal : null,
     contractAmount: hasFinalAmount ? source.totalAmountFinal : null,
     retentionIsr: hasFinalAmount ? source.finalRetentionIsr : null,
     ...amounts,

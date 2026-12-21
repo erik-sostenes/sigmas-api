@@ -215,7 +215,7 @@ export class ComparativeChartRepository
        INNER JOIN comparative_chart_providers ccp
          ON ccp.comparative_chart_id = cc.id AND ccp.provider_id = cc.awarded_provider_id
        WHERE ${whereSql}
-       ORDER BY cc.updated_at DESC, pr.request_number DESC
+       ORDER BY cc.updated_at DESC, pr.request_year DESC, pr.request_number DESC
        LIMIT ? OFFSET ?`,
       [...whenParams, ...params, query.limit, offset],
     );
