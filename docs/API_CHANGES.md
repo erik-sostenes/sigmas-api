@@ -47,6 +47,8 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 | `POST .../resources/:id/register-final` y `send-to-sufficiency` | ✅ | Actualización (18-dic). Mostrador termina con el registro final, sin Anexo, Suficiencia ni orden de compra. Se elimina `PATCH .../resources/:id/counter-purchase` |
 | `GET /api/v1/purchase-orders/request/:id` y `POST /api/v1/purchase-orders` | ✅ | Actualización (18-dic). Los precios salen solo del Cuadro: se quitan `priceSource` y `suggestedUnitPrice` del borrador, y `unitPrices`, `iva`, `retentionIva` y `retentionIsr` del body |
 | `POST`/`PUT /api/v1/technical-annexes` | ✅ | Cambio (21-dic). `subtotal` es obligatorio y mayor a 0; `subtotal` e `iva` aceptan hasta 4 decimales |
+| `POST .../resources/:id/segment` y `PATCH .../purchase-type` | ✅ | Cambio (21-dic). Se permite segmentar con Anexo Técnico y/o Cuadro Comparativo guardados (se dividen entre ambos folios); `purchase-type` sigue bloqueado en `EN_REVISION_RECURSOS` y elimina documentos incompatibles al clasificar en `AUTORIZA_SUFICIENCIA` |
+| `GET .../review`, `POST .../resources/:id/register-final`, `POST .../review/:id/{authorize-purchase-order,finalize}` y `GET .../review/:id/reverse` | ✅ | Cambio (21-dic). Servicios Administrativos ve las 4 modalidades; Mostrador, Invitación y Licitación pasan a `APRUEBA_SUFICIENCIA` y se finalizan directo sin orden de compra |
 
 ---
 
@@ -1622,3 +1624,53 @@ La orden solo existe en Adjudicación directa, que siempre tiene Cuadro Comparat
 
 **Qué hacer en el front (`sigmas`):**
 - En `TechnicalAnnexPage.jsx`, marcar el subtotal como obligatorio, dejar capturar hasta 4 decimales y no precargar el IVA con `0.00`.
+
+---
+
+## ✅ Segmentación con documentos del estudio guardados (21-dic)
+
+**Por qué:** Recursos Materiales necesita poder segmentar una solicitud en `EN_REVISION_RECURSOS` aunque ya tenga un Anexo Técnico o un Cuadro Comparativo guardado, sin perder el trabajo capturado (`BUSINESS_RULES.md`, secciones 5.3, `CC-32` y `AT-08`).
+
+### Qué cambia
+
+- **`POST /api/v1/purchase-requests/resources/:id/segment`:**
+  - Ya no responde `409 ComparativeChartLocksRequestError` ni `409 TechnicalAnnexLocksRequestError`.
+  - **Anexo Técnico:** si existe, la solicitud original conserva los renglones restantes y el subfolio recibe un nuevo anexo con los movidos (copiando `educationalProgram`, `projectCode`, `projectName` y `resourceScheduleMonth`, y remapeando `requestComponentId`). En cada folio se recalcula `subtotal` con sus renglones, `iva = 0` y `total = subtotal`. Si en un folio con varias distribuciones alguna queda sin partidas (o sin renglones), ese folio no conserva anexo.
+  - **Cuadro Comparativo:** si existe, se copia cabecera, columnas y evaluaciones al subfolio y se mueven las cotizaciones de los productos movidos. En ambos cuadros se recalcula `subtotal` por proveedor con sus partidas, dejando `iva = 0`, `retentionIva = 0`, `retentionIsr = 0` y `total = subtotal`.
+- **`PATCH /api/v1/purchase-requests/resources/:id/purchase-type`:**
+  - En `EN_REVISION_RECURSOS` sigue bloqueado mientras exista un Cuadro Comparativo o Anexo Técnico guardado. Los mensajes de error ahora solo mencionan el cambio de modalidad:
+    - `409 ComparativeChartLocksRequestError`: `"No puedes cambiar la modalidad mientras exista un cuadro comparativo guardado. Elimínalo primero."`
+    - `409 TechnicalAnnexLocksRequestError`: `"No puedes cambiar la modalidad mientras exista un anexo técnico guardado. Elimínalo primero."`
+  - En `AUTORIZA_SUFICIENCIA` (clasificación inicial, incluidos subfolios nacidos con documentos divididos) **no** se bloquea: elimina automáticamente el Cuadro Comparativo si la modalidad no es `COMPRA_ADJ_DIRECTA` y el Anexo Técnico si la modalidad es `COMPRA_MOSTRADOR`.
+
+**Qué hacer en el front (`sigmas`):**
+- Quitar el bloqueo de segmentación en `PurchaseRequestDetail.jsx` cuando exista `comparativeChart` o `technicalAnnex`.
+- Mostrar un aviso en `SegmentRequestSheet.jsx` cuando la solicitud tenga Anexo Técnico y/o Cuadro Comparativo guardado explicando que se dividirán entre ambos folios (con IVA y retenciones en `$0.00`).
+- Actualizar el texto de bloqueo en `ResourcesWorkflowSection.jsx` para mencionar solo el cambio de modalidad.
+
+---
+
+## ✅ Servicios Administrativos en todas las modalidades y cierre de registro final (21-dic)
+
+**Por qué:** Servicios Administrativos ahora revisa y finaliza las 4 modalidades de compra, no solo Adjudicación directa (`BUSINESS_RULES.md`, secciones 5, 6, 11.5 y 14).
+
+### Qué cambia
+
+- **`POST /api/v1/purchase-requests/resources/:id/register-final`:**
+  - En `COMPRA_MOSTRADOR`, `COMPRA_INVITACION` y `COMPRA_LICITACION`, ahora transiciona `EN_REVISION_RECURSOS` → **`APRUEBA_SUFICIENCIA`** (antes iba directo a `FINALIZADA`).
+- **`GET /api/v1/purchase-requests/review`, `/summary` y `/:id`:**
+  - Ya no excluye `COMPRA_MOSTRADOR`, `COMPRA_INVITACION` ni `COMPRA_LICITACION`. Servicios Administrativos ve las **4 modalidades** en `APRUEBA_SUFICIENCIA`, `AUTORIZA_ORDEN_COMPRA` y `FINALIZADA`.
+- **`POST /api/v1/purchase-requests/review/:id/authorize-purchase-order`:**
+  - Solo aplica a `COMPRA_ADJ_DIRECTA`. En Mostrador, Invitación o Licitación responde **`409 InvalidPurchaseTypeForActionError`**.
+- **`POST /api/v1/purchase-requests/review/:id/finalize`:**
+  - En `COMPRA_MOSTRADOR`, `COMPRA_INVITACION` y `COMPRA_LICITACION`, finaliza directamente desde `APRUEBA_SUFICIENCIA` → `FINALIZADA` sin exigir orden de compra.
+  - En `COMPRA_ADJ_DIRECTA`, mantiene la validación de estado `AUTORIZA_ORDEN_COMPRA` y existencia de orden de compra.
+- **`GET /api/v1/purchase-requests/review/:id/reverse` y `GET /api/v1/purchase-requests/mine/:id/reverse`:**
+  - En Mostrador, Invitación y Licitación, Servicios Administrativos puede consultar el reverso desde `APRUEBA_SUFICIENCIA` (y `FINALIZADA`).
+  - El solicitante (`mine`) sigue consultando y descargando el reverso hasta `FINALIZADA` (`409 RequestDocumentNotAvailableError` con `"El reverso está disponible cuando Servicios Administrativos finaliza la solicitud."`).
+- **Base de datos:** sin cambios.
+
+**Qué hacer en el front (`sigmas`):**
+- En `PurchaseRequestDetail.jsx` (`reviewCard`), para Mostrador, Invitación y Licitación en `APRUEBA_SUFICIENCIA`, mostrar el botón **Finalizar solicitud** (llamando `finalizeAsReview`) en lugar de **Autorizar orden de compra**, y ajustar el mensaje de cierre.
+- En `ReviewDocuments.jsx`, ocultar **Ver orden de compra** y el aviso de espera de orden para Mostrador, Invitación y Licitación, y habilitar **Ver reverso** desde `APRUEBA_SUFICIENCIA` y `FINALIZADA`.
+- En `ResourcesWorkflowSection.jsx` y `SendToSufficiencyDialog.jsx`, actualizar los textos de Mostrador, Invitación y Licitación para indicar que la solicitud pasa a Servicios Administrativos para su finalización.

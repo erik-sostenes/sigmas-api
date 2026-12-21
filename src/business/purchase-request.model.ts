@@ -6,6 +6,7 @@ import {
 import {
   InvalidFieldError,
   InvalidAmountError,
+  InvalidPurchaseTypeForActionError,
   InvalidStatusTransitionError,
   ProductItemNotFoundError,
   RequestComponentNotFoundError,
@@ -60,8 +61,8 @@ export const PURCHASE_TYPES = [
 export type PurchaseType = (typeof PURCHASE_TYPES)[number];
 
 // Modalidades sin segunda revisión de Suficiencia ni orden de compra: Recursos
-// Materiales registra el proveedor y el monto final y la solicitud termina
-// (sección 11.5).
+// Materiales registra el proveedor y el monto final y pasan a Servicios
+// Administrativos (APRUEBA_SUFICIENCIA) para su finalización (sección 11.5).
 export const FINAL_REGISTRATION_PURCHASE_TYPES: readonly PurchaseType[] = [
   'COMPRA_MOSTRADOR',
   'COMPRA_INVITACION',
@@ -130,14 +131,14 @@ const ALLOWED_STATUS_TRANSITIONS: Record<
   AUTORIZA_SUFICIENCIA: ['EN_REVISION_RECURSOS', 'RECHAZA_RECURSOS'],
   EN_REVISION_RECURSOS: [
     'PENDIENTE_APROBACION_SUFICIENCIA',
+    'APRUEBA_SUFICIENCIA',
     'RECHAZA_RECURSOS',
-    'FINALIZADA',
   ],
   PENDIENTE_APROBACION_SUFICIENCIA: [
     'APRUEBA_SUFICIENCIA',
     'RECHAZA_SUFICIENCIA_FINAL',
   ],
-  APRUEBA_SUFICIENCIA: ['AUTORIZA_ORDEN_COMPRA'],
+  APRUEBA_SUFICIENCIA: ['AUTORIZA_ORDEN_COMPRA', 'FINALIZADA'],
   AUTORIZA_ORDEN_COMPRA: ['FINALIZADA'],
   RECHAZA_LIDER: ['SOLICITADO'],
   RECHAZA_SUFICIENCIA: ['SOLICITADO'],
@@ -520,6 +521,12 @@ export class PurchaseRequest {
     this.changeStatus('RECHAZA_RECURSOS');
   }
   authorizePurchaseOrderByReview(): void {
+    if (usesFinalRegistration(this._purchaseType ?? null)) {
+      throw new InvalidPurchaseTypeForActionError(
+        'autorizar la orden de compra',
+        this._purchaseType ?? null,
+      );
+    }
     if (this._status !== 'APRUEBA_SUFICIENCIA') {
       throw new InvalidStatusTransitionError(
         this._status,
@@ -529,7 +536,12 @@ export class PurchaseRequest {
     this.changeStatus('AUTORIZA_ORDEN_COMPRA');
   }
   finalizeByReview(): void {
-    if (this._status !== 'AUTORIZA_ORDEN_COMPRA') {
+    const requiredStatus: RequestStatus = usesFinalRegistration(
+      this._purchaseType ?? null,
+    )
+      ? 'APRUEBA_SUFICIENCIA'
+      : 'AUTORIZA_ORDEN_COMPRA';
+    if (this._status !== requiredStatus) {
       throw new InvalidStatusTransitionError(this._status, 'FINALIZADA');
     }
     this.changeStatus('FINALIZADA');

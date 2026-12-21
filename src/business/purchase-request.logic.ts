@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import {
-  FINAL_REGISTRATION_PURCHASE_TYPES,
   PurchaseRequest,
   PurchaseRequestID,
   type RequestStatus,
@@ -89,7 +88,6 @@ const INBOX_VISIBILITY: Record<Inbox, InboxVisibility> = {
   review: {
     kind: 'statuses',
     statuses: REVIEW_VISIBLE_STATUSES,
-    excludedPurchaseTypes: FINAL_REGISTRATION_PURCHASE_TYPES,
   },
 };
 
@@ -437,9 +435,19 @@ export class PurchaseRequestLogic implements PurchaseRequestLogicI {
       const order = await this.findOrderOrFail(id, 'El reverso');
       return buildRequestReverseForm(request, order);
     }
+    if (inbox === 'review') {
+      if (
+        !['APRUEBA_SUFICIENCIA', 'FINALIZADA'].includes(request.status)
+      ) {
+        throw new RequestDocumentNotAvailableError(
+          `El reverso ${FINAL_REGISTRATION_PENDING}`,
+        );
+      }
+      return buildRequestReverseForm(request, null);
+    }
     if (request.status !== 'FINALIZADA') {
       throw new RequestDocumentNotAvailableError(
-        `El reverso ${FINAL_REGISTRATION_PENDING}`,
+        'El reverso está disponible cuando Servicios Administrativos finaliza la solicitud.',
       );
     }
     return buildRequestReverseForm(request, null);

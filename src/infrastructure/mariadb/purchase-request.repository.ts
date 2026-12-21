@@ -1024,7 +1024,7 @@ export class PurchaseRequestRepository
       const row = await this.findMarketStudyForUpdate(
         tx,
         input.purchaseRequestId,
-        'FINALIZADA',
+        'APRUEBA_SUFICIENCIA',
         action,
       );
       if (!row) {
@@ -1078,6 +1078,7 @@ export class PurchaseRequestRepository
         [input.purchaseRequestId],
       );
 
+      await this.lockRoleForPendingStatus(tx, 'APRUEBA_SUFICIENCIA');
       await this.saveFinalAward(
         tx,
         input,
@@ -1089,7 +1090,7 @@ export class PurchaseRequestRepository
           finalRetentionIsr: 0,
           finalTotal: request.totalAmountFinal,
         },
-        'FINALIZADA',
+        'APRUEBA_SUFICIENCIA',
       );
       return true;
     });
@@ -1453,18 +1454,12 @@ export class PurchaseRequestRepository
           params: leaderStatus ? [leaderStatus] : [],
           componentsFilter: 'AND rc.leader_id = me.uid',
         };
-      case 'statuses': {
-        const excluded = visibility.excludedPurchaseTypes ?? [];
-        const where = `pr.status IN (${this.placeholders([...visibility.statuses])})`;
+      case 'statuses':
         return {
-          where:
-            excluded.length > 0
-              ? `${where} AND (pr.purchase_type IS NULL OR pr.purchase_type NOT IN (${this.placeholders([...excluded])}))`
-              : where,
-          params: [...visibility.statuses, ...excluded],
+          where: `pr.status IN (${this.placeholders([...visibility.statuses])})`,
+          params: [...visibility.statuses],
           componentsFilter: '',
         };
-      }
     }
   }
 

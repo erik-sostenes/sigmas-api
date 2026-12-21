@@ -39,8 +39,6 @@ export type InboxVisibility =
   | {
       kind: 'statuses';
       statuses: readonly RequestStatus[];
-      // Modalidades que la bandeja nunca muestra (p. ej. Revisa sin Invitación ni Licitación).
-      excludedPurchaseTypes?: readonly PurchaseType[];
     };
 
 export interface CatalogRef {
