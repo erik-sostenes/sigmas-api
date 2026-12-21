@@ -186,7 +186,7 @@ export class PurchaseRequestNotFoundError extends PurchaseRequestDomainError {
 export class ComparativeChartLocksRequestError extends PurchaseRequestDomainError {
   constructor() {
     super(
-      'No puedes segmentar ni cambiar la modalidad mientras exista un cuadro comparativo guardado. Elimínalo primero.',
+      'No puedes cambiar la modalidad mientras exista un cuadro comparativo guardado. Elimínalo primero.',
     );
   }
 }
@@ -194,7 +194,7 @@ export class ComparativeChartLocksRequestError extends PurchaseRequestDomainErro
 export class TechnicalAnnexLocksRequestError extends PurchaseRequestDomainError {
   constructor() {
     super(
-      'No puedes segmentar ni cambiar la modalidad mientras exista un anexo técnico guardado. Elimínalo primero.',
+      'No puedes cambiar la modalidad mientras exista un anexo técnico guardado. Elimínalo primero.',
     );
   }
 }

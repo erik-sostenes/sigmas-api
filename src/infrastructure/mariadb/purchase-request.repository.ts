@@ -652,7 +652,24 @@ export class PurchaseRequestRepository
         return false;
       }
 
-      await this.assertNoStudyDocumentsLock(tx, input.purchaseRequestId);
+      if (row.status === 'EN_REVISION_RECURSOS') {
+        await this.assertNoStudyDocumentsLock(tx, input.purchaseRequestId);
+      } else if (row.status === 'AUTORIZA_SUFICIENCIA') {
+        if (!COMPARATIVE_CHART_PURCHASE_TYPES.includes(input.purchaseType)) {
+          await this.executeOn(
+            tx,
+            `DELETE FROM comparative_charts WHERE purchase_request_id = ?`,
+            [input.purchaseRequestId],
+          );
+        }
+        if (!TECHNICAL_ANNEX_PURCHASE_TYPES.includes(input.purchaseType)) {
+          await this.executeOn(
+            tx,
+            `DELETE FROM technical_annexes WHERE purchase_request_id = ?`,
+            [input.purchaseRequestId],
+          );
+        }
+      }
 
       const request = PurchaseRequest.rehydrate(this.toDomainProps(row));
       const statusBefore = request.status;
@@ -702,8 +719,6 @@ export class PurchaseRequestRepository
           'EN_REVISION_RECURSOS',
         );
       }
-
-      await this.assertNoStudyDocumentsLock(tx, input.purchaseRequestId);
 
       const productRows = (await this.executeOn(
         tx,
@@ -923,6 +938,24 @@ export class PurchaseRequestRepository
          WHERE id = ?`,
         [originalEstimated, input.purchaseRequestId],
       );
+
+      const remainingIds = remainingItems.map((p) => p.id);
+      const movedIds = movedItems.map((p) => p.id);
+      await this.splitTechnicalAnnexOnSegment(tx, {
+        originalId: input.purchaseRequestId,
+        derivedId,
+        userId: input.userId,
+        componentCount: componentRows.length,
+        componentIdMap,
+        remainingIds,
+        movedIds,
+      });
+      await this.splitComparativeChartOnSegment(tx, {
+        originalId: input.purchaseRequestId,
+        derivedId,
+        userId: input.userId,
+        movedIds,
+      });
 
       return { derivedId };
     });
@@ -2095,6 +2128,266 @@ export class PurchaseRequestRepository
     if (annexRows.length > 0) {
       throw new TechnicalAnnexLocksRequestError();
     }
+  }
+
+  private async splitTechnicalAnnexOnSegment(
+    tx: Tx,
+    params: {
+      originalId: string;
+      derivedId: string;
+      userId: string;
+      componentCount: number;
+      componentIdMap: Map<string, string>;
+      remainingIds: string[];
+      movedIds: string[];
+    },
+  ): Promise<void> {
+    const {
+      originalId,
+      derivedId,
+      userId,
+      componentCount,
+      componentIdMap,
+      remainingIds,
+      movedIds,
+    } = params;
+    const annexRows = await this.executeOn(
+      tx,
+      `SELECT id, educational_program, project_code, project_name, resource_schedule_month
+       FROM technical_annexes
+       WHERE purchase_request_id = ?
+       LIMIT 1
+       FOR UPDATE`,
+      [originalId],
+    );
+    const annex = annexRows[0];
+    if (!annex) return;
+
+    const annexId = String(annex.id);
+    const itemRows = await this.executeOn(
+      tx,
+      `SELECT product_item_id, request_component_id, technical_specifications, unit_price, amount
+       FROM technical_annex_items
+       WHERE technical_annex_id = ?
+       FOR UPDATE`,
+      [annexId],
+    );
+    const remainingSet = new Set(remainingIds);
+    const movedSet = new Set(movedIds);
+    const remainingAnnexItems = itemRows.filter((item) =>
+      remainingSet.has(String(item.product_item_id)),
+    );
+    const movedAnnexItems = itemRows.filter((item) =>
+      movedSet.has(String(item.product_item_id)),
+    );
+    const coversAllComponents = (items: Row[]) =>
+      componentCount <= 1 ||
+      new Set(items.map((item) => String(item.request_component_id))).size ===
+        componentCount;
+
+    if (
+      remainingAnnexItems.length === 0 ||
+      !coversAllComponents(remainingAnnexItems)
+    ) {
+      await this.executeOn(tx, `DELETE FROM technical_annexes WHERE id = ?`, [
+        annexId,
+      ]);
+    } else {
+      await this.executeOn(
+        tx,
+        `DELETE FROM technical_annex_items
+         WHERE technical_annex_id = ?
+           AND product_item_id IN (${this.placeholders(movedIds)})`,
+        [annexId, ...movedIds],
+      );
+      const originalSubtotal = roundMoney(
+        remainingAnnexItems.reduce((sum, item) => sum + Number(item.amount), 0),
+      );
+      await this.executeOn(
+        tx,
+        `UPDATE technical_annexes
+         SET subtotal = ?, iva = 0.00, total = ?, updated_by = ?
+         WHERE id = ?`,
+        [originalSubtotal, originalSubtotal, userId, annexId],
+      );
+    }
+
+    if (movedAnnexItems.length === 0 || !coversAllComponents(movedAnnexItems)) {
+      return;
+    }
+
+    const derivedSubtotal = roundMoney(
+      movedAnnexItems.reduce((sum, item) => sum + Number(item.amount), 0),
+    );
+    const insertedAnnex = await this.executeOn(
+      tx,
+      `INSERT INTO technical_annexes
+         (purchase_request_id, educational_program, project_code, project_name,
+          resource_schedule_month, subtotal, iva, total, created_by, updated_by)
+       VALUES (?, ?, ?, ?, ?, ?, 0.00, ?, ?, ?)
+       RETURNING id`,
+      [
+        derivedId,
+        annex.educational_program ?? null,
+        annex.project_code ?? null,
+        annex.project_name ?? null,
+        annex.resource_schedule_month ?? null,
+        derivedSubtotal,
+        derivedSubtotal,
+        userId,
+        userId,
+      ],
+    );
+    const derivedAnnexId = String(insertedAnnex[0]?.id ?? '');
+    if (!derivedAnnexId) {
+      throw new PurchaseRequestNotCreatedError();
+    }
+
+    for (const item of movedAnnexItems) {
+      const mappedComponentId = componentIdMap.get(
+        String(item.request_component_id),
+      );
+      if (!mappedComponentId) {
+        throw new InvalidSegmentationError(
+          'no se encontró la distribución correspondiente al mover un renglón del anexo técnico.',
+        );
+      }
+      await this.executeOn(
+        tx,
+        `INSERT INTO technical_annex_items
+           (technical_annex_id, product_item_id, request_component_id,
+            technical_specifications, unit_price, amount)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [
+          derivedAnnexId,
+          String(item.product_item_id),
+          mappedComponentId,
+          item.technical_specifications,
+          Number(item.unit_price),
+          Number(item.amount),
+        ],
+      );
+    }
+  }
+
+  private async splitComparativeChartOnSegment(
+    tx: Tx,
+    params: {
+      originalId: string;
+      derivedId: string;
+      userId: string;
+      movedIds: string[];
+    },
+  ): Promise<void> {
+    const { originalId, derivedId, userId, movedIds } = params;
+    const chartRows = await this.executeOn(
+      tx,
+      `SELECT id, chart_date, awarded_provider_id, highest_score,
+              awarded_justification, delivery_date
+       FROM comparative_charts
+       WHERE purchase_request_id = ?
+       LIMIT 1
+       FOR UPDATE`,
+      [originalId],
+    );
+    const chart = chartRows[0];
+    if (!chart) return;
+
+    const chartId = String(chart.id);
+    const colRows = await this.executeOn(
+      tx,
+      `SELECT id, provider_id, position, total_score
+       FROM comparative_chart_providers
+       WHERE comparative_chart_id = ?
+       ORDER BY position ASC
+       FOR UPDATE`,
+      [chartId],
+    );
+
+    const insertedChart = await this.executeOn(
+      tx,
+      `INSERT INTO comparative_charts
+         (purchase_request_id, chart_date, awarded_provider_id, highest_score,
+          awarded_justification, delivery_date, created_by, updated_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       RETURNING id`,
+      [
+        derivedId,
+        chart.chart_date,
+        chart.awarded_provider_id,
+        chart.highest_score,
+        chart.awarded_justification ?? null,
+        chart.delivery_date ?? null,
+        userId,
+        userId,
+      ],
+    );
+    const derivedChartId = String(insertedChart[0]?.id ?? '');
+    if (!derivedChartId) {
+      throw new PurchaseRequestNotCreatedError();
+    }
+
+    const movedPlaceholders = this.placeholders(movedIds);
+    for (const col of colRows) {
+      const colId = String(col.id);
+      const insertedCol = await this.executeOn(
+        tx,
+        `INSERT INTO comparative_chart_providers
+           (comparative_chart_id, provider_id, position, subtotal, iva,
+            retention_iva, retention_isr, total, total_score)
+         VALUES (?, ?, ?, 0.00, 0.00, 0.00, 0.00, 0.00, ?)
+         RETURNING id`,
+        [derivedChartId, col.provider_id, col.position, col.total_score],
+      );
+      const newColId = String(insertedCol[0]?.id ?? '');
+      if (!newColId) {
+        throw new PurchaseRequestNotCreatedError();
+      }
+
+      await this.executeOn(
+        tx,
+        `INSERT INTO comparative_chart_evaluations
+           (comparative_chart_provider_id, criterion, score, observation)
+         SELECT ?, criterion, score, observation
+         FROM comparative_chart_evaluations
+         WHERE comparative_chart_provider_id = ?`,
+        [newColId, colId],
+      );
+
+      await this.executeOn(
+        tx,
+        `UPDATE comparative_chart_items
+         SET comparative_chart_provider_id = ?
+         WHERE comparative_chart_provider_id = ?
+           AND product_item_id IN (${movedPlaceholders})`,
+        [newColId, colId, ...movedIds],
+      );
+
+      for (const providerColId of [colId, newColId]) {
+        const sumRows = await this.executeOn(
+          tx,
+          `SELECT COALESCE(SUM(total_cost), 0) AS subtotal
+           FROM comparative_chart_items
+           WHERE comparative_chart_provider_id = ?`,
+          [providerColId],
+        );
+        const subtotal = roundMoney(Number(sumRows[0]?.subtotal ?? 0));
+        await this.executeOn(
+          tx,
+          `UPDATE comparative_chart_providers
+           SET subtotal = ?, iva = 0.00, retention_iva = 0.00,
+               retention_isr = 0.00, total = ?
+           WHERE id = ?`,
+          [subtotal, subtotal, providerColId],
+        );
+      }
+    }
+
+    await this.executeOn(
+      tx,
+      `UPDATE comparative_charts SET updated_by = ? WHERE id = ?`,
+      [userId, chartId],
+    );
   }
 
   protected toDomain(row: DatabasePurchaseRequestRow): PurchaseRequest {
