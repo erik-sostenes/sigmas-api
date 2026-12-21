@@ -22,6 +22,9 @@ export interface TechnicalAnnexSummaryItem {
   projectName: string | null;
   resourceScheduleMonth: string | null;
   resourceScheduleMonthLabel: string;
+  subtotal: number;
+  iva: number;
+  total: number;
   itemsCount: number;
   requester: PurchaseRequestRequesterView;
   createdAt: Date;
@@ -52,7 +55,7 @@ export interface TechnicalAnnexItemView {
   amount: number;
 }
 
-/** Fila lista para la vista previa y exportación del formato Excel (15 columnas, sin Subtotal/IVA/Total). */
+/** Fila lista para la vista previa y exportación del formato Excel (15 columnas + totales debajo de la tabla). */
 export interface TechnicalAnnexPreviewRow {
   componentCode: string;
   activityCode: string;
@@ -79,6 +82,9 @@ export interface TechnicalAnnexDetailView {
   projectName: string | null;
   resourceScheduleMonth: string | null;
   resourceScheduleMonthLabel: string;
+  subtotal: number;
+  iva: number;
+  total: number;
   createdBy: string;
   updatedBy: string;
   createdAt: Date;

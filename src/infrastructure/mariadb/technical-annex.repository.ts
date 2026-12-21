@@ -59,6 +59,9 @@ type AnnexRow = {
   project_code: string | null;
   project_name: string | null;
   resource_schedule_month: string | null;
+  subtotal: string | number;
+  iva: string | number;
+  total: string | number;
   created_by: string;
   updated_by: string;
   created_at: Date;
@@ -170,6 +173,7 @@ export class TechnicalAnnexRepository
     const rows = await this.execute(
       `SELECT ta.id, ta.purchase_request_id,
               ta.educational_program, ta.project_code, ta.project_name, ta.resource_schedule_month,
+              ta.subtotal, ta.iva, ta.total,
               ta.created_at, ta.updated_at,
               pr.request_number, pr.segment_number, pr.folio, pr.purchase_type, pr.status AS request_status,
               CASE ${whens.join(' ')} ELSE 'en_proceso' END AS status_group,
@@ -215,6 +219,9 @@ export class TechnicalAnnexRepository
         resourceScheduleMonthLabel: formatResourceScheduleMonth(
           resourceScheduleMonth,
         ),
+        subtotal: Number(row.subtotal ?? 0),
+        iva: Number(row.iva ?? 0),
+        total: Number(row.total ?? 0),
         itemsCount: Number(row.items_count ?? 0),
         requester: {
           id: String(row.requester_id),
@@ -255,6 +262,7 @@ export class TechnicalAnnexRepository
     const annexRows = (await this.execute(
       `SELECT id, purchase_request_id,
               educational_program, project_code, project_name, resource_schedule_month,
+              subtotal, iva, total,
               created_by, updated_by, created_at, updated_at
        FROM technical_annexes
        WHERE id = ?
@@ -380,6 +388,9 @@ export class TechnicalAnnexRepository
       projectName,
       resourceScheduleMonth,
       resourceScheduleMonthLabel,
+      subtotal: Number(annex.subtotal ?? 0),
+      iva: Number(annex.iva ?? 0),
+      total: Number(annex.total ?? 0),
       createdBy: annex.created_by,
       updatedBy: annex.updated_by,
       createdAt: annex.created_at,
@@ -450,8 +461,9 @@ export class TechnicalAnnexRepository
         tx,
         `INSERT INTO technical_annexes
            (purchase_request_id, educational_program, project_code,
-            project_name, resource_schedule_month, created_by, updated_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
+            project_name, resource_schedule_month, subtotal, iva, total,
+            created_by, updated_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          RETURNING id`,
         [
           input.purchaseRequestId,
@@ -459,6 +471,9 @@ export class TechnicalAnnexRepository
           computed.projectCode,
           computed.projectName,
           computed.resourceScheduleMonth,
+          computed.subtotal,
+          computed.iva,
+          computed.total,
           viewerId,
           viewerId,
         ],
@@ -519,6 +534,9 @@ export class TechnicalAnnexRepository
              project_code = ?,
              project_name = ?,
              resource_schedule_month = ?,
+             subtotal = ?,
+             iva = ?,
+             total = ?,
              updated_by = ?
          WHERE id = ?`,
         [
@@ -526,6 +544,9 @@ export class TechnicalAnnexRepository
           computed.projectCode,
           computed.projectName,
           computed.resourceScheduleMonth,
+          computed.subtotal,
+          computed.iva,
+          computed.total,
           viewerId,
           id,
         ],

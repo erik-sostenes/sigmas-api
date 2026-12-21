@@ -15,8 +15,9 @@ import {
 } from './xlsx-layout';
 
 // Formato oficial del Anexo Técnico: campos 1 a 14 más la columna
-// "MES DE PROGRAMACIÓN DEL RECURSO" del ejemplo real (AT-19). Sin el renglón
-// de números de campo, sin Subtotal, IVA ni Total y sin firmas (AT-16, AT-20).
+// "MES DE PROGRAMACIÓN DEL RECURSO" del ejemplo real (AT-19), y debajo de la
+// tabla los renglones de SUBTOTAL, IVA y TOTAL. Sin renglón de números de campo
+// ni firmas (AT-20).
 interface AnnexColumn {
   header: string;
   width: number;
@@ -68,6 +69,15 @@ const COLUMNS: AnnexColumn[] = [
   },
 ];
 
+const UNIT_PRICE_COL = 9;
+const AMOUNT_COL = 10;
+
+interface AnnexTotals {
+  subtotal: number;
+  iva: number;
+  total: number;
+}
+
 @Injectable()
 export class TechnicalAnnexXlsx {
   async build(annex: TechnicalAnnexDetailView): Promise<Buffer> {
@@ -79,6 +89,11 @@ export class TechnicalAnnexXlsx {
     const row = addPlaceholder(sheet, 1, HEADER_PLACEHOLDER_TEXT) + 1;
     this.writeHeaders(sheet, row);
     this.writeRows(sheet, row + 1, annex.previewRows);
+    this.writeTotals(sheet, row + 1 + annex.previewRows.length, {
+      subtotal: annex.subtotal,
+      iva: annex.iva,
+      total: annex.total,
+    });
 
     return await toBuffer(workbook);
   }
@@ -121,6 +136,36 @@ export class TechnicalAnnexXlsx {
           width,
         })),
       );
+    });
+  }
+
+  private writeTotals(
+    sheet: Worksheet,
+    row: number,
+    totals: AnnexTotals,
+  ): void {
+    const lines: { label: string; value: number; isTotal?: boolean }[] = [
+      { label: 'SUBTOTAL', value: totals.subtotal },
+      { label: 'IVA', value: totals.iva },
+      { label: 'TOTAL', value: totals.total, isTotal: true },
+    ];
+    lines.forEach(({ label, value, isTotal }, index) => {
+      const current = row + index;
+      setCell(sheet, {
+        row: current,
+        col: UNIT_PRICE_COL,
+        value: label,
+        bold: true,
+        horizontal: 'right',
+      });
+      setCell(sheet, {
+        row: current,
+        col: AMOUNT_COL,
+        value,
+        money: true,
+        bordered: true,
+        bold: Boolean(isTotal),
+      });
     });
   }
 }

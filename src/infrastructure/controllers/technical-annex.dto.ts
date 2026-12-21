@@ -3,6 +3,7 @@ import {
   IsArray,
   IsIn,
   IsInt,
+  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
@@ -116,6 +117,24 @@ export class UpdateTechnicalAnnexDto {
       'resourceScheduleMonth debe tener formato YYYY-MM (por ejemplo, 2026-08).',
   })
   resourceScheduleMonth?: string | null;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber(
+    { maxDecimalPlaces: 2 },
+    { message: 'subtotal debe ser un número con máximo 2 decimales.' },
+  )
+  @Min(0, { message: 'subtotal debe ser mayor o igual a 0.' })
+  subtotal?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber(
+    { maxDecimalPlaces: 2 },
+    { message: 'iva debe ser un número con máximo 2 decimales.' },
+  )
+  @Min(0, { message: 'iva debe ser mayor o igual a 0.' })
+  iva?: number;
 
   @IsOptional()
   @IsArray({ message: 'itemAssignments debe ser un arreglo.' })

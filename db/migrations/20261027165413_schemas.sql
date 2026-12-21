@@ -357,6 +357,9 @@ CREATE TABLE IF NOT EXISTS technical_annexes (
     project_code VARCHAR(100) NULL,
     project_name VARCHAR(255) NULL,
     resource_schedule_month CHAR(7) NULL,
+    subtotal DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    iva DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    total DECIMAL(12,2) NOT NULL DEFAULT 0.00,
     created_by CHAR(36) NOT NULL,
     updated_by CHAR(36) NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -378,6 +381,9 @@ CREATE TABLE IF NOT EXISTS technical_annexes (
       resource_schedule_month IS NULL
       OR resource_schedule_month REGEXP '^[0-9]{4}-(0[1-9]|1[0-2])$'
     ),
+    CONSTRAINT chk_ta_subtotal CHECK (subtotal >= 0),
+    CONSTRAINT chk_ta_iva CHECK (iva >= 0),
+    CONSTRAINT chk_ta_total CHECK (total >= 0),
     CONSTRAINT fk_ta_purchase_request FOREIGN KEY (purchase_request_id) REFERENCES purchase_requests(id) ON DELETE CASCADE,
     CONSTRAINT fk_ta_created_by FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT,
     CONSTRAINT fk_ta_updated_by FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE RESTRICT
