@@ -46,6 +46,7 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 | `GET /api/v1/providers/evaluation-report` y `/xlsx` | ✅ | Actualización (16-dic). Los errores del periodo ahora tienen mensajes claros |
 | `POST .../resources/:id/register-final` y `send-to-sufficiency` | ✅ | Actualización (18-dic). Mostrador termina con el registro final, sin Anexo, Suficiencia ni orden de compra. Se elimina `PATCH .../resources/:id/counter-purchase` |
 | `GET /api/v1/purchase-orders/request/:id` y `POST /api/v1/purchase-orders` | ✅ | Actualización (18-dic). Los precios salen solo del Cuadro: se quitan `priceSource` y `suggestedUnitPrice` del borrador, y `unitPrices`, `iva`, `retentionIva` y `retentionIsr` del body |
+| `POST`/`PUT /api/v1/technical-annexes` | ✅ | Cambio (21-dic). `subtotal` es obligatorio y mayor a 0; `subtotal` e `iva` aceptan hasta 4 decimales |
 
 ---
 
@@ -1603,3 +1604,21 @@ La orden solo existe en Adjudicación directa, que siempre tiene Cuadro Comparat
 - En `TechnicalAnnexPage.jsx`, capturar `Subtotal (sin IVA)` (precargado con `request.totalAmountEstimated`) e `IVA` junto con los demás campos del bloque 2, mostrando `Total` calculado en automático.
 - En `TechnicalAnnexExcelPreviewDialog.jsx` (y `TechnicalAnnexReviewDialog.jsx`), mostrar `SUBTOTAL`, `IVA` y `TOTAL` debajo de la tabla y soportar la vista previa/descarga consolidada.
 - En `TechnicalAnnexesInbox.jsx`, agregar `ReportPeriodPicker` (con opción para limpiar) y el botón `"Imprimir"` con checkboxes para seleccionar anexos, previsualizar y descargar el Excel consolidado.
+
+---
+
+## ✅ Anexo Técnico: subtotal obligatorio y 4 decimales
+
+**Por qué:** el Anexo Técnico se había quedado con 2 decimales, contra la regla general de 4 decimales en todo el dinero (20-dic). Además, Levy decidió que el subtotal del Anexo sea obligatorio (21-dic). Ver `BUSINESS_RULES.md`, regla `AT-16`.
+
+### Qué cambia
+
+- **Base de datos (`technical_annexes`):** `subtotal`, `iva` y `total` pasan de `DECIMAL(12,2)` a `DECIMAL(14,4)`. Hay que bajar y volver a subir la base y recargar `db/inserts.sql`.
+- **`POST` y `PUT /api/v1/technical-annexes`:**
+  - `subtotal` es obligatorio y mayor a 0. Si falta o es 0, responde `400` ("subtotal debe ser mayor a 0.").
+  - `subtotal` e `iva` aceptan hasta 4 decimales (mensaje "máximo 4 decimales").
+  - `iva` sigue opcional: si se omite se guarda como `0`.
+  - El backend calcula `total = roundMoney(subtotal + iva)` a 4 decimales.
+
+**Qué hacer en el front (`sigmas`):**
+- En `TechnicalAnnexPage.jsx`, marcar el subtotal como obligatorio, dejar capturar hasta 4 decimales y no precargar el IVA con `0.00`.
