@@ -26,6 +26,11 @@ const FIRST_DATA_ROW = HEADER_ROWS + 1;
 const HEADER_ROW_HEIGHTS = [12.75, 12.75, 91.5];
 
 const DATA_FONT: Partial<ExcelJS.Font> = { name: 'Calibri', size: 11 };
+// Los datos van arriba en su celda; el texto se ajusta para que un concepto largo se vea completo.
+const DATA_ALIGNMENT: Partial<ExcelJS.Alignment> = {
+  vertical: 'top',
+  wrapText: true,
+};
 const HEADER_FONT: Partial<ExcelJS.Font> = {
   name: 'Arial Narrow',
   size: 10,
@@ -590,6 +595,7 @@ export class RaasReportXlsx {
       const format = COLUMN_FORMATS[letter];
       column.width = columnWidth(letter);
       column.font = DATA_FONT;
+      column.alignment = DATA_ALIGNMENT;
       if (format) column.numFmt = NUMBER_FORMATS[format];
     });
   }
