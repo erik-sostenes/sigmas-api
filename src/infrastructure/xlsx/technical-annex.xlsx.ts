@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { Worksheet } from 'exceljs';
 import type {
+  ConsolidatedTechnicalAnnexView,
   TechnicalAnnexDetailView,
   TechnicalAnnexPreviewRow,
 } from '../../business/technical-annex.ports';
@@ -81,6 +82,27 @@ interface AnnexTotals {
 @Injectable()
 export class TechnicalAnnexXlsx {
   async build(annex: TechnicalAnnexDetailView): Promise<Buffer> {
+    return await this.buildSheet(annex.previewRows, {
+      subtotal: annex.subtotal,
+      iva: annex.iva,
+      total: annex.total,
+    });
+  }
+
+  async buildConsolidated(
+    consolidated: ConsolidatedTechnicalAnnexView,
+  ): Promise<Buffer> {
+    return await this.buildSheet(consolidated.previewRows, {
+      subtotal: consolidated.subtotal,
+      iva: consolidated.iva,
+      total: consolidated.total,
+    });
+  }
+
+  private async buildSheet(
+    previewRows: TechnicalAnnexPreviewRow[],
+    totals: AnnexTotals,
+  ): Promise<Buffer> {
     const { workbook, sheet } = createSheet(
       'Anexo técnico',
       COLUMNS.map(({ width }) => width),
@@ -88,12 +110,8 @@ export class TechnicalAnnexXlsx {
 
     const row = addPlaceholder(sheet, 1, HEADER_PLACEHOLDER_TEXT) + 1;
     this.writeHeaders(sheet, row);
-    this.writeRows(sheet, row + 1, annex.previewRows);
-    this.writeTotals(sheet, row + 1 + annex.previewRows.length, {
-      subtotal: annex.subtotal,
-      iva: annex.iva,
-      total: annex.total,
-    });
+    this.writeRows(sheet, row + 1, previewRows);
+    this.writeTotals(sheet, row + 1 + previewRows.length, totals);
 
     return await toBuffer(workbook);
   }

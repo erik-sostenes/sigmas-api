@@ -94,10 +94,21 @@ export interface TechnicalAnnexDetailView {
   previewRows: TechnicalAnnexPreviewRow[];
 }
 
+export interface ConsolidatedTechnicalAnnexView {
+  ids: string[];
+  folios: string[];
+  previewRows: TechnicalAnnexPreviewRow[];
+  subtotal: number;
+  iva: number;
+  total: number;
+}
+
 export interface ListTechnicalAnnexesQuery {
   status?: RequestStatus;
   statusGroup?: StatusGroup;
   search?: string;
+  startDate?: string;
+  endDate?: string;
   page: number;
   limit: number;
 }
@@ -106,6 +117,8 @@ export interface ListTechnicalAnnexesRepoQuery {
   status?: RequestStatus;
   statusGroup?: StatusGroupCondition;
   search?: string;
+  startDate?: string;
+  endDate?: string;
   page: number;
   limit: number;
   stages: Record<StatusGroup, StatusGroupCondition>;
@@ -127,6 +140,10 @@ export abstract class TechnicalAnnexLogicI {
     viewerId: string,
     inbox?: 'resources' | 'review',
   ): Promise<TechnicalAnnexDetailView>;
+  abstract getConsolidated(
+    ids: string[],
+    viewerId: string,
+  ): Promise<ConsolidatedTechnicalAnnexView>;
   abstract create(
     viewerId: string,
     input: SaveTechnicalAnnexInput,
@@ -148,6 +165,10 @@ export abstract class TechnicalAnnexRepositoryI {
     viewerId: string,
     inbox?: 'resources' | 'review',
   ): Promise<TechnicalAnnexDetailView | null>;
+  abstract findConsolidatedByIds(
+    ids: string[],
+    viewerId: string,
+  ): Promise<ConsolidatedTechnicalAnnexView>;
   abstract createWithLock(
     viewerId: string,
     input: SaveTechnicalAnnexInput,

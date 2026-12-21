@@ -29,8 +29,10 @@ import {
   TechnicalAnnexReadOnlyError,
   TechnicalAnnexRequestInvalidError,
 } from '../../business/technical-annex.errors';
+import { roundMoney } from '../../business/money';
 import {
   TechnicalAnnexRepositoryI,
+  type ConsolidatedTechnicalAnnexView,
   type ListTechnicalAnnexesRepoQuery,
   type PaginatedTechnicalAnnexes,
   type SaveTechnicalAnnexInput,
@@ -120,11 +122,26 @@ export class TechnicalAnnexRepository
       whenParams.push(...condition.statuses);
     }
 
+    const periodConditions: string[] = [];
+    const periodParams: unknown[] = [];
+    if (query.startDate && query.endDate) {
+      periodConditions.push(
+        'COALESCE(parent.created_at, pr.created_at) >= TIMESTAMP(?)',
+        'COALESCE(parent.created_at, pr.created_at) < TIMESTAMP(DATE_ADD(?, INTERVAL 1 DAY))',
+      );
+      periodParams.push(query.startDate, query.endDate);
+    }
+
+    const summaryWhereSql =
+      periodConditions.length > 0 ? `WHERE ${periodConditions.join(' AND ')}` : '';
+
     const summaryRows = await this.execute(
       `SELECT COUNT(*) AS total, ${summarySelects.join(', ')}
        FROM technical_annexes ta
-       INNER JOIN purchase_requests pr ON pr.id = ta.purchase_request_id`,
-      summaryParams,
+       INNER JOIN purchase_requests pr ON pr.id = ta.purchase_request_id
+       LEFT JOIN purchase_requests parent ON parent.id = pr.parent_request_id
+       ${summaryWhereSql}`,
+      [...summaryParams, ...periodParams],
     );
 
     const summaryRow = summaryRows[0] ?? {};
@@ -135,8 +152,8 @@ export class TechnicalAnnexRepository
       ) as Record<StatusGroup, number>,
     };
 
-    const conditions: string[] = ['1 = 1'];
-    const params: unknown[] = [];
+    const conditions: string[] = ['1 = 1', ...periodConditions];
+    const params: unknown[] = [...periodParams];
 
     if (query.status) {
       conditions.push('pr.status = ?');
@@ -162,6 +179,7 @@ export class TechnicalAnnexRepository
       `SELECT COUNT(*) AS total
        FROM technical_annexes ta
        INNER JOIN purchase_requests pr ON pr.id = ta.purchase_request_id
+       LEFT JOIN purchase_requests parent ON parent.id = pr.parent_request_id
        WHERE ${whereSql}`,
       params,
     );
@@ -184,6 +202,7 @@ export class TechnicalAnnexRepository
               d.id AS department_id, d.name AS department_name
        FROM technical_annexes ta
        INNER JOIN purchase_requests pr ON pr.id = ta.purchase_request_id
+       LEFT JOIN purchase_requests parent ON parent.id = pr.parent_request_id
        INNER JOIN users u ON u.id = pr.requested_by
        INNER JOIN departments d ON d.id = u.department_id
        WHERE ${whereSql}
@@ -398,6 +417,44 @@ export class TechnicalAnnexRepository
       request,
       items,
       previewRows,
+    };
+  }
+
+  async findConsolidatedByIds(
+    ids: string[],
+    viewerId: string,
+  ): Promise<ConsolidatedTechnicalAnnexView> {
+    const loaded: TechnicalAnnexDetailView[] = [];
+    for (const id of ids) {
+      const annex = await this.findById(id, viewerId, 'resources');
+      if (annex) loaded.push(annex);
+    }
+
+    loaded.sort((a, b) => {
+      const numberDiff = b.request.requestNumber - a.request.requestNumber;
+      if (numberDiff !== 0) return numberDiff;
+      return b.request.segmentNumber - a.request.segmentNumber;
+    });
+
+    const previewRows: TechnicalAnnexPreviewRow[] = [];
+    let subtotal = 0;
+    let iva = 0;
+    let total = 0;
+
+    for (const annex of loaded) {
+      previewRows.push(...annex.previewRows);
+      subtotal += annex.subtotal;
+      iva += annex.iva;
+      total += annex.total;
+    }
+
+    return {
+      ids: loaded.map((annex) => annex.id),
+      folios: loaded.map((annex) => annex.request.folio),
+      previewRows,
+      subtotal: roundMoney(subtotal),
+      iva: roundMoney(iva),
+      total: roundMoney(total),
     };
   }
 

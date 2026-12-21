@@ -18,10 +18,12 @@ import { ROLE } from '../../business/role-codes';
 import type { Viewer } from '../../business/viewer.model';
 import {
   TechnicalAnnexLogicI,
+  type ConsolidatedTechnicalAnnexView,
   type PaginatedTechnicalAnnexes,
   type TechnicalAnnexDetailView,
 } from '../../business/technical-annex.ports';
 import {
+  ConsolidatedTechnicalAnnexDto,
   CreateTechnicalAnnexDto,
   ListTechnicalAnnexesQueryDto,
   UpdateTechnicalAnnexDto,
@@ -51,8 +53,39 @@ export class TechnicalAnnexController {
       status: query.status,
       statusGroup: query.statusGroup,
       search: query.search?.trim() || undefined,
+      startDate: query.startDate,
+      endDate: query.endDate,
       page: query.page ?? 1,
       limit: query.limit ?? 10,
+    });
+  }
+
+  @Post('consolidated-preview')
+  @HttpCode(HttpStatus.OK)
+  async consolidatedPreview(
+    @CurrentViewer() viewer: Viewer,
+    @Body() dto: ConsolidatedTechnicalAnnexDto,
+  ): Promise<ConsolidatedTechnicalAnnexView> {
+    return await this.technicalAnnexLogic.getConsolidated(
+      dto.ids,
+      viewer.userId,
+    );
+  }
+
+  @Post('consolidated-xlsx')
+  @HttpCode(HttpStatus.OK)
+  async downloadConsolidatedXlsx(
+    @CurrentViewer() viewer: Viewer,
+    @Body() dto: ConsolidatedTechnicalAnnexDto,
+  ): Promise<StreamableFile> {
+    const consolidated = await this.technicalAnnexLogic.getConsolidated(
+      dto.ids,
+      viewer.userId,
+    );
+    const file = await this.technicalAnnexXlsx.buildConsolidated(consolidated);
+    return new StreamableFile(file, {
+      type: XLSX_MIME_TYPE,
+      disposition: attachmentDisposition('anexo-tecnico-consolidado.xlsx'),
     });
   }
 
