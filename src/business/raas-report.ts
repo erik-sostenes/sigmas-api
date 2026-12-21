@@ -39,7 +39,6 @@ export interface RaasContractedProvider {
   name: string;
   rfc: string;
   email: string | null;
-  clabe: string | null;
   taxAddress: ProviderTaxAddress | null;
 }
 
@@ -65,6 +64,7 @@ export interface RaasReportSourceRow {
   quotes: RaasProviderQuote[];
   awardedProvider: RaasContractedProvider | null;
   deliveryDate: string | null;
+  finalSubtotal: number;
   totalAmountFinal: number;
   finalRetentionIsr: number;
   // Lo que Recursos Materiales capturó a mano (campos en null si no hay nada).
@@ -94,9 +94,11 @@ export interface RaasReportRow extends RaasFundingAmounts {
   concept: string;
   marketStudy: RaasProviderQuote[];
   modality: string | null;
-  // Proveedor, montos y cuenta: solo cuando ya hay monto final.
+  // Proveedor y montos: solo cuando ya hay monto final.
   contractedProvider: RaasContractedProvider | null;
   deliveryDate: string | null;
+  // Subtotal final del pago (sin IVA ni retenciones).
+  paymentSubtotal: number | null;
   contractAmount: number | null;
   retentionIsr: number | null;
   entry: RaasEntry;
@@ -229,6 +231,7 @@ function toRaasRow(source: RaasReportSourceRow): RaasReportRow {
     modality: source.purchaseType ? RAAS_MODALITY[source.purchaseType] : null,
     contractedProvider,
     deliveryDate: source.deliveryDate,
+    paymentSubtotal: hasFinalAmount ? source.finalSubtotal : null,
     contractAmount: hasFinalAmount ? source.totalAmountFinal : null,
     retentionIsr: hasFinalAmount ? source.finalRetentionIsr : null,
     ...amounts,

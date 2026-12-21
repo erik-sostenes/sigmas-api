@@ -144,28 +144,26 @@ const RAAS_ENTRY_COLUMNS: Record<RaasEntryKey, string> = {
   validityEndDate: 'validity_end_date',
   legalRepresentative: 'legal_representative',
   paymentMethod: 'payment_method',
-  completionStatus: 'completion_status',
   invoiceDate: 'invoice_date',
   invoiceFolio: 'invoice_folio',
   invoiceNumber: 'invoice_number',
   invoiceFiscalFolio: 'invoice_fiscal_folio',
   financialResourcesDeliveryDate: 'financial_resources_delivery_date',
-  planningDeliveryDate: 'planning_delivery_date',
   contractSigningDate: 'contract_signing_date',
   contractExpirationDate: 'contract_expiration_date',
   goodsDeliveryDate: 'goods_delivery_date',
   advanceAmount: 'advance_amount',
   paymentPolicy: 'payment_policy',
-  paymentAmount: 'payment_amount',
   paymentDate: 'payment_date',
+  instituteBankAccount: 'institute_bank_account',
   penaltyPercentage: 'penalty_percentage',
   penaltyAmount: 'penalty_amount',
   advanceGuaranteeAmount: 'advance_guarantee_amount',
   hiddenDefectsGuaranteeAmount: 'hidden_defects_guarantee_amount',
   performanceGuaranteeAmount: 'performance_guarantee_amount',
-  committedAmount: 'committed_amount',
-  accruedAmount: 'accrued_amount',
-  paidAmount: 'paid_amount',
+  committed: 'committed',
+  accrued: 'accrued',
+  paid: 'paid',
 };
 
 const RAAS_ENTRY_NUMERIC_TYPES = new Set(['money', 'percentage']);
@@ -187,6 +185,10 @@ function raasEntryFromRow(row: Row): RaasEntry {
     if (value === null || value === undefined) {
       continue;
     }
+    if (field.type === 'check') {
+      entry[field.key] = Boolean(value);
+      continue;
+    }
     entry[field.key] = RAAS_ENTRY_NUMERIC_TYPES.has(field.type)
       ? Number(value)
       : String(value);
@@ -199,6 +201,7 @@ type DatabaseRaasRow = {
   folio: string;
   request_created_at: Date;
   purchase_type: PurchaseType | null;
+  final_subtotal: string | number;
   total_amount_final: string | number;
   final_retention_isr: string | number;
   requester_name: string;
@@ -206,7 +209,6 @@ type DatabaseRaasRow = {
   provider_name: string | null;
   provider_rfc: string | null;
   provider_email: string | null;
-  provider_clabe: string | null;
   delivery_date: string | null;
   distribution: unknown;
   product_items: unknown;
@@ -1068,11 +1070,11 @@ export class PurchaseRequestRepository
     const rows = (await this.execute(
       `SELECT pr.id AS purchase_request_id, pr.folio, pr.purchase_type,
               COALESCE(parent.created_at, pr.created_at) AS request_created_at,
-              pr.total_amount_final, pr.final_retention_isr,
+              pr.final_subtotal, pr.total_amount_final, pr.final_retention_isr,
               CONCAT_WS(' ', u.title, u.first_name, u.last_name) AS requester_name,
               d.name AS department_name,
               ap.name AS provider_name, ap.rfc AS provider_rfc,
-              ap.email AS provider_email, ap.clabe AS provider_clabe,
+              ap.email AS provider_email,
               ${TAX_ADDRESS_COLUMN_LIST.map((column) => `ap.${column}`).join(', ')},
               DATE_FORMAT(COALESCE(po.delivery_date, cc.delivery_date), '%Y-%m-%d') AS delivery_date,
               ${raasEntrySelectList('re')},
@@ -1879,11 +1881,11 @@ export class PurchaseRequestRepository
             name: row.provider_name,
             rfc: String(row.provider_rfc),
             email: row.provider_email,
-            clabe: row.provider_clabe,
             taxAddress: taxAddressFromRow(row),
           }
         : null,
       deliveryDate: row.delivery_date,
+      finalSubtotal: Number(row.final_subtotal),
       totalAmountFinal: Number(row.total_amount_final),
       finalRetentionIsr: Number(row.final_retention_isr),
       entry: raasEntryFromRow(row),

@@ -743,15 +743,15 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 
 ### 17.1 Alcance y relación con el flujo
 
-El **RAAS** es el registro trimestral que lleva Recursos Materiales con todas las solicitudes de compra. El sistema muestra las solicitudes del periodo en la bandeja **Reporte RAAS** y genera el Excel (`.xlsx`) de una hoja trimestral. Las columnas que el sistema ya conoce se llenan solas. Las demás (clave presupuestal salvo el año, oficio, contrato, factura, entregas, anticipo y pago, penalizaciones, garantías y comprometido, devengado y pagado) las captura Recursos Materiales en el sistema, por solicitud, con **"Agregar información"** ([17.4](#174-datos-que-captura-recursos-materiales)). Se guardan en la tabla `raas_entries` y el Excel sale con todo (decisión 17-dic).
+El **RAAS** es el registro trimestral que lleva Recursos Materiales con todas las solicitudes de compra. El sistema muestra las solicitudes del periodo en la bandeja **Reporte RAAS** y genera el Excel (`.xlsx`) de una hoja trimestral. Las columnas que el sistema ya conoce se llenan solas. Las demás (clave presupuestal salvo el año, oficio, contrato, factura, entregas, anticipo, póliza y fecha del pago, cuenta bancaria del ITSOEH, penalizaciones, garantías y las casillas de comprometido, devengado y pagado) las captura Recursos Materiales en el sistema, por solicitud, con **"Agregar información"** ([17.4](#174-datos-que-captura-recursos-materiales)). Se guardan en la tabla `raas_entries` y el Excel sale con todo (decisión 17-dic).
 
 - **Acceso y permisos:** solo usuarios activos con el rol **`recursos_materiales`**, desde la opción "Reporte RAAS" de su menú.
 - **Selección de periodo:** igual que el Reporte de Evaluación a Proveedores ([sección 16](#16-reporte-de-evaluación-a-proveedores)): `startDate` y `endDate` inclusivos, con `startDate <= endDate`. La validación es la misma para los dos reportes (`src/business/report-period.ts`) y responde mensajes claros ("La fecha inicial no puede ser posterior a la fecha final.").
 - **Qué solicitudes entran:** **todas**, en cualquier estado, cuya fecha de creación (en la hora de México) caiga en el periodo. Un subfolio usa la fecha de su solicitud original. Se ordenan por folio y subfolio.
 - **Una fila por solicitud o subfolio.**
-- **Monto final:** el proveedor contratado, su RFC, correo, CLABE y domicilio fiscal, el monto del contrato, los montos por fuente, la retención de ISR y el monto a pagar se llenan solo cuando la solicitud ya tiene monto final (`total_amount_final > 0`). Nunca se usa el monto estimado.
-- **Excel idéntico al RAAS:** las mismas 82 columnas (A a CD), el encabezado de 3 renglones con sus textos, colores, combinaciones, anchos y rotación, y el filtro en el renglón 3. Los datos van en Calibri 11, sin colores. Los bordes que en el archivo original quedaron incompletos salen cerrados. La hoja se llama como el trimestre (`ENE-MAR`, `ABR-JUN`, `JUL-SEPT`, `OCT-DIC`) cuando el periodo es uno exacto; si no, se llama `RAAS`. El archivo se llama `RAAS_{startDate}_{endDate}.xlsx`.
-- **Vista previa antes de descargar:** el botón "Vista previa" muestra la hoja tal como saldrá en el Excel (encabezado, colores y las 82 columnas) y desde ahí se descarga. Se pide cada vez que se abre, así que incluye lo último que se capturó. La arma el mismo código que el Excel (decisión 17-dic).
+- **Monto final:** el proveedor contratado, su RFC, correo y domicilio fiscal, el monto del contrato, los montos por fuente, la retención de ISR, el monto a pagar y el subtotal y monto del pago se llenan solo cuando la solicitud ya tiene monto final (`total_amount_final > 0`). Nunca se usa el monto estimado.
+- **Excel idéntico al RAAS:** 81 columnas (A a CC): las del RAAS sin `Completo` ni `Fecha de entrega a Planeación` y con `SUBTOTAL` en PAGO (decisión 20-dic), el encabezado de 3 renglones con sus textos, colores, combinaciones, anchos y rotación, y el filtro en el renglón 3. Los datos van en Calibri 11, sin colores; los colores de las filas los pone Recursos Materiales a mano. Los bordes que en el archivo original quedaron incompletos salen cerrados. La hoja se llama como el trimestre (`ENE-MAR`, `ABR-JUN`, `JUL-SEPT`, `OCT-DIC`) cuando el periodo es uno exacto; si no, se llama `RAAS`. El archivo se llama `RAAS_{startDate}_{endDate}.xlsx`.
+- **Vista previa antes de descargar:** el botón "Vista previa" muestra la hoja tal como saldrá en el Excel (encabezado, colores y las 81 columnas) y desde ahí se descarga. Se pide cada vez que se abre, así que incluye lo último que se capturó. La arma el mismo código que el Excel (decisión 17-dic).
 - **Solo se genera la hoja trimestral:** las hojas SIPC mensuales y las hojas de trabajo `Hoja1` y `Hoja2` del archivo original no se generan (decisión 17-dic).
 
 ### 17.2 Reglas de negocio verificables (EARS)
@@ -766,14 +766,14 @@ El **RAAS** es el registro trimestral que lleva Recursos Materiales con todas la
 | `RA-06` | Ubicuo | La columna `AG` (MODALIDAD) debe ser `Ad` para Mostrador y Adjudicación directa, `ICTP` para Invitación y `LP` para Licitación; la letra I, N o E de la licitación se agrega fuera del sistema. | `T` | Decisión 16-dic |
 | `RA-07` | Ubicuo | Las columnas `S`, `T` y `U` (unidad administrativa, componente y actividad) deben llevar la clave cuando la solicitud tiene una sola y `VARIOS` cuando tiene más de una. | `T` | `CC-08` / Decisión 16-dic |
 | `RA-08` | Ubicuo | La columna `W` (PRESUPUESTO) debe usar los nombres del RAAS (`Federal/Fiscal`, `Federal`, `Fiscal`, `Ingresos Propios`), en ese orden y separados por `/`. | `T` | Decisión 16-dic |
-| `RA-09` | Ubicuo | Los montos por fuente (`AU` FEDERAL, `AV` FISCAL, `AW` INGRESOS PROPIOS) deben salir de `request_components.final_amount`. El monto de la fuente Federal/Fiscal (`25/11`) se divide a la mitad entre Federal y Fiscal y la unidad mínima impar (`$0.0001`) va a Fiscal. | `T` | Decisión 16-dic / 20-dic |
-| `RA-10` | Mientras | Mientras la solicitud no tenga monto final, el sistema debe dejar vacíos el proveedor contratado, sus datos, los montos por fuente, la retención de ISR, el monto del contrato y el monto a pagar. | `T` | Decisión 16-dic |
+| `RA-09` | Ubicuo | Los montos por fuente (`AT` FEDERAL, `AU` FISCAL, `AV` INGRESOS PROPIOS) deben salir de `request_components.final_amount`. El monto de la fuente Federal/Fiscal (`25/11`) se divide a la mitad entre Federal y Fiscal y la unidad mínima impar (`$0.0001`) va a Fiscal. | `T` | Decisión 16-dic / 20-dic |
+| `RA-10` | Mientras | Mientras la solicitud no tenga monto final, el sistema debe dejar vacíos el proveedor contratado, sus datos, los montos por fuente, la retención de ISR, el monto del contrato, el monto a pagar y el subtotal y monto del pago. | `T` | Decisión 16-dic / 20-dic |
 | `RA-11` | Ubicuo | La investigación de mercado (`X` a `AF`) debe llevar hasta 3 proveedores del Cuadro Comparativo en el orden de su posición. En Mostrador, el proveedor 1 es el adjudicado con el monto final. Sin Cuadro Comparativo, las columnas quedan vacías. | `T` | Decisión 16-dic |
 | `RA-12` | Ubicuo | La bandeja y el Excel deben construirse con los mismos datos, y el Excel debe reproducir el encabezado de la hoja trimestral del RAAS. | `I` | Decisión 16-dic |
-| `RA-13` | Ubicuo | El sistema debe permitir capturar los 34 campos manuales de cualquier solicitud del RAAS, en cualquier estado, y guardar una sola captura por solicitud. | `T` | Decisión 17-dic |
-| `RA-14` | Si/entonces | Si un campo capturado no cumple su tipo (fecha `AAAA-MM-DD`, importe entre $0.00 y $9,999,999,999.9999 con máximo 4 decimales, porcentaje entre 0 y 100 con máximo 2 decimales, método de pago `PPD` o `PUE`, texto de hasta 255 caracteres) o no pertenece al RAAS, entonces el sistema debe responder `400` con el nombre del campo. | `T` | Decisión 17-dic |
-| `RA-15` | Ubicuo | Al guardar, el sistema debe reemplazar la captura completa de la solicitud; un campo vacío se guarda como vacío (`NULL`). | `T` | Decisión 17-dic |
-| `RA-16` | Ubicuo | El Excel debe escribir cada dato capturado en su columna con el formato de su tipo, y la bandeja debe indicar cuántos de los 34 campos faltan por capturar. | `T` | Decisión 17-dic |
+| `RA-13` | Ubicuo | El sistema debe permitir capturar los 32 campos manuales de cualquier solicitud del RAAS, en cualquier estado, y guardar una sola captura por solicitud. | `T` | Decisión 17-dic |
+| `RA-14` | Si/entonces | Si un campo capturado no cumple su tipo (fecha `AAAA-MM-DD`, importe entre $0.00 y $9,999,999,999.9999 con máximo 4 decimales, porcentaje entre 0 y 100 con máximo 2 decimales, método de pago `PPD` o `PUE`, texto de hasta 255 caracteres, casilla verdadero o falso) o no pertenece al RAAS, entonces el sistema debe responder `400` con el nombre del campo. | `T` | Decisión 17-dic |
+| `RA-15` | Ubicuo | Al guardar, el sistema debe reemplazar la captura completa de la solicitud; un campo vacío se guarda como vacío (`NULL`) y una casilla sin marcar, como no marcada. | `T` | Decisión 17-dic / 20-dic |
+| `RA-16` | Ubicuo | El Excel debe escribir cada dato capturado en su columna con el formato de su tipo, y la bandeja debe indicar cuántos de los 29 campos que no son casilla faltan por capturar. Las casillas marcadas se escriben como `√` y las no marcadas quedan en blanco. | `T` | Decisión 17-dic / 20-dic |
 | `RA-17` | Ubicuo | La vista previa debe mostrar los mismos encabezados, columnas y valores que el Excel del mismo periodo, con los datos guardados al momento de abrirla. | `T` | Decisión 17-dic |
 
 ### 17.3 De dónde sale cada columna
@@ -793,12 +793,13 @@ Las columnas que no aparecen aquí son las que captura Recursos Materiales ([17.
 | `W` | PRESUPUESTO | Fuentes de financiamiento (`RA-08`) |
 | `X` a `AF` | INVESTIGACIÓN DE MERCADO | Nombre, RFC y total de cada proveedor del Cuadro Comparativo (`RA-11`) |
 | `AG` | MODALIDAD | `purchase_type` (`RA-06`) |
-| `AJ` / `AK` / `AO` / `BI` | PROVEEDOR CONTRATADO / RFC / CORREO / CUENTA BANCARIA | Proveedor adjudicado (`RA-10`) |
+| `AJ` / `AK` / `AN` | PROVEEDOR CONTRATADO / RFC / CORREO | Proveedor adjudicado (`RA-10`) |
 | `AM` | FECHA DE ENTREGA | Fecha de entrega de la orden de compra; si no hay, la del Cuadro Comparativo |
-| `AT` / `AY` | MONTO DEL CONTRATO / MONTO A PAGAR | `total_amount_final` (`RA-10`) |
-| `AU` / `AV` / `AW` | FEDERAL / FISCAL / INGRESOS PROPIOS | `RA-09` |
-| `AX` | RETENCIÓN DE ISR | `final_retention_isr` (`RA-10`) |
-| `BR` a `CD` | DOMICILIO FISCAL | Las 13 columnas `tax_*` del proveedor adjudicado (`RA-10`) |
+| `AS` / `AX` / `BF` | MONTO DEL CONTRATO / MONTO A PAGAR / MONTO del pago | `total_amount_final` (`RA-10`) |
+| `AT` / `AU` / `AV` | FEDERAL / FISCAL / INGRESOS PROPIOS | `RA-09` |
+| `AW` | RETENCIÓN DE ISR | `final_retention_isr` (`RA-10`) |
+| `BE` | SUBTOTAL del pago | `final_subtotal` (`RA-10`) |
+| `BQ` a `CC` | DOMICILIO FISCAL | Las 13 columnas `tax_*` del proveedor adjudicado (`RA-10`) |
 
 ### 17.4 Datos que captura Recursos Materiales
 
@@ -808,17 +809,17 @@ Se capturan en el panel "Agregar información" de la bandeja RAAS y se guardan e
 |---|---|---|
 | Clave presupuestal | `D` RM, `E` UP, `F` Rubro, `G` Objeto del gasto, `H` Proyecto | Texto |
 | Contrato | `I` Oficio de autorización, `J` Número de contrato, `N` Representante legal | Texto |
-| Contrato | `K` Fecha, `L` Inicio de vigencia, `M` Término de vigencia, `BB` Fecha de contrato, `BC` Fecha de vencimiento | Fecha |
+| Contrato | `K` Fecha, `L` Inicio de vigencia, `M` Término de vigencia, `AZ` Fecha de contrato, `BA` Fecha de vencimiento | Fecha |
 | Factura | `AL` Método de pago | `PPD` o `PUE` |
-| Factura | `AN` Completo, `AQ` Folio factura, `AR` Número factura, `AS` Folio fiscal | Texto |
-| Factura | `AP` Fecha factura | Fecha |
-| Entregas | `AZ` Entrega a Recursos Financieros, `BA` Entrega a Planeación, `BD` Entrega del bien o servicio | Fecha |
-| Anticipo y pago | `BE` Monto de anticipo, `BG` Monto del pago | Importe |
-| Anticipo y pago | `BF` Póliza | Texto |
-| Anticipo y pago | `BH` Fecha del pago | Fecha |
-| Penalización y garantías | `BJ` Penalización % | Porcentaje |
-| Penalización y garantías | `BK` Penalización $, `BL` Anticipo, `BM` Vicios ocultos, `BN` Cumplimiento de contrato | Importe |
-| Presupuesto | `BO` Comprometido, `BP` Devengado, `BQ` Pagado | Importe |
+| Factura | `AP` Folio factura, `AQ` Número factura, `AR` Folio fiscal | Texto |
+| Factura | `AO` Fecha factura | Fecha |
+| Entregas | `AY` Entrega a Recursos Financieros, `BB` Entrega del bien o servicio | Fecha |
+| Anticipo y pago | `BC` Monto de anticipo | Importe |
+| Anticipo y pago | `BD` Póliza, `BH` Cuenta bancaria del ITSOEH (no la del proveedor; texto libre) | Texto |
+| Anticipo y pago | `BG` Fecha del pago | Fecha |
+| Penalización y garantías | `BI` Penalización % | Porcentaje |
+| Penalización y garantías | `BJ` Penalización $, `BK` Anticipo, `BL` Vicios ocultos, `BM` Cumplimiento de contrato | Importe |
+| Presupuesto | `BN` Comprometido, `BO` Devengado, `BP` Pagado | Casilla (`√` si está marcada; sin marcar es que aún no y no cuenta como faltante) |
 
 ## 18. Pendientes por definir
 

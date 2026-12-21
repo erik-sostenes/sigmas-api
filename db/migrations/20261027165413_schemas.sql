@@ -476,7 +476,7 @@ CREATE TABLE IF NOT EXISTS raas_entries (
     budget_category VARCHAR(255) NULL,
     expense_object VARCHAR(255) NULL,
     budget_project VARCHAR(255) NULL,
-    -- Contrato (I a N, BB y BC)
+    -- Contrato (I a N, AZ y BA)
     authorization_letter_number VARCHAR(255) NULL,
     contract_number VARCHAR(255) NULL,
     contract_date DATE NULL,
@@ -485,46 +485,41 @@ CREATE TABLE IF NOT EXISTS raas_entries (
     legal_representative VARCHAR(255) NULL,
     contract_signing_date DATE NULL,
     contract_expiration_date DATE NULL,
-    -- Factura (AL, AN y AP a AS)
+    -- Factura (AL y AO a AR)
     payment_method ENUM('PPD', 'PUE') NULL,
-    completion_status VARCHAR(255) NULL,
     invoice_date DATE NULL,
     invoice_folio VARCHAR(255) NULL,
     invoice_number VARCHAR(255) NULL,
     invoice_fiscal_folio VARCHAR(255) NULL,
-    -- Entregas (AZ, BA y BD)
+    -- Entregas (AY y BB)
     financial_resources_delivery_date DATE NULL,
-    planning_delivery_date DATE NULL,
     goods_delivery_date DATE NULL,
-    -- Anticipo y pago (BE a BH)
+    -- Anticipo, pago y cuenta bancaria del ITSOEH (BC, BD, BG y BH); el
+    -- subtotal y el monto del pago (BE y BF) salen del monto final.
     advance_amount DECIMAL(14,4) NULL,
     payment_policy VARCHAR(255) NULL,
-    payment_amount DECIMAL(14,4) NULL,
     payment_date DATE NULL,
-    -- Penalización y garantías (BJ a BN)
+    institute_bank_account VARCHAR(255) NULL,
+    -- Penalización y garantías (BI a BM)
     penalty_percentage DECIMAL(5,2) NULL,
     penalty_amount DECIMAL(14,4) NULL,
     advance_guarantee_amount DECIMAL(14,4) NULL,
     hidden_defects_guarantee_amount DECIMAL(14,4) NULL,
     performance_guarantee_amount DECIMAL(14,4) NULL,
-    -- Presupuesto (BO a BQ)
-    committed_amount DECIMAL(14,4) NULL,
-    accrued_amount DECIMAL(14,4) NULL,
-    paid_amount DECIMAL(14,4) NULL,
+    -- Presupuesto (BN a BP): casillas; sin marcar es que aún no.
+    committed BOOLEAN NOT NULL DEFAULT FALSE,
+    accrued BOOLEAN NOT NULL DEFAULT FALSE,
+    paid BOOLEAN NOT NULL DEFAULT FALSE,
     updated_by CHAR(36) NOT NULL,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uq_re_purchase_request (purchase_request_id),
     KEY idx_re_updated_by (updated_by),
     CONSTRAINT chk_re_advance_amount CHECK (advance_amount >= 0),
-    CONSTRAINT chk_re_payment_amount CHECK (payment_amount >= 0),
     CONSTRAINT chk_re_penalty_percentage CHECK (penalty_percentage BETWEEN 0 AND 100),
     CONSTRAINT chk_re_penalty_amount CHECK (penalty_amount >= 0),
     CONSTRAINT chk_re_advance_guarantee_amount CHECK (advance_guarantee_amount >= 0),
     CONSTRAINT chk_re_hidden_defects_guarantee_amount CHECK (hidden_defects_guarantee_amount >= 0),
     CONSTRAINT chk_re_performance_guarantee_amount CHECK (performance_guarantee_amount >= 0),
-    CONSTRAINT chk_re_committed_amount CHECK (committed_amount >= 0),
-    CONSTRAINT chk_re_accrued_amount CHECK (accrued_amount >= 0),
-    CONSTRAINT chk_re_paid_amount CHECK (paid_amount >= 0),
     CONSTRAINT fk_re_purchase_request FOREIGN KEY (purchase_request_id) REFERENCES purchase_requests(id) ON DELETE CASCADE,
     CONSTRAINT fk_re_updated_by FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

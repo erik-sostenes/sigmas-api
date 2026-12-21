@@ -1530,3 +1530,51 @@ La orden solo existe en Adjudicación directa, que siempre tiene Cuadro Comparat
 - **Sin cambio en la base de datos.**
 
 **Qué hacer en el front (`sigmas`):** dejar guardar el cuadro con 1, 2 o 3 proveedores, mandar en `columns` solo los lugares que tienen proveedor y permitir quitar un proveedor ya elegido.
+
+---
+
+## ✅ RAAS: subtotal del pago, cuenta del ITSOEH y casillas de presupuesto
+
+**Por qué:** en la revisión de funcionamiento (20-dic) se pidió quitar del RAAS las columnas "Completo" y "Fecha de entrega a Planeación". También se pidió agregar el subtotal al pago y llenar solo el monto del pago. La cuenta bancaria debe ser la del ITSOEH y no la del proveedor. Comprometido, Devengado y Pagado pasan a ser casillas. Esta sección reemplaza lo que dice "Reporte RAAS" sobre esos campos.
+
+### Qué cambia
+
+- **Base de datos (`raas_entries`):**
+  - Se quitan `completion_status`, `planning_delivery_date` y `payment_amount`.
+  - Se agrega `institute_bank_account`.
+  - `committed_amount`, `accrued_amount` y `paid_amount` pasan a `committed`, `accrued` y `paid` (`BOOLEAN`, por omisión `FALSE`).
+  - Hay que bajar y volver a subir la base y recargar `db/inserts.sql`.
+- **`PUT .../resources/:id/raas-entry` y `entry` de `GET .../resources/raas`:** son 32 campos.
+  - Se quitan `completionStatus`, `planningDeliveryDate` y `paymentAmount`. Si llegan, responde `400` con `El campo '...' no pertenece al RAAS.`.
+  - Nuevo `instituteBankAccount`: texto libre de hasta 255 caracteres, con la etiqueta "Cuenta bancaria del ITSOEH".
+  - `committedAmount`, `accruedAmount` y `paidAmount` pasan a `committed`, `accrued` y `paid`. Son `true` o `false`; ausente o `null` es `false`. Otro valor responde `400` con `Comprometido debe ser verdadero o falso.`.
+  ```json
+  {
+    "budgetBranch": "11", "budgetUnit": null, "budgetCategory": null, "expenseObject": null, "budgetProject": null,
+    "authorizationLetterNumber": null, "contractNumber": "C-12/2026", "contractDate": "2026-02-28",
+    "validityStartDate": null, "validityEndDate": null, "legalRepresentative": null,
+    "paymentMethod": "PPD", "invoiceDate": null, "invoiceFolio": null, "invoiceNumber": null,
+    "invoiceFiscalFolio": null, "financialResourcesDeliveryDate": null, "contractSigningDate": null,
+    "contractExpirationDate": null, "goodsDeliveryDate": null, "advanceAmount": 1500.1,
+    "paymentPolicy": null, "paymentDate": null, "instituteBankAccount": "0123456789",
+    "penaltyPercentage": 12.5, "penaltyAmount": null, "advanceGuaranteeAmount": null,
+    "hiddenDefectsGuaranteeAmount": null, "performanceGuaranteeAmount": null,
+    "committed": true, "accrued": false, "paid": false
+  }
+  ```
+- **`pendingEntryFields`:** cuenta solo los 29 campos que no son casilla. Una casilla sin marcar significa "aún no" y no cuenta como faltante.
+- **Filas de `GET .../resources/raas`:**
+  - Nuevo `paymentSubtotal`: el subtotal final, en `null` mientras no haya monto final.
+  - `contractedProvider` ya no trae `clabe`.
+- **Excel y vista previa:** ahora son 81 columnas (A a CC).
+  - Se quitan `AN` (Completo) y `BA` (Fecha de entrega a Planeación), y las demás columnas se recorren.
+  - PAGO queda como `BD` Póliza, `BE` **SUBTOTAL** (subtotal final), `BF` MONTO (total final, automático) y `BG` FECHA.
+  - `BH` CUENTA BANCARIA es la cuenta del ITSOEH capturada.
+  - `BN`, `BO` y `BP` (Comprometido, Devengado y Pagado) llevan `√` si la casilla está marcada y quedan en blanco si no.
+  - Las letras de cada columna están en `BUSINESS_RULES.md`, secciones 17.3 y 17.4.
+
+**Qué hacer en el front (`sigmas`):**
+- Quitar del panel "Agregar información" Completo, Fecha de entrega a Planeación y Monto del pago.
+- Agregar "Cuenta bancaria del ITSOEH" como texto.
+- Mostrar Comprometido, Devengado y Pagado como casillas que mandan `true` o `false`.
+- Actualizar los textos de 34 a 32 campos.
