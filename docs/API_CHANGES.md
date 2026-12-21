@@ -1578,3 +1578,28 @@ La orden solo existe en Adjudicación directa, que siempre tiene Cuadro Comparat
 - Agregar "Cuenta bancaria del ITSOEH" como texto.
 - Mostrar Comprometido, Devengado y Pagado como casillas que mandan `true` o `false`.
 - Actualizar los textos de 34 a 32 campos.
+## ✅ Anexo Técnico: Subtotal, IVA, Total, filtro por periodo e impresión consolidada
+
+**Por qué:** los campos 15 (`Subtotal`), 16 (`IVA`) y 17 (`Total`) del formato oficial ahora se capturan a nivel documento, se guardan en `technical_annexes` y se imprimen debajo de la tabla en el Excel. Además, la bandeja filtra por periodo/trimestre usando la fecha de la solicitud original y permite seleccionar varios anexos para previsualizar y descargar un Excel consolidado (ver `BUSINESS_RULES.md`, reglas `AT-16`, `AT-18`, `AT-19`, `AT-20`).
+
+### Qué cambia
+
+- **Base de datos (`technical_annexes`):** nuevas columnas `subtotal`, `iva` y `total` (`DECIMAL(12,2) NOT NULL DEFAULT 0.00`, `CHECK >= 0`). Hay que bajar y volver a subir la base y recargar `db/inserts.sql`.
+- **`POST` y `PUT /api/v1/technical-annexes`:**
+  - Aceptan `subtotal` e `iva` opcionales (`>= 0`, máximo 2 decimales). Si se omiten, se guardan como `0`.
+  - El backend calcula `total = roundMoney(subtotal + iva)`.
+- **`GET /api/v1/technical-annexes`:**
+  - Nuevos query params opcionales `startDate` y `endDate` (`YYYY-MM-DD`, ambos juntos). Filtran por `COALESCE(parent.created_at, pr.created_at)` (fecha de la solicitud original, igual que el Reporte RAAS). También aplican a `summary`.
+  - Cada item de `data[]` incluye `subtotal`, `iva` y `total`.
+- **`GET /api/v1/technical-annexes/:id` y `GET /api/v1/technical-annexes/:id/xlsx`:**
+  - El detalle incluye `subtotal`, `iva` y `total`.
+  - El Excel individual imprime los 3 renglones `SUBTOTAL`, `IVA` y `TOTAL` debajo de la tabla (etiqueta en `P.U.`, monto en `IMPORTE`).
+- **Nuevos endpoints exclusivos de `recursos_materiales`:**
+  - `POST /api/v1/technical-annexes/consolidated-preview`: body `{ "ids": ["uuid", ...] }`. Devuelve `{ ids, folios, previewRows, subtotal, iva, total }` con los anexos ordenados de forma descendente (`request_number DESC, segment_number DESC`), manteniendo el orden interno de cada anexo y sumando sus `subtotal`, `iva` y `total`.
+  - `POST /api/v1/technical-annexes/consolidated-xlsx`: mismo body `{ "ids": ["uuid", ...] }`. Descarga `anexo-tecnico-consolidado.xlsx` con las filas concatenadas y los 3 totales sumados debajo de la tabla.
+
+**Qué hacer en el front (`sigmas`):**
+- Actualizar esquemas Zod de `technicalAnnexesService.js` con `subtotal`, `iva` y `total`, enviar `startDate`/`endDate` en `listTechnicalAnnexes` y consumir `consolidated-preview` y `consolidated-xlsx`.
+- En `TechnicalAnnexPage.jsx`, capturar `Subtotal (sin IVA)` (precargado con `request.totalAmountEstimated`) e `IVA` junto con los demás campos del bloque 2, mostrando `Total` calculado en automático.
+- En `TechnicalAnnexExcelPreviewDialog.jsx` (y `TechnicalAnnexReviewDialog.jsx`), mostrar `SUBTOTAL`, `IVA` y `TOTAL` debajo de la tabla y soportar la vista previa/descarga consolidada.
+- En `TechnicalAnnexesInbox.jsx`, agregar `ReportPeriodPicker` (con opción para limpiar) y el botón `"Imprimir"` con checkboxes para seleccionar anexos, previsualizar y descargar el Excel consolidado.

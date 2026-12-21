@@ -3,6 +3,7 @@ import {
   IsArray,
   IsIn,
   IsInt,
+  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
@@ -20,6 +21,7 @@ import {
   PROJECT_NAME_MAX_LENGTH,
   RESOURCE_SCHEDULE_MONTH_REGEX,
 } from '../../business/technical-annex.model';
+import { ISO_DATE_PATTERN } from '../../business/report-period';
 import {
   REQUEST_STATUSES,
   type RequestStatus,
@@ -45,6 +47,20 @@ export class ListTechnicalAnnexesQueryDto {
   @IsString({ message: 'search debe ser texto.' })
   @MaxLength(20, { message: 'search no puede exceder 20 caracteres.' })
   search?: string;
+
+  @IsOptional()
+  @IsString({ message: 'startDate debe ser texto.' })
+  @Matches(ISO_DATE_PATTERN, {
+    message: 'startDate debe tener formato YYYY-MM-DD.',
+  })
+  startDate?: string;
+
+  @IsOptional()
+  @IsString({ message: 'endDate debe ser texto.' })
+  @Matches(ISO_DATE_PATTERN, {
+    message: 'endDate debe tener formato YYYY-MM-DD.',
+  })
+  endDate?: string;
 
   @IsOptional()
   @Type(() => Number)
@@ -118,6 +134,24 @@ export class UpdateTechnicalAnnexDto {
   resourceScheduleMonth?: string | null;
 
   @IsOptional()
+  @Type(() => Number)
+  @IsNumber(
+    { maxDecimalPlaces: 2 },
+    { message: 'subtotal debe ser un número con máximo 2 decimales.' },
+  )
+  @Min(0, { message: 'subtotal debe ser mayor o igual a 0.' })
+  subtotal?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber(
+    { maxDecimalPlaces: 2 },
+    { message: 'iva debe ser un número con máximo 2 decimales.' },
+  )
+  @Min(0, { message: 'iva debe ser mayor o igual a 0.' })
+  iva?: number;
+
+  @IsOptional()
   @IsArray({ message: 'itemAssignments debe ser un arreglo.' })
   @ArrayMinSize(1, {
     message: 'itemAssignments debe incluir al menos una asignación.',
@@ -130,4 +164,13 @@ export class UpdateTechnicalAnnexDto {
 export class CreateTechnicalAnnexDto extends UpdateTechnicalAnnexDto {
   @IsUUID('all', { message: 'purchaseRequestId debe ser un UUID válido.' })
   purchaseRequestId: string;
+}
+
+export class ConsolidatedTechnicalAnnexDto {
+  @IsArray({ message: 'ids debe ser un arreglo.' })
+  @ArrayMinSize(1, {
+    message: 'Debes seleccionar al menos un anexo técnico.',
+  })
+  @IsUUID('all', { each: true, message: 'Cada id debe ser un UUID válido.' })
+  ids: string[];
 }

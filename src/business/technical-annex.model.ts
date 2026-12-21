@@ -46,6 +46,8 @@ export interface TechnicalAnnexHeaderInput {
   projectCode?: string | null;
   projectName?: string | null;
   resourceScheduleMonth?: string | null;
+  subtotal?: number | null;
+  iva?: number | null;
   itemAssignments?: TechnicalAnnexItemAssignmentInput[];
 }
 
@@ -62,6 +64,9 @@ export interface ComputedTechnicalAnnex {
   projectCode: string | null;
   projectName: string | null;
   resourceScheduleMonth: string | null;
+  subtotal: number;
+  iva: number;
+  total: number;
   items: ComputedTechnicalAnnexItem[];
 }
 
@@ -83,6 +88,27 @@ function normalizeOptionalText(
     );
   }
   return trimmed;
+}
+
+function normalizeMoneyInput(
+  value: number | null | undefined,
+  fieldLabel: string,
+): number {
+  if (value === undefined || value === null) {
+    return 0;
+  }
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    throw new TechnicalAnnexValidationError(
+      `${fieldLabel} debe ser un monto mayor o igual a 0.`,
+    );
+  }
+  if (roundMoney(parsed) !== parsed) {
+    throw new TechnicalAnnexValidationError(
+      `${fieldLabel} no puede tener más de 2 decimales.`,
+    );
+  }
+  return roundMoney(parsed);
 }
 
 function normalizeResourceScheduleMonth(
@@ -183,10 +209,10 @@ function resolveItemAssignments(
 }
 
 /**
- * Valida los campos opcionales y arma los renglones del Anexo Técnico (AT-13 a AT-17).
+ * Valida los campos opcionales y montos globales, y arma los renglones del Anexo Técnico.
  * Los renglones salen de la solicitud y no se capturan: especificaciones =
  * descripción del producto y P.U. = importe estimado ÷ cantidad. Asigna cada partida
- * a una distribución presupuestal y omite totales (Subtotal/IVA/Total, AT-16).
+ * a una distribución presupuestal y calcula Total = Subtotal + IVA.
  */
 export function validateAndComputeTechnicalAnnex(
   headerInput: TechnicalAnnexHeaderInput,
@@ -233,12 +259,18 @@ export function validateAndComputeTechnicalAnnex(
   const resourceScheduleMonth = normalizeResourceScheduleMonth(
     headerInput.resourceScheduleMonth,
   );
+  const subtotal = normalizeMoneyInput(headerInput.subtotal, 'El subtotal');
+  const iva = normalizeMoneyInput(headerInput.iva, 'El IVA');
+  const total = roundMoney(subtotal + iva);
 
   return {
     educationalProgram,
     projectCode,
     projectName,
     resourceScheduleMonth,
+    subtotal,
+    iva,
+    total,
     items: productItems.map((product) =>
       computeItemFromProduct(product, assignmentByProductId.get(product.id)!),
     ),
