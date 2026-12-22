@@ -55,6 +55,7 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 | `technical_annex_items`, `GET /api/v1/technical-annexes/:id`, `PUT .../technical-annexes/:id` y `POST .../segment` | ✅ | Cambio (22-dic). Snapshot en `technical_annex_items` con `ON DELETE SET NULL` y `source_folio` para conservar partidas segmentadas al editar el anexo o al rechazar/reenviar un subfolio. Requiere recrear BD local |
 | `GET .../mine/:id/form`, `/mine/:id/xlsx` y `GET .../review/:id/form` | ✅ | Cambio (22-dic). La página 1 incluye `isos` (nombres de las normas ISO) y el Excel las imprime en un recuadro arriba de la justificación |
 | `GET /api/v1/comparative-charts` | ✅ | Cambio (22-dic). `data[].purchaseType` ahora puede ser `null` cuando el cuadro pertenece a un subfolio segmentado aún sin clasificar |
+| `POST .../resources/:id/segment` | ✅ | La segmentación protege las distribuciones de las partidas que permanecen en el folio original y conserva las aprobaciones vigentes del subfolio. |
 
 ---
 
@@ -1813,3 +1814,13 @@ La orden solo existe en Adjudicación directa, que siempre tiene Cuadro Comparat
 - Sin cambios en la base de datos ni en otros endpoints.
 
 **Qué hacer en el front (`sigmas`):** permitir `null` en `summaryItemSchema.purchaseType` (`.nullable()`) y mostrar `"Sin asignar"` en `ComparativeChartsInbox.jsx` cuando sea `null`.
+
+---
+
+## Segmentación de solicitudes con historial y anexo técnico
+
+`POST /api/v1/purchase-requests/resources/:id/segment` conserva el formato de entrada y respuesta. El subfolio hereda solo las aprobaciones de sus distribuciones y la primera autorización de Suficiencia del ciclo vigente. Al volver a segmentar, cada anexo anterior conserva el subfolio que se registró en su primer traslado.
+
+El servidor devuelve `400 InvalidSegmentationError` si una partida que permanece en el folio original pierde alguna de sus distribuciones del anexo. Esto evita que una partida activa dependa de una distribución de otro folio. La operación se revierte completa.
+
+La interfaz debe mostrar el mensaje del servidor y permitir corregir `originalComponents` antes de reintentar. La misma distribución puede estar también en `derivedComponents`.

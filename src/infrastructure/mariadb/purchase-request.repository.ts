@@ -276,6 +276,11 @@ const RESOURCES_VISIBLE_STATUSES: readonly RequestStatus[] = [
   'FINALIZADA',
 ];
 
+const ANNEX_DISTRIBUTION_REQUIRED =
+  'una distribución con partidas en el anexo técnico debe conservarse en al menos uno de los folios.';
+const ORIGINAL_DISTRIBUTION_REQUIRED =
+  'conserva en el folio original las distribuciones de las partidas del anexo técnico que permanecen en él.';
+
 // Proveedor y montos finales con los que Recursos Materiales cierra el estudio.
 type FinalAward = {
   awardedProviderId: number;
@@ -862,27 +867,6 @@ export class PurchaseRequestRepository
       );
 
       const originalKeepIds = new Set(originalAllocations.map((a) => a.row.id));
-      const derivedKeepIds = new Set(derivedAllocations.map((a) => a.row.id));
-      const annexCompRows = await this.executeOn(
-        tx,
-        `SELECT DISTINCT tai.request_component_id
-         FROM technical_annex_items tai
-         INNER JOIN technical_annexes ta ON ta.id = tai.technical_annex_id
-         WHERE ta.purchase_request_id = ?
-           AND tai.source_folio IS NULL
-           AND tai.request_component_id IS NOT NULL
-         FOR UPDATE`,
-        [input.purchaseRequestId],
-      );
-      for (const annexComp of annexCompRows) {
-        const compId = String(annexComp.request_component_id);
-        if (!originalKeepIds.has(compId) && !derivedKeepIds.has(compId)) {
-          throw new InvalidSegmentationError(
-            'una distribución con partidas en el anexo técnico debe conservarse en al menos uno de los folios.',
-          );
-        }
-      }
-
       const componentIdMap = new Map<string, string>();
       for (const { row: comp, estimatedAmount } of derivedAllocations) {
         const insertedComp = await this.executeOn(
@@ -903,9 +887,10 @@ export class PurchaseRequestRepository
             comp.leader_decided_at,
           ],
         );
-        if (insertedComp[0]?.id) {
-          componentIdMap.set(comp.id, String(insertedComp[0].id));
+        if (!insertedComp[0]?.id) {
+          throw new PurchaseRequestNotCreatedError();
         }
+        componentIdMap.set(comp.id, String(insertedComp[0].id));
       }
 
       for (const { row: comp, estimatedAmount } of originalAllocations) {
@@ -918,63 +903,31 @@ export class PurchaseRequestRepository
         );
       }
 
+      await this.segmentAnnexItems(tx, {
+        originalId: input.purchaseRequestId,
+        derivedFolio,
+        movedIds: selectedSet,
+        originalKeepIds,
+        componentIdMap,
+      });
+
+      // Al borrar una distribución, ON DELETE SET NULL desvincula su historial.
+      await this.copySegmentApprovals(
+        tx,
+        input.purchaseRequestId,
+        derivedId,
+        componentIdMap,
+      );
+
       const removedOriginalIds = componentRows
         .filter((comp) => !originalKeepIds.has(comp.id))
         .map((comp) => comp.id);
-      for (const removedId of removedOriginalIds) {
-        const mappedCompId = componentIdMap.get(removedId);
-        if (mappedCompId) {
-          await this.executeOn(
-            tx,
-            `UPDATE technical_annex_items
-             SET request_component_id = ?
-             WHERE request_component_id = ?`,
-            [mappedCompId, removedId],
-          );
-        }
-      }
       if (removedOriginalIds.length > 0) {
         await this.executeOn(
           tx,
           `DELETE FROM request_components
            WHERE id IN (${this.placeholders(removedOriginalIds)})`,
           removedOriginalIds,
-        );
-      }
-
-      // Copiar historial heredado (líderes + primera autorización de suficiencia) al subfolio.
-      const inheritedHistory = await this.executeOn(
-        tx,
-        `SELECT request_component_id, status_before, status_after, decision,
-                user_id, signer_name, justification, created_at
-         FROM purchase_request_history
-         WHERE purchase_request_id = ?
-           AND status_before IN ('SOLICITADO', 'APRUEBA_LIDER')
-         ORDER BY created_at ASC`,
-        [input.purchaseRequestId],
-      );
-      for (const h of inheritedHistory) {
-        const mappedCompId = h.request_component_id
-          ? (componentIdMap.get(String(h.request_component_id)) ?? null)
-          : null;
-        if (h.request_component_id && !mappedCompId) continue;
-        await this.executeOn(
-          tx,
-          `INSERT INTO purchase_request_history
-             (purchase_request_id, request_component_id, status_before, status_after,
-              decision, user_id, signer_name, justification, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [
-            derivedId,
-            mappedCompId,
-            h.status_before,
-            h.status_after,
-            h.decision,
-            h.user_id,
-            h.signer_name,
-            h.justification,
-            h.created_at,
-          ],
         );
       }
 
@@ -994,17 +947,6 @@ export class PurchaseRequestRepository
            SET purchase_request_id = ?, position = ?, final_amount = 0.00
            WHERE id = ?`,
           [derivedId, pos, item.id],
-        );
-      }
-
-      if (movedItems.length > 0) {
-        const movedIds = movedItems.map((item) => item.id);
-        await this.executeOn(
-          tx,
-          `UPDATE technical_annex_items
-           SET source_folio = ?
-           WHERE product_item_id IN (${this.placeholders(movedIds)})`,
-          [derivedFolio, ...movedIds],
         );
       }
 
@@ -2221,6 +2163,121 @@ export class PurchaseRequestRepository
     }
   }
 
+  private async segmentAnnexItems(
+    tx: Tx,
+    params: {
+      originalId: PurchaseRequestID;
+      derivedFolio: string;
+      movedIds: ReadonlySet<string>;
+      originalKeepIds: ReadonlySet<string>;
+      componentIdMap: ReadonlyMap<string, string>;
+    },
+  ): Promise<void> {
+    const {
+      originalId,
+      derivedFolio,
+      movedIds,
+      originalKeepIds,
+      componentIdMap,
+    } = params;
+    const rows = (await this.executeOn(
+      tx,
+      `SELECT tai.id, tai.technical_annex_id, tai.product_item_id, tai.request_component_id
+       FROM technical_annex_items tai
+       INNER JOIN technical_annexes ta ON ta.id = tai.technical_annex_id
+       WHERE ta.purchase_request_id = ? AND tai.source_folio IS NULL
+       FOR UPDATE`,
+      [originalId],
+    )) as Array<{
+      id: string;
+      technical_annex_id: string;
+      product_item_id: string | null;
+      request_component_id: string | null;
+    }>;
+    if (!rows.length) return;
+
+    // Una partida puede tener varias distribuciones. Validar cada renglón
+    // antes de marcar los trasladados, sin tocar los de otros anexos.
+    const rowsByComponent = new Map<string, string[]>();
+    for (const row of rows) {
+      const componentId = row.request_component_id;
+      if (!componentId) {
+        throw new InvalidSegmentationError(ANNEX_DISTRIBUTION_REQUIRED);
+      }
+      const retained = originalKeepIds.has(componentId);
+      if (!row.product_item_id || !movedIds.has(row.product_item_id)) {
+        if (!retained) {
+          throw new InvalidSegmentationError(ORIGINAL_DISTRIBUTION_REQUIRED);
+        }
+        continue;
+      }
+
+      const targetId = retained ? componentId : componentIdMap.get(componentId);
+      if (!targetId) {
+        throw new InvalidSegmentationError(ANNEX_DISTRIBUTION_REQUIRED);
+      }
+      const ids = rowsByComponent.get(targetId) ?? [];
+      ids.push(row.id);
+      rowsByComponent.set(targetId, ids);
+    }
+
+    const annexId = rows[0].technical_annex_id;
+    for (const [componentId, ids] of rowsByComponent) {
+      await this.executeOn(
+        tx,
+        `UPDATE technical_annex_items
+         SET request_component_id = ?, source_folio = ?
+         WHERE technical_annex_id = ? AND source_folio IS NULL
+           AND id IN (${this.placeholders(ids)})`,
+        [componentId, derivedFolio, annexId, ...ids],
+      );
+    }
+  }
+
+  private async copySegmentApprovals(
+    tx: Tx,
+    originalId: PurchaseRequestID,
+    derivedId: PurchaseRequestID,
+    componentIdMap: ReadonlyMap<string, string>,
+  ): Promise<void> {
+    const approvals = (await this.executeOn(
+      tx,
+      `SELECT h.id, h.request_component_id
+       FROM purchase_request_history h
+       WHERE h.purchase_request_id = ? AND h.decision = 'APROBADO'
+         AND (
+           (h.status_before = 'SOLICITADO' AND h.request_component_id IS NOT NULL)
+           OR (h.status_before = 'APRUEBA_LIDER' AND h.status_after = 'AUTORIZA_SUFICIENCIA'
+               AND h.request_component_id IS NULL)
+         )
+         AND NOT EXISTS (
+           SELECT 1 FROM purchase_request_history r
+           WHERE r.purchase_request_id = h.purchase_request_id
+             AND r.decision = 'REENVIADO' AND r.created_at >= h.created_at
+         )
+       ORDER BY h.created_at`,
+      [originalId],
+    )) as Array<{ id: string; request_component_id: string | null }>;
+
+    for (const approval of approvals) {
+      const componentId = approval.request_component_id;
+      const mappedId = componentId ? componentIdMap.get(componentId) : null;
+      if (componentId && !mappedId) continue;
+
+      // Copiar en MariaDB conserva los microsegundos de la decisión original.
+      await this.executeOn(
+        tx,
+        `INSERT INTO purchase_request_history
+           (purchase_request_id, request_component_id, status_before, status_after,
+            decision, user_id, signer_name, justification, created_at)
+         SELECT ?, ?, status_before, status_after, decision, user_id,
+                signer_name, justification, created_at
+         FROM purchase_request_history WHERE id = ?`,
+        [derivedId, mappedId, approval.id],
+      );
+    }
+  }
+
   private resolveSegmentComponents(
     componentRows: DatabaseRequestComponentRow[],
     provided: SegmentComponentAllocationInput[] | undefined,
@@ -2241,10 +2298,7 @@ export class PurchaseRequestRepository
           );
         }
         const rawAmount = provided[0].estimatedAmount;
-        if (
-          rawAmount !== undefined &&
-          roundMoney(rawAmount) !== targetTotal
-        ) {
+        if (rawAmount !== undefined && roundMoney(rawAmount) !== targetTotal) {
           throw new InvalidSegmentationError(
             `el importe estimado de ${label} debe coincidir con sus productos ($${formatMoney(targetTotal)}).`,
           );
