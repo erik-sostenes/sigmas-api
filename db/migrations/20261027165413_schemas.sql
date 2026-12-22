@@ -1,7 +1,7 @@
 -- migrate:up
 CREATE TABLE if not exists isos (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    name VARCHAR(255) NOT NULL        -- Ej. 'NOM-012-SCFI-1994 DEL SGC'
+    name VARCHAR(255) NOT NULL UNIQUE -- Ej. 'NOM-012-SCFI-1994 DEL SGC'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE if not exists departments ( 
@@ -23,7 +23,7 @@ CREATE TABLE if not exists funding_sources (
 
 CREATE TABLE if not exists measurement_units (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    name VARCHAR(50) NOT null 
+    name VARCHAR(50) NOT NULL UNIQUE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE if not exists budget_items (
@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS activities (
     component_id INT UNSIGNED NOT NULL,
     code VARCHAR(10) NOT NULL,
     name VARCHAR(255) NOT NULL,
-    FOREIGN KEY (component_id) REFERENCES components(id) ON DELETE CASCADE,
+    FOREIGN KEY (component_id) REFERENCES components(id) ON DELETE RESTRICT,
     UNIQUE KEY uq_activity_component_code (component_id, code),
     UNIQUE KEY uq_activity_id_component (id, component_id) -- destino de la FK compuesta de request_components
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -66,7 +66,7 @@ CREATE TABLE IF NOT EXISTS users (
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uq_users_component (component_id), -- un componente solo tiene un líder
     FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE RESTRICT,
-    FOREIGN KEY (component_id) REFERENCES components(id) ON DELETE SET NULL
+    FOREIGN KEY (component_id) REFERENCES components(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS roles (
@@ -82,7 +82,7 @@ CREATE TABLE IF NOT EXISTS user_roles (
     role_id INT UNSIGNED NOT NULL,
     PRIMARY KEY (user_id, role_id),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-    FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE CASCADE
+    FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE if not exists user_activities (
@@ -91,7 +91,7 @@ CREATE TABLE if not exists user_activities (
     PRIMARY KEY (user_id, activity_id),
     UNIQUE KEY uq_user_activities_activity (activity_id), -- una actividad solo tiene un líder
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-    FOREIGN KEY (activity_id) REFERENCES activities(id) ON DELETE CASCADE
+    FOREIGN KEY (activity_id) REFERENCES activities(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- AGREGADO: Tabla de invitaciones
@@ -108,7 +108,7 @@ CREATE TABLE IF NOT EXISTS invitations (
     activity_ids JSON NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (department_id) REFERENCES departments(id),
-    FOREIGN KEY (component_id) REFERENCES components(id) ON DELETE SET NULL
+    FOREIGN KEY (component_id) REFERENCES components(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS providers (
@@ -186,6 +186,10 @@ CREATE TABLE if not exists purchase_requests (
     UNIQUE KEY uq_pr_folio (request_year, folio),
     KEY idx_pr_parent (parent_request_id),
     KEY idx_pr_awarded_provider (awarded_provider_id),
+    KEY idx_pr_status_type (status, purchase_type),
+    KEY idx_pr_created_at (created_at),
+    CONSTRAINT chk_pr_total_estimated CHECK (total_amount_estimated >= 0),
+    CONSTRAINT chk_pr_total_final CHECK (total_amount_final >= 0),
     CONSTRAINT chk_pr_segment_parent CHECK (
       (parent_request_id IS NULL AND segment_number = 0)
       OR (parent_request_id IS NOT NULL AND segment_number > 0)
@@ -205,7 +209,7 @@ CREATE TABLE IF NOT EXISTS purchase_request_isos (
     iso_id INT UNSIGNED NOT NULL,
     PRIMARY KEY (purchase_request_id, iso_id),
     FOREIGN KEY (purchase_request_id) REFERENCES purchase_requests(id) ON DELETE CASCADE,
-    FOREIGN KEY (iso_id) REFERENCES isos(id) ON DELETE CASCADE
+    FOREIGN KEY (iso_id) REFERENCES isos(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS request_components (
@@ -242,8 +246,8 @@ CREATE TABLE IF NOT EXISTS product_items (
     final_amount DECIMAL(14,4) NOT NULL DEFAULT 0,
     position SMALLINT UNSIGNED NOT NULL, -- orden en que lo capturó el solicitante (0, 1, 2…)
     UNIQUE KEY uq_product_item_position (purchase_request_id, position),
-    CONSTRAINT chk_pi_quantity  CHECK (quantity        >  0),
-    CONSTRAINT chk_pi_estimated CHECK (estimated_amount >= 0),
+    CONSTRAINT chk_pi_quantity CHECK (quantity > 0 AND quantity <= 99999.99),
+    CONSTRAINT chk_pi_estimated CHECK (estimated_amount > 0),
     CONSTRAINT chk_pi_final     CHECK (final_amount     >= 0),
     FOREIGN KEY (purchase_request_id) REFERENCES purchase_requests(id) ON DELETE CASCADE,
     FOREIGN KEY (budget_item_id) REFERENCES budget_items(id),
@@ -335,7 +339,7 @@ CREATE TABLE IF NOT EXISTS comparative_chart_items (
     total_cost DECIMAL(14,4) NULL,
     UNIQUE KEY uq_cci_chart_provider_product (comparative_chart_provider_id, product_item_id),
     KEY idx_cci_product_item (product_item_id),
-    CONSTRAINT chk_cci_unit_cost CHECK (unit_cost IS NULL OR unit_cost >= 0),
+    CONSTRAINT chk_cci_unit_cost CHECK (unit_cost IS NULL OR unit_cost BETWEEN 0 AND 999999.9999),
     CONSTRAINT chk_cci_total_cost CHECK (total_cost IS NULL OR total_cost >= 0),
     CONSTRAINT chk_cci_quoted_pair CHECK ((unit_cost IS NULL AND total_cost IS NULL) OR (unit_cost IS NOT NULL AND total_cost IS NOT NULL)),
     CONSTRAINT fk_cci_chart_provider FOREIGN KEY (comparative_chart_provider_id) REFERENCES comparative_chart_providers(id) ON DELETE CASCADE,
@@ -385,7 +389,7 @@ CREATE TABLE IF NOT EXISTS technical_annexes (
       resource_schedule_month IS NULL
       OR resource_schedule_month REGEXP '^[0-9]{4}-(0[1-9]|1[0-2])$'
     ),
-    CONSTRAINT chk_ta_subtotal CHECK (subtotal >= 0),
+    CONSTRAINT chk_ta_subtotal CHECK (subtotal > 0),
     CONSTRAINT chk_ta_iva CHECK (iva >= 0),
     CONSTRAINT chk_ta_total CHECK (total >= 0),
     CONSTRAINT fk_ta_purchase_request FOREIGN KEY (purchase_request_id) REFERENCES purchase_requests(id) ON DELETE CASCADE,
@@ -415,7 +419,7 @@ CREATE TABLE IF NOT EXISTS technical_annex_items (
     KEY idx_tai_product_item (product_item_id),
     KEY idx_tai_request_component (request_component_id),
     CONSTRAINT chk_tai_specifications CHECK (TRIM(technical_specifications) <> ''),
-    CONSTRAINT chk_tai_quantity CHECK (quantity > 0),
+    CONSTRAINT chk_tai_quantity CHECK (quantity > 0 AND quantity <= 99999.99),
     CONSTRAINT chk_tai_unit_price CHECK (unit_price >= 0),
     CONSTRAINT chk_tai_amount CHECK (amount >= 0),
     CONSTRAINT fk_tai_technical_annex FOREIGN KEY (technical_annex_id) REFERENCES technical_annexes(id) ON DELETE CASCADE,
@@ -475,11 +479,11 @@ CREATE TABLE IF NOT EXISTS purchase_order_items (
     UNIQUE KEY uq_poi_order_position (purchase_order_id, position),
     UNIQUE KEY uq_poi_order_product (purchase_order_id, product_item_id),
     KEY idx_poi_product_item (product_item_id),
-    CONSTRAINT chk_poi_quantity CHECK (quantity > 0),
+    CONSTRAINT chk_poi_quantity CHECK (quantity > 0 AND quantity <= 99999.99),
     CONSTRAINT chk_poi_unit_price CHECK (unit_price >= 0),
     CONSTRAINT chk_poi_amount CHECK (amount >= 0),
     CONSTRAINT fk_poi_purchase_order FOREIGN KEY (purchase_order_id) REFERENCES purchase_orders(id) ON DELETE CASCADE,
-    CONSTRAINT fk_poi_product_item FOREIGN KEY (product_item_id) REFERENCES product_items(id) ON DELETE CASCADE
+    CONSTRAINT fk_poi_product_item FOREIGN KEY (product_item_id) REFERENCES product_items(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Datos del RAAS que Recursos Materiales captura a mano por solicitud

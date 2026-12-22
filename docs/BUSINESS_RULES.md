@@ -73,7 +73,7 @@ Cada fila tiene componente, actividad, fuente de financiamiento ("presupuesto a 
   - Ejemplo: la actividad 0401 con una fila Estatal y otra Federal.
   - `UNIQUE (purchase_request_id, component_id, activity_id, funding_source_id)`.
 - Cada fila guarda a su líder (`leader_id`) en el momento de crear la solicitud. Si después se releva al líder de la actividad, solo sus filas **pendientes** pasan al nuevo. Ver [sección 5.1](#51-aprobación-de-líderes).
-- El solicitante reparte el total entre las filas. Ejemplo: actividad A $500, actividad B $200, actividad C el resto.
+- Al crear o reenviar una solicitud, el solicitante puede asignar $0.00 a una actividad. La suma de las distribuciones debe coincidir con el total estimado de los productos. Para segmentar se aplican las reglas de la sección 5.3.
 
 **Productos** (`product_items`)
 
