@@ -421,6 +421,11 @@ export abstract class PurchaseRequestLogicI {
   ): Promise<RaasEntry>;
 }
 
+// Datos que se leen junto con la solicitud bloqueada, para decidir sin carreras.
+export interface LockedRequestContext {
+  hasPurchaseOrder: boolean;
+}
+
 // right ports
 export abstract class PurchaseRequestRepositoryI {
   abstract save(request: PurchaseRequest): Promise<PurchaseRequestID>;
@@ -441,9 +446,13 @@ export abstract class PurchaseRequestRepositoryI {
   // Carga la solicitud con sus filas bloqueadas (FOR UPDATE), aplica `change` y guarda
   // estado, decisiones de las filas y el registro de historial en una sola transacción.
   // Regresa false si la solicitud no existe. Si `change` lanza, no se guarda nada.
+  // `locked` trae datos leídos dentro del mismo bloqueo (por ejemplo, si ya hay orden de compra).
   abstract updateWithLock(
     id: PurchaseRequestID,
-    change: (request: PurchaseRequest) => HistoryEntry,
+    change: (
+      request: PurchaseRequest,
+      locked: LockedRequestContext,
+    ) => HistoryEntry,
   ): Promise<boolean>;
   abstract assignPurchaseTypeWithLock(
     input: AssignPurchaseTypeInput,

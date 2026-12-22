@@ -10,6 +10,7 @@ import {
   ActivityWithoutLeaderError,
   ComparativeChartLocksRequestError,
   ComparativeChartRequiredError,
+  AwardedQuoteIncompleteError,
   PurchaseOrderRequiredError,
   RequestDocumentNotAvailableError,
   ComponentReferenceNotFoundError,
@@ -61,6 +62,7 @@ export class PurchaseRequestExceptionFilter implements ExceptionFilter {
       error instanceof ComparativeChartLocksRequestError ||
       error instanceof TechnicalAnnexLocksRequestError ||
       error instanceof ComparativeChartRequiredError ||
+      error instanceof AwardedQuoteIncompleteError ||
       error instanceof PurchaseOrderRequiredError ||
       error instanceof RequestDocumentNotAvailableError ||
       error instanceof TechnicalAnnexRequiredError ||

@@ -20,6 +20,7 @@ import type {
   InboxSummary,
   InboxVisibility,
   ListInboxRepoQuery,
+  LockedRequestContext,
   PaginatedPurchaseRequests,
   PurchaseRequestComponentView,
   PurchaseRequestHistoryView,
@@ -39,6 +40,7 @@ import {
   ActivityNotInComponentError,
   ActivityWithoutLeaderError,
   ComparativeChartLocksRequestError,
+  AwardedQuoteIncompleteError,
   ComparativeChartRequiredError,
   ComponentReferenceNotFoundError,
   DuplicatedRequestComponentError,
@@ -571,12 +573,18 @@ export class PurchaseRequestRepository
   // (p. ej. dos líderes aprobando al mismo tiempo).
   async updateWithLock(
     id: PurchaseRequestID,
-    change: (request: PurchaseRequest) => HistoryEntry,
+    change: (
+      request: PurchaseRequest,
+      locked: LockedRequestContext,
+    ) => HistoryEntry,
   ): Promise<boolean> {
     return this.withTransaction(async (tx) => {
+      // La orden de compra también bloquea esta fila al crearse, así que lo que se lee aquí no cambia.
       const requestRows = await this.executeOn(
         tx,
-        `SELECT pr.*, NULL AS iso_ids
+        `SELECT pr.*, NULL AS iso_ids,
+                EXISTS (SELECT 1 FROM purchase_orders po
+                        WHERE po.purchase_request_id = pr.id) AS has_purchase_order
          FROM purchase_requests pr
          WHERE pr.id = ?
          FOR UPDATE`,
@@ -614,7 +622,9 @@ export class PurchaseRequestRepository
         ),
       });
 
-      const entry = change(request);
+      const entry = change(request, {
+        hasPurchaseOrder: Boolean(Number(requestRows[0].has_purchase_order)),
+      });
 
       if (request.status !== requestRows[0].status) {
         await this.lockRoleForPendingStatus(tx, request.status);
@@ -2116,6 +2126,12 @@ export class PurchaseRequestRepository
        WHERE comparative_chart_provider_id = ?`,
       [winnerCol.id],
     );
+    await this.assertAwardedQuoteComplete(
+      tx,
+      purchaseRequestId,
+      quotedItems,
+      Number(winnerCol.total),
+    );
     for (const item of quotedItems) {
       await this.executeOn(
         tx,
@@ -2138,6 +2154,32 @@ export class PurchaseRequestRepository
       finalRetentionIsr: roundMoney(Number(winnerCol.retention_isr)),
       finalTotal: roundMoney(Number(winnerCol.total)),
     };
+  }
+
+  // Sin todos los costos del ganador la orden de compra no se puede generar y la
+  // solicitud se quedaría atorada en Revisa (CC-15, decisión 22-dic).
+  private async assertAwardedQuoteComplete(
+    tx: Tx,
+    purchaseRequestId: string,
+    quotedItems: Row[],
+    winnerTotal: number,
+  ): Promise<void> {
+    const productRows = await this.executeOn(
+      tx,
+      `SELECT id FROM product_items WHERE purchase_request_id = ?`,
+      [purchaseRequestId],
+    );
+    const quotedIds = new Set(
+      quotedItems
+        .filter((item) => item.total_cost !== null)
+        .map((item) => String(item.product_item_id)),
+    );
+    const missingItems = productRows.filter(
+      (row) => !quotedIds.has(String(row.id)),
+    ).length;
+    if (missingItems > 0 || roundMoney(winnerTotal) <= 0) {
+      throw new AwardedQuoteIncompleteError(missingItems);
+    }
   }
 
   private async assertNoStudyDocumentsLock(
