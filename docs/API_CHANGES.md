@@ -58,6 +58,10 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 | `GET /api/v1/comparative-charts` | ✅ | Cambio (22-dic). `data[].purchaseType` ahora puede ser `null` cuando el cuadro pertenece a un subfolio segmentado aún sin clasificar |
 | `POST .../resources/:id/segment` | ✅ | La segmentación protege las distribuciones de las partidas que permanecen en el folio original y conserva las aprobaciones vigentes del subfolio. |
 | Todos los importes y `POST`/`PUT /api/v1/comparative-charts` | ✅ | Validación nueva (22-dic). Tope general `MAX_MONEY_AMOUNT` (`$9,999,999,999.9999`), fechas estrictas `YYYY-MM-DD` en Cuadro Comparativo e `IMPORTE` exacto en Anexo Técnico (`AT-15`) |
+| `GET .../{mine,leader,sufficiency}` y `/:id` | ✅ | Cambio (22-dic). `comparativeChart` y `technicalAnnex` llegan en `null`; solo `/resources` y `/review` los traen |
+| `GET /api/v1/comparative-charts` y `GET /api/v1/technical-annexes` | ✅ | Corrección (22-dic). `requester.department` es el de la solicitud, no el actual del solicitante; `search` toma `%` y `_` como texto. Anexo consolidado con el orden de las bandejas |
+| `PATCH /api/v1/users/:id/deactivate`, `roles/transfer`, `activities/:activityId/leader` y `components/:componentId/leader` | ✅ | Cambio (22-dic). No se desactiva a quien aún lidera; un relevo que deja a la persona sin roles desactiva su cuenta |
+| `POST /api/v1/invitations` | ✅ | Validación nueva (22-dic). Un puesto de titular único con invitación pendiente cuenta como ocupado (`409`) |
 
 ---
 
@@ -1861,3 +1865,27 @@ La interfaz debe mostrar el mensaje del servidor y permitir corregir `originalCo
 - Sin cambios en la base de datos.
 
 **Qué hacer en el front (`sigmas`):** limitar a 10 enteros (`MONEY_MAX_INTEGER_DIGITS = 10`) los `DecimalInput` monetarios, validar `MAX_MONEY_AMOUNT` en el Anexo Técnico, usar `item.estimatedAmount` en `TechnicalAnnexItemsTable`, agregar `maxLength={2000}` a la justificación en `AwardSummaryCard` y redondear centavos desde `toMoneyUnits` en `amountInWords.js`.
+
+---
+
+## ✅ Privacidad de documentos del estudio, listados y relevo de cuentas
+
+**Por qué:** auditoría del 22-dic (hallazgos 2.6, 2.7, 2.8, 2.12, 2.13 y 3.7).
+- Las bandejas del solicitante, del líder y de Suficiencia recibían el Cuadro Comparativo y el Anexo Técnico completos, aunque `CC-03` y `AT-02` solo los permiten a Recursos Materiales y Servicios Administrativos.
+- Desactivar a un líder dejaba su actividad o componente apartado, y un relevo podía dejar a alguien activo sin roles o no se podía hacer porque "debía conservar al menos un rol".
+- Dos invitaciones al mismo puesto de titular único se aceptaban, y la segunda persona fallaba al registrarse.
+- Las bandejas de Cuadro y Anexo mostraban el departamento actual del solicitante, el consolidado del Anexo ignoraba el año e invertía los subfolios, y en las búsquedas `%` y `_` funcionaban como comodines.
+
+### Qué cambia
+
+- **`GET /api/v1/purchase-requests/{mine,leader,sufficiency}` y sus `/:id`:** `comparativeChart` y `technicalAnnex` siempre llegan en `null`. `/resources` y `/review` no cambian.
+- **`PATCH /api/v1/users/:id/deactivate`:** responde `409 UserDeactivationBlockedError` ("Primero releva su liderazgo de actividades o componente.") si la cuenta todavía lidera alguna actividad o un componente.
+- **Relevos** (`PATCH .../users/activities/:activityId/leader`, `PATCH .../users/components/:componentId/leader` y `PATCH .../users/roles/transfer`): ya no responden "La cuenta del líder actual debe conservar al menos un rol.". Si la persona que sale se queda sin roles, su cuenta queda inactiva (`isActive: false`) en el mismo movimiento.
+- **`POST /api/v1/invitations`:** `suficiencia_presupuestal` y `servicios_administrativos` cuentan como ocupados si otra invitación pendiente los trae. Responde `409 InvitationRoleAlreadyOccupiedError` con el mensaje "El rol «…» ya tiene una persona activa asignada o una invitación pendiente.". La revisión se repite dentro de la transacción, con el rol bloqueado, para que dos invitaciones en paralelo no pasen.
+- **`GET /api/v1/comparative-charts` y `GET /api/v1/technical-annexes`:** `requester.department` es el departamento con el que se creó la solicitud, igual que en las demás bandejas.
+- **`search`** en solicitudes, Cuadros, Anexos y proveedores: `%`, `_` y `\` se buscan como texto.
+- **Anexo Técnico consolidado** (vista previa y Excel): mismo orden que las bandejas, año y folio descendentes y subfolios ascendentes (`005`, `005-1`, `005-2`).
+- Sin cambios en la base de datos.
+
+**Qué hacer en el front (`sigmas`):** nada obligatorio; los diálogos de usuarios ya muestran el mensaje del error. Opcional: en el relevo, avisar que la cuenta que sale se desactivará si se queda sin roles, y refrescar la lista de usuarios después del relevo.
+

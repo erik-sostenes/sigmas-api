@@ -29,6 +29,7 @@ Reglas:
   - Deuda técnica: cuando el admin cambie roles, hay que sincronizar la metadata en Clerk.
 - En el backend, los `code` de los roles se definen como constantes **en un solo archivo**. No se reparten `Set` de roles por el código.
 - Que solo haya 1 usuario de suficiencia y 1 de "revisa" lo controla el backend al dar de alta usuarios. No se usa una columna `max_users`.
+  - Al invitar, el puesto cuenta como ocupado si una cuenta activa lo tiene **o si otra invitación pendiente lo trae**. Para invitar a otra persona hay que cancelar primero esa invitación (auditoría 22-dic, hallazgo 2.8).
 
 ## 2. Liderazgo
 
@@ -42,6 +43,12 @@ Garantías en la base de datos:
 
 - `UNIQUE (activity_id)` en `user_activities`.
 - `UNIQUE (component_id)` en `users`. Varios `NULL` no chocan.
+
+Relevo y desactivación de cuentas (decisión 22-dic, hallazgo 2.7):
+
+- **El relevo va primero.** No se puede desactivar a alguien que todavía lidera actividades o un componente: primero se releva su liderazgo.
+- **Sin roles, la cuenta se desactiva.** Si un relevo (de líder de actividad, de líder de componente o de un puesto de titular único) deja a la persona sin ningún rol, su cuenta se desactiva en el mismo movimiento.
+- Si después se reactiva una cuenta que quedó sin roles, vuelve **activa y sin roles** hasta que el super admin le asigne uno (Solicitante o Recursos Materiales).
 
 ## 3. Estructura de una solicitud
 
@@ -200,7 +207,7 @@ La Orden de compra está documentada en la [sección 15](#15-orden-de-compra). T
   - Las filas que el líder anterior **ya decidió** conservan su `leader_id`. Así el historial no cambia.
   - No se puede dejar una actividad **sin líder** si tiene filas pendientes: hay que nombrar a otro.
   - El nuevo líder tiene que ser una cuenta activa con el rol `lider_actividad`.
-  - Si el líder anterior se queda sin actividades, pierde el rol `lider_actividad`, siempre que conserve otro rol.
+  - Si el líder anterior se queda sin actividades, pierde el rol `lider_actividad`. Si ya no le queda ningún rol, su cuenta se desactiva ([sección 2](#2-liderazgo)).
 - Cada fila tiene `leader_status`: `PENDIENTE` → `APROBADO` | `RECHAZADO`.
 - **El líder aprueba o rechaza fila por fila**, y solo las filas donde él es el `leader_id`.
 - Si **cualquier** fila se rechaza:
@@ -520,7 +527,7 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 
 | ID | Patrón EARS | Regla | Verif. | Origen |
 |---|---|---|---|---|
-| `AT-18` | Ubicuo | El módulo de Recursos Materiales debe incluir una bandeja dedicada llamada `"Anexo técnico"` para listar y consultar los Anexos Técnicos guardados con filtros por periodo/trimestre sobre la fecha de la solicitud original (`COALESCE(parent.created_at, pr.created_at)`), además de permitir seleccionar varios anexos para previsualizar y descargar un Excel (`.xlsx`) consolidado ordenado de forma descendente por folio/número de solicitud y sumando sus `subtotal`, `iva` y `total` al final de la tabla. | `D` | Decisión 7-dic, actualizada 21-dic |
+| `AT-18` | Ubicuo | El módulo de Recursos Materiales debe incluir una bandeja dedicada llamada `"Anexo técnico"` para listar y consultar los Anexos Técnicos guardados con filtros por periodo/trimestre sobre la fecha de la solicitud original (`COALESCE(parent.created_at, pr.created_at)`), además de permitir seleccionar varios anexos para previsualizar y descargar un Excel (`.xlsx`) consolidado con el mismo orden que las bandejas (año y folio descendentes; subfolios ascendentes: `005`, `005-1`, `005-2`) y sumando sus `subtotal`, `iva` y `total` al final de la tabla. | `D` | Decisión 7-dic, actualizada 21-dic |
 | `AT-19` | Mientras | Mientras exista un Anexo Técnico guardado para la solicitud, el sistema debe ofrecer la descarga de su archivo en Excel (`.xlsx`) con las 15 columnas (campos 1–14 del formato oficial más la columna 15 `MES DE PROGRAMACIÓN DEL RECURSO` siempre visible en la tabla: vacía si no se capturó, o formateada como `mmm-aa` en español, ej. `ago-26`, si se capturó) y los 3 renglones `SUBTOTAL`, `IVA` y `TOTAL` debajo de la tabla. | `D` | Formato oficial y ejemplo real / Decisión 7-dic, actualizada 21-dic |
 | `AT-20` | Ubicuo | El archivo Excel (`.xlsx`) generado del Anexo Técnico no debe incluir hoja 2, oficio de solicitud ni apartados de firmas o rúbricas físicas; los aspectos narrativos del instructivo (origen nacional/extranjero, adjudicación por partida o concepto, capacitación y normas NOM/NMX/ISO) se redactan libremente dentro de `Especificaciones técnicas`. | `I` | Instructivo / Decisión 7-dic, actualizada 21-dic |
 
@@ -577,7 +584,7 @@ La **segunda validación de suficiencia presupuestal** ocurre cuando Recursos Ma
 - **Independencia por folio:** Cada solicitud original y cada subfolio derivado (`segment_number > 0`) sigue este flujo de manera independiente en su propia validación.
 - **Criterio presupuestal sin bloqueo ni vuelta a líderes:** Cuando `total_amount_final` supera a `total_amount_estimated`, el sistema muestra una alerta visual destacada con la diferencia, pero la decisión queda a criterio de Suficiencia (no hay bloqueo automático ni regreso a los líderes de actividad).
 - **Decisión y retorno tras rechazo:** Aprobar (`APRUEBA_SUFICIENCIA`) solo requiere confirmación (justificación opcional), **no** genera archivos nuevos todavía y deja la solicitud sin posibilidad de modificación o devolución hacia atrás. Rechazar (`RECHAZA_SUFICIENCIA_FINAL`) exige justificación obligatoria, **elimina al momento** el Cuadro Comparativo y/o Anexo Técnico guardados (limpiando modalidad, proveedor adjudicado y montos finales) y **regresa la solicitud al solicitante** para que la edite y reinicie el flujo completo desde `SOLICITADO`.
-- **Exclusividad de documentos del estudio:** El Cuadro Comparativo (`CC-03`) y el Anexo Técnico (`AT-02`) permanecen bloqueados para Suficiencia; únicamente `recursos_materiales` los captura/edita y `servicios_administrativos` puede consultarlos en solo lectura dentro del detalle al finalizar.
+- **Exclusividad de documentos del estudio:** El Cuadro Comparativo (`CC-03`) y el Anexo Técnico (`AT-02`) permanecen bloqueados para Suficiencia; únicamente `recursos_materiales` los captura/edita y `servicios_administrativos` puede consultarlos en solo lectura dentro del detalle al finalizar. En las bandejas de los demás roles (`/mine`, `/leader`, `/sufficiency`) la API envía `comparativeChart` y `technicalAnnex` en `null`.
 - **Fuera del alcance de esta sección:** La generación real en servidor de archivos `.xlsx` y el flujo de Orden de compra (ver [sección 14](#14-servicios-administrativos-revisa-y-reverso-de-solicitud) y [sección 18](#18-pendientes-por-definir)).
 
 ### 12.2 Reglas de negocio verificables (EARS)

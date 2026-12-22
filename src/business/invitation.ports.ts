@@ -16,6 +16,8 @@ export abstract class InvitationRepositoryI {
   abstract existsByEmail(email: string): Promise<boolean>;
   abstract hasComponentLeader(componentId: number): Promise<boolean>;
   abstract hasActivityLeader(activityIds: number[]): Promise<boolean>;
+  // Ocupado = una cuenta activa lo tiene o una invitación pendiente lo trae.
+  abstract isSingleHolderRoleTaken(roleCode: string): Promise<boolean>;
   abstract findByEmail(email: string): Promise<Invitation | null>;
 }
 

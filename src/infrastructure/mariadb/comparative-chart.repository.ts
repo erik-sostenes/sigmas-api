@@ -182,7 +182,8 @@ export class ComparativeChartRepository
       conditions.push(
         '(pr.folio LIKE ? OR CAST(pr.request_number AS CHAR) LIKE ?)',
       );
-      params.push(`%${query.search}%`, `%${query.search}%`);
+      const pattern = this.containsPattern(query.search);
+      params.push(pattern, pattern);
     }
 
     const whereSql = conditions.join(' AND ');
@@ -212,7 +213,7 @@ export class ComparativeChartRepository
        FROM comparative_charts cc
        INNER JOIN purchase_requests pr ON pr.id = cc.purchase_request_id
        INNER JOIN users u ON u.id = pr.requested_by
-       INNER JOIN departments d ON d.id = u.department_id
+       INNER JOIN departments d ON d.id = COALESCE(pr.department_id, u.department_id)
        INNER JOIN providers ap ON ap.id = cc.awarded_provider_id
        INNER JOIN comparative_chart_providers ccp
          ON ccp.comparative_chart_id = cc.id AND ccp.provider_id = cc.awarded_provider_id
