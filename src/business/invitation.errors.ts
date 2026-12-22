@@ -29,7 +29,9 @@ export class InvitationAlreadyPendingError extends Error {
 
 export class InvitationRoleAlreadyOccupiedError extends Error {
   constructor(roleName: string) {
-    super(`El rol «${roleName}» ya tiene una persona activa asignada.`);
+    super(
+      `El rol «${roleName}» ya tiene una persona activa asignada o una invitación pendiente.`,
+    );
     this.name = 'InvitationRoleAlreadyOccupiedError';
   }
 }

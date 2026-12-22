@@ -15,6 +15,12 @@ export type RoleCode = (typeof ROLE)[keyof typeof ROLE];
 export type TransferableRoleCode =
   typeof ROLE.SUFICIENCIA_PRESUPUESTAL | typeof ROLE.SERVICIOS_ADMINISTRATIVOS;
 
+// Roles que solo puede tener una persona a la vez (BUSINESS_RULES sección 1).
+export const SINGLE_HOLDER_ROLES: readonly string[] = [
+  ROLE.SUFICIENCIA_PRESUPUESTAL,
+  ROLE.SERVICIOS_ADMINISTRATIVOS,
+];
+
 export const EDITABLE_USER_ROLE = {
   SOLICITANTE: ROLE.SOLICITANTE,
   RECURSOS_MATERIALES: ROLE.RECURSOS_MATERIALES,

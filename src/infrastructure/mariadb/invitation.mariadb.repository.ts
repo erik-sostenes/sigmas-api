@@ -6,7 +6,9 @@ import {
   InvitationActivityAlreadyHasLeaderError,
   InvitationComponentAlreadyHasLeaderError,
   InvitationComponentNotFoundError,
+  InvitationRoleAlreadyOccupiedError,
 } from '../../business/invitation.errors';
+import { SINGLE_HOLDER_ROLES } from '../../business/role-codes';
 @Injectable()
 export class InvitationMariaDBRepository
   extends MariaDBRepository<Invitation>
@@ -22,7 +24,23 @@ export class InvitationMariaDBRepository
     }
 
     return this.withTransaction(async (tx) => {
-      const { activityIds, componentId } = invitation;
+      const { activityIds, componentId, roleIds } = invitation;
+
+      // Se bloquean las filas de los roles de titular único para que dos
+      // invitaciones en paralelo no puedan llevarse el mismo rol.
+      const singleHolderRoles = await this.executeOn(
+        tx,
+        `SELECT code, name FROM roles
+          WHERE code IN (${this.placeholders([...SINGLE_HOLDER_ROLES])})
+            AND id IN (${this.placeholders(roleIds)})
+          ORDER BY id FOR UPDATE`,
+        [...SINGLE_HOLDER_ROLES, ...roleIds],
+      );
+      for (const role of singleHolderRoles) {
+        if (await this.isSingleHolderRoleTaken(role.code, tx)) {
+          throw new InvitationRoleAlreadyOccupiedError(role.name);
+        }
+      }
 
       if (componentId !== null) {
         const [component] = await this.executeOn(
@@ -117,6 +135,28 @@ export class InvitationMariaDBRepository
       [componentId],
     );
     return userRows.length > 0;
+  }
+
+  async isSingleHolderRoleTaken(roleCode: string, tx?: Tx): Promise<boolean> {
+    const query = (sql: string, params: unknown[]) =>
+      tx ? this.executeOn(tx, sql, params) : this.execute(sql, params);
+
+    const userRows = await query(
+      `SELECT 1 FROM user_roles ur
+       INNER JOIN users u ON u.id = ur.user_id
+       INNER JOIN roles r ON r.id = ur.role_id
+       WHERE r.code = ? AND u.is_active = TRUE LIMIT 1`,
+      [roleCode],
+    );
+    if (userRows.length > 0) return true;
+
+    const invRows = await query(
+      `SELECT 1 FROM invitations i
+       INNER JOIN roles r ON r.code = ?
+       WHERE JSON_CONTAINS(i.role_ids, CAST(r.id AS CHAR)) LIMIT 1`,
+      [roleCode],
+    );
+    return invRows.length > 0;
   }
 
   async hasActivityLeader(activityIds: number[], tx?: Tx): Promise<boolean> {

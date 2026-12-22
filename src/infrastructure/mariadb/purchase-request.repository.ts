@@ -523,7 +523,8 @@ export class PurchaseRequestRepository
       conditions.push(
         '(pr.folio LIKE ? OR CAST(pr.request_number AS CHAR) LIKE ?)',
       );
-      params.push(`%${query.search}%`, `%${query.search}%`);
+      const pattern = this.containsPattern(query.search);
+      params.push(pattern, pattern);
     }
 
     const whereSql = conditions.join(' AND ');

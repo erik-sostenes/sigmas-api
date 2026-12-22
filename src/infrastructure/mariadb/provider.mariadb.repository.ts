@@ -102,7 +102,8 @@ export class ProviderMariaDBRepository
     const search = filter?.search?.trim();
     if (search) {
       conditions.push('(name LIKE ? OR rfc LIKE ?)');
-      params.push(`%${search}%`, `%${search}%`);
+      const pattern = this.containsPattern(search);
+      params.push(pattern, pattern);
     }
 
     const whereSql =

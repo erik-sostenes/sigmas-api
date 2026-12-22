@@ -43,6 +43,11 @@ export abstract class MariaDBRepository<T> {
     return values.map(() => '?').join(', ');
   }
 
+  // Patrón LIKE de "contiene": escapa \, % y _ para que se busquen como texto.
+  protected containsPattern(term: string): string {
+    return `%${term.replace(/[\\%_]/g, '\\$&')}%`;
+  }
+
   protected async withTransaction<R>(
     fn: (tx: Tx) => Promise<R>,
     lock?: TransactionLock,

@@ -91,6 +91,18 @@ const INBOX_VISIBILITY: Record<Inbox, InboxVisibility> = {
   },
 };
 
+// Solo Recursos Materiales y Servicios Administrativos ven el Cuadro Comparativo
+// y el Anexo Técnico (CC-03, AT-02); en las demás bandejas llegan en null.
+const STUDY_DOCUMENT_INBOXES: readonly Inbox[] = ['resources', 'review'];
+
+function withStudyDocumentsFor(
+  inbox: Inbox,
+  view: PurchaseRequestView,
+): PurchaseRequestView {
+  if (STUDY_DOCUMENT_INBOXES.includes(inbox)) return view;
+  return { ...view, comparativeChart: null, technicalAnnex: null };
+}
+
 @Injectable()
 export class PurchaseRequestLogic implements PurchaseRequestLogicI {
   constructor(
@@ -125,7 +137,7 @@ export class PurchaseRequestLogic implements PurchaseRequestLogicI {
     viewerId: string,
     filters: InboxFilters,
   ): Promise<PaginatedPurchaseRequests> {
-    return await this.purchaseRequestRepository.listInbox({
+    const page = await this.purchaseRequestRepository.listInbox({
       ...filters,
       // leaderStatus solo aplica a la bandeja del líder
       leaderStatus: inbox === 'leader' ? filters.leaderStatus : undefined,
@@ -146,6 +158,10 @@ export class PurchaseRequestLogic implements PurchaseRequestLogicI {
       viewerId,
       visibility: INBOX_VISIBILITY[inbox],
     });
+    return {
+      ...page,
+      data: page.data.map((view) => withStudyDocumentsFor(inbox, view)),
+    };
   }
 
   async getInboxSummary(inbox: Inbox, viewerId: string): Promise<InboxSummary> {
@@ -173,7 +189,7 @@ export class PurchaseRequestLogic implements PurchaseRequestLogicI {
       throw new PurchaseRequestNotFoundError(id);
     }
 
-    return item;
+    return withStudyDocumentsFor(inbox, item);
   }
 
   // Regresa la solicitud tal como la ve el líder después de decidir.

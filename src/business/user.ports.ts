@@ -79,7 +79,6 @@ export abstract class UserRepositoryI {
     sync: (clerkId: string, profile: UserProfileUpdate) => Promise<boolean>,
   ): Promise<boolean | null>;
   abstract hasActiveRole(clerkId: string, roleCode: string): Promise<boolean>;
-  abstract hasActiveHolderForRole(roleCode: string): Promise<boolean>;
   abstract existsByEmail(email: string): Promise<boolean>;
   abstract findAll(): Promise<User[]>;
   abstract findByClerkId(clerkId: string): Promise<User | null>;

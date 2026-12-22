@@ -177,7 +177,8 @@ export class TechnicalAnnexRepository
       conditions.push(
         '(pr.folio LIKE ? OR CAST(pr.request_number AS CHAR) LIKE ?)',
       );
-      params.push(`%${query.search}%`, `%${query.search}%`);
+      const pattern = this.containsPattern(query.search);
+      params.push(pattern, pattern);
     }
 
     const whereSql = conditions.join(' AND ');
@@ -210,7 +211,7 @@ export class TechnicalAnnexRepository
        INNER JOIN purchase_requests pr ON pr.id = ta.purchase_request_id
        LEFT JOIN purchase_requests parent ON parent.id = pr.parent_request_id
        INNER JOIN users u ON u.id = pr.requested_by
-       INNER JOIN departments d ON d.id = u.department_id
+       INNER JOIN departments d ON d.id = COALESCE(pr.department_id, u.department_id)
        WHERE ${whereSql}
        ORDER BY ta.updated_at DESC, pr.request_year DESC, pr.request_number DESC
        LIMIT ? OFFSET ?`,
@@ -426,17 +427,21 @@ export class TechnicalAnnexRepository
     ids: string[],
     viewerId: string,
   ): Promise<ConsolidatedTechnicalAnnexView> {
+    // Mismo orden que las bandejas: año y folio descendentes, subfolios ascendentes.
+    const ordered = await this.execute(
+      `SELECT ta.id
+       FROM technical_annexes ta
+       INNER JOIN purchase_requests pr ON pr.id = ta.purchase_request_id
+       WHERE ta.id IN (${this.placeholders(ids)})
+       ORDER BY pr.request_year DESC, pr.request_number DESC, pr.segment_number ASC`,
+      ids,
+    );
+
     const loaded: TechnicalAnnexDetailView[] = [];
-    for (const id of ids) {
+    for (const { id } of ordered) {
       const annex = await this.findById(id, viewerId, 'resources');
       if (annex) loaded.push(annex);
     }
-
-    loaded.sort((a, b) => {
-      const numberDiff = b.request.requestNumber - a.request.requestNumber;
-      if (numberDiff !== 0) return numberDiff;
-      return b.request.segmentNumber - a.request.segmentNumber;
-    });
 
     const previewRows: TechnicalAnnexPreviewRow[] = [];
     let subtotal = 0;

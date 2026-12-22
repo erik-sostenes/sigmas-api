@@ -292,6 +292,19 @@ export class UserMariaDBRepository
       ]);
     }
   }
+  // Si un relevo deja a la persona sin roles, su cuenta se desactiva.
+  private async deactivateIfWithoutRoles(
+    tx: Tx,
+    userId: UserId,
+  ): Promise<void> {
+    await this.executeOn(
+      tx,
+      `UPDATE users SET is_active = FALSE, updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+          AND NOT EXISTS (SELECT 1 FROM user_roles WHERE user_id = ?)`,
+      [userId, userId],
+    );
+  }
   private async hasOtherActiveRoleHolder(
     tx: Tx,
     roleId: number,
@@ -417,11 +430,22 @@ export class UserMariaDBRepository
 
       const [user] = await this.executeOn(
         tx,
-        'SELECT is_active FROM users WHERE id = ? FOR UPDATE',
+        'SELECT is_active, component_id FROM users WHERE id = ? FOR UPDATE',
         [id],
       );
       if (!user) return false;
       if (!user.is_active) return true;
+
+      const [ledActivity] = await this.executeOn(
+        tx,
+        'SELECT 1 FROM user_activities WHERE user_id = ? LIMIT 1',
+        [id],
+      );
+      if (ledActivity || user.component_id !== null) {
+        throw new UserDeactivationBlockedError(
+          'Primero releva su liderazgo de actividades o componente.',
+        );
+      }
 
       const roles = await this.executeOn(
         tx,
@@ -635,21 +659,12 @@ export class UserMariaDBRepository
           [currentLeaderId, activityId],
         );
         if (!remainingActivity) {
-          const [remainingRole] = await this.executeOn(
-            tx,
-            'SELECT 1 FROM user_roles WHERE user_id = ? AND role_id <> ? LIMIT 1',
-            [currentLeaderId, role.id],
-          );
-          if (!remainingRole) {
-            throw new UserActivityLeadershipBlockedError(
-              'La cuenta del líder actual debe conservar al menos un rol.',
-            );
-          }
           await this.executeOn(
             tx,
             'DELETE FROM user_roles WHERE user_id = ? AND role_id = ?',
             [currentLeaderId, role.id],
           );
+          await this.deactivateIfWithoutRoles(tx, currentLeaderId);
         }
 
         if (nextLeaderId !== null) {
@@ -756,17 +771,6 @@ export class UserMariaDBRepository
       }
 
       if (currentLeaderId !== null) {
-        const [remainingRole] = await this.executeOn(
-          tx,
-          'SELECT 1 FROM user_roles WHERE user_id = ? AND role_id <> ? LIMIT 1',
-          [currentLeaderId, role.id],
-        );
-        if (!remainingRole) {
-          throw new UserComponentLeadershipBlockedError(
-            'La cuenta del líder actual debe conservar al menos un rol.',
-          );
-        }
-
         await this.executeOn(
           tx,
           'UPDATE users SET component_id = NULL WHERE id = ?',
@@ -777,6 +781,7 @@ export class UserMariaDBRepository
           'DELETE FROM user_roles WHERE user_id = ? AND role_id = ?',
           [currentLeaderId, role.id],
         );
+        await this.deactivateIfWithoutRoles(tx, currentLeaderId);
       }
 
       if (nextLeaderId !== null) {
@@ -916,13 +921,14 @@ export class UserMariaDBRepository
           'UPDATE users SET is_active = TRUE, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
           [nextHolderId],
         );
-        return;
+      } else {
+        await this.executeOn(
+          tx,
+          'UPDATE user_roles SET user_id = ? WHERE user_id = ? AND role_id = ?',
+          [nextHolderId, currentHolderId, role.id],
+        );
       }
-      await this.executeOn(
-        tx,
-        'UPDATE user_roles SET user_id = ? WHERE user_id = ? AND role_id = ?',
-        [nextHolderId, currentHolderId, role.id],
-      );
+      await this.deactivateIfWithoutRoles(tx, currentHolderId);
     });
   }
   async hasActiveRole(clerkId: string, roleCode: string): Promise<boolean> {
@@ -932,18 +938,6 @@ export class UserMariaDBRepository
        INNER JOIN roles r ON r.id = ur.role_id 
        WHERE u.clerk_id = ? AND u.is_active = TRUE AND r.code = ? LIMIT 1`,
       [clerkId, roleCode],
-    );
-    return rows.length > 0;
-  }
-  async hasActiveHolderForRole(roleCode: string): Promise<boolean> {
-    const rows = await this.execute(
-      `SELECT 1
-         FROM user_roles ur
-         INNER JOIN users u ON u.id = ur.user_id
-         INNER JOIN roles r ON r.id = ur.role_id
-        WHERE r.code = ? AND u.is_active = TRUE
-        LIMIT 1`,
-      [roleCode],
     );
     return rows.length > 0;
   }

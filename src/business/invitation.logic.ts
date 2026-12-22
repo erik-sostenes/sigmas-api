@@ -27,7 +27,7 @@ import {
   InvitationRoleAlreadyOccupiedError,
   InvitationAlreadySentError,
 } from './invitation.errors';
-import { ROLE } from './role-codes';
+import { ROLE, SINGLE_HOLDER_ROLES } from './role-codes';
 
 @Injectable()
 export class InvitationLogic implements InvitationLogicI {
@@ -85,9 +85,8 @@ export class InvitationLogic implements InvitationLogicI {
 
     for (const role of roles) {
       if (
-        (role.code === ROLE.SUFICIENCIA_PRESUPUESTAL ||
-          role.code === ROLE.SERVICIOS_ADMINISTRATIVOS) &&
-        (await this.userRepository.hasActiveHolderForRole(role.code))
+        SINGLE_HOLDER_ROLES.includes(role.code) &&
+        (await this.invitationRepository.isSingleHolderRoleTaken(role.code))
       ) {
         throw new InvitationRoleAlreadyOccupiedError(role.name);
       }
