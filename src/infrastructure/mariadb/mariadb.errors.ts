@@ -2,6 +2,7 @@ import { SqlError } from 'mariadb';
 
 const MariaDBErrno = {
   DUP_ENTRY: 1062,
+  LOCK_DEADLOCK: 1213,
   NO_REFERENCED_ROW: 1452, // foreign key violation to create
   ROW_IS_REFERENCED: 1451, // foreign key violation to delete
 } as const;
@@ -13,6 +14,12 @@ export function isSqlError(error: unknown): error is SqlError {
 export function isDuplicateEntry(error: unknown): boolean {
   return isSqlError(error) && error.errno === MariaDBErrno.DUP_ENTRY;
 }
+
+export function isDeadlock(error: unknown): boolean {
+  return isSqlError(error) && error.errno === MariaDBErrno.LOCK_DEADLOCK;
+}
+
+export class LockTimeoutError extends Error {}
 
 export function isForeignKeyViolation(error: unknown): boolean {
   return isSqlError(error) && error.errno === MariaDBErrno.NO_REFERENCED_ROW;

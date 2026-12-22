@@ -47,6 +47,8 @@ Garantías en la base de datos:
 
 **Cabecera**
 
+- **Hora institucional**. La API y las sesiones de MariaDB usan la hora de Ciudad de México (`America/Mexico_City`). Esta hora determina el día de la Orden de Compra, los límites de los periodos de RAAS, Anexo Técnico y Evaluación a Proveedores y el cambio de año para los folios.
+- **Altas simultáneas**. Al crear una solicitud original, el sistema reserva el turno para asignar el siguiente folio hasta confirmar o revertir el alta completa. El año del folio y la fecha de creación se calculan en el mismo instante. El primer folio del año es `001` incluso cuando llegan varias solicitudes a la vez.
 - Folio (`folio`: numérico en la solicitud original, con al menos 3 dígitos (`001`, `002`, …, `999`, `1000`) y `segment_number = 0`; la numeración se reinicia cada año (`request_year`) y el folio se muestra sin el año (decisión 20-dic); al segmentarse en Recursos Materiales genera derivados con `parent_request_id` y subfolio `565-1`, `565-2`, etc.), fecha y área solicitante (el departamento del solicitante).
 - Justificación y normas ISO (una o varias).
 - `purchase_type` va en `NULL` al crear. Lo define Recursos Materiales al asignar el tipo de compra antes de iniciar el estudio de mercado.

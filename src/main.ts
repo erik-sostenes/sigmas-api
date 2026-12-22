@@ -3,8 +3,11 @@ import { AppModule } from './app.module';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { RequestMethod, ValidationPipe } from '@nestjs/common';
 import compression from 'compression';
+import { INSTITUTION_TIME_ZONE } from './business/dates';
 
 async function bootstrap() {
+  // El conector de MariaDB interpreta las fechas en la zona local del proceso.
+  process.env.TZ = INSTITUTION_TIME_ZONE;
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     rawBody: true,
   });

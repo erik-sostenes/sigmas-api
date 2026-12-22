@@ -5,10 +5,10 @@ export const MARIADB_POOL = Symbol('MARIADB_POOL');
 
 const MINUTES_PER_HOUR = 60;
 
-// Desfase de Node respecto a UTC en formato '+HH:MM' (por ejemplo '-06:00').
+// Node arranca en la zona institucional. Se comparte su desfase con MariaDB.
 // Se usa un desfase fijo y no el nombre de la zona porque `SET time_zone` con
 // nombre requiere que MariaDB tenga cargadas sus tablas de zonas horarias.
-function nodeUtcOffset(): string {
+function institutionUtcOffset(): string {
   const offsetMinutes = -new Date().getTimezoneOffset();
   const sign = offsetMinutes < 0 ? '-' : '+';
   const absolute = Math.abs(offsetMinutes);
@@ -86,10 +86,8 @@ export const mariadbConnection = {
       bigIntAsNumber: true,
       insertIdAsNumber: true,
       allowPublicKeyRetrieval: true,
-      // La sesión usa la zona horaria de Node. Sin esto, si la base corre en
-      // otra zona (por ejemplo, MariaDB en Docker con UTC), las fechas se leen
-      // recorridas por la diferencia entre las dos.
-      timezone: nodeUtcOffset(),
+      // CURDATE(), los cortes de reportes y el año del folio usan el mismo día.
+      timezone: institutionUtcOffset(),
     });
   },
 };
