@@ -17,6 +17,7 @@ import {
   RequestNotAwaitingLeadersError,
   RejectionJustificationRequiredError,
   FinalSufficiencyDataIncompleteError,
+  PurchaseOrderRequiredError,
 } from './purchase-request.errors';
 import { roundMoney } from './money';
 
@@ -535,14 +536,17 @@ export class PurchaseRequest {
     }
     this.changeStatus('AUTORIZA_ORDEN_COMPRA');
   }
-  finalizeByReview(): void {
-    const requiredStatus: RequestStatus = usesFinalRegistration(
-      this._purchaseType ?? null,
-    )
+  // Adjudicación directa solo se finaliza con la orden de compra ya generada.
+  finalizeByReview(hasPurchaseOrder: boolean): void {
+    const finalRegistration = usesFinalRegistration(this._purchaseType ?? null);
+    const requiredStatus: RequestStatus = finalRegistration
       ? 'APRUEBA_SUFICIENCIA'
       : 'AUTORIZA_ORDEN_COMPRA';
     if (this._status !== requiredStatus) {
       throw new InvalidStatusTransitionError(this._status, 'FINALIZADA');
+    }
+    if (!finalRegistration && !hasPurchaseOrder) {
+      throw new PurchaseOrderRequiredError();
     }
     this.changeStatus('FINALIZADA');
   }

@@ -54,6 +54,7 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 | `PurchaseRequestView.technicalAnnex` y `POST`/`PUT /api/v1/technical-annexes` | ✅ | Cambio (22-dic). Se descarta el Anexo Técnico en `COMPRA_ADJ_DIRECTA` (solo Invitación y Licitación). `technicalAnnex` ahora incluye `subtotal`, `iva`, `total` y `hasSegmentedItems` |
 | `technical_annex_items`, `GET /api/v1/technical-annexes/:id`, `PUT .../technical-annexes/:id` y `POST .../segment` | ✅ | Cambio (22-dic). Snapshot en `technical_annex_items` con `ON DELETE SET NULL` y `source_folio` para conservar partidas segmentadas al editar el anexo o al rechazar/reenviar un subfolio. Requiere recrear BD local |
 | `GET .../mine/:id/form`, `/mine/:id/xlsx` y `GET .../review/:id/form` | ✅ | Cambio (22-dic). La página 1 incluye `isos` (nombres de las normas ISO) y el Excel las imprime en un recuadro arriba de la justificación |
+| `POST .../resources/:id/send-to-sufficiency` y `POST .../review/:id/finalize` | ✅ | Validación nueva (22-dic). No se envía a Suficiencia si el ganador del cuadro no cotizó todos los artículos o su total es $0.00 (`409`); finalizar revisa la orden de compra dentro del bloqueo |
 | `GET /api/v1/comparative-charts` | ✅ | Cambio (22-dic). `data[].purchaseType` ahora puede ser `null` cuando el cuadro pertenece a un subfolio segmentado aún sin clasificar |
 | `POST .../resources/:id/segment` | ✅ | La segmentación protege las distribuciones de las partidas que permanecen en el folio original y conserva las aprobaciones vigentes del subfolio. |
 
@@ -1824,3 +1825,21 @@ La orden solo existe en Adjudicación directa, que siempre tiene Cuadro Comparat
 El servidor devuelve `400 InvalidSegmentationError` si una partida que permanece en el folio original pierde alguna de sus distribuciones del anexo. Esto evita que una partida activa dependa de una distribución de otro folio. La operación se revierte completa.
 
 La interfaz debe mostrar el mensaje del servidor y permitir corregir `originalComponents` antes de reintentar. La misma distribución puede estar también en `derivedComponents`.
+
+---
+
+## ✅ Adjudicación directa: envío a Suficiencia con cotización completa y cierre seguro en Revisa
+
+**Por qué:** auditoría del 22-dic (hallazgos 1.2 y 1.5).
+- Si el ganador del cuadro dejaba artículos sin cotizar, la solicitud llegaba a Revisa y ya no se podía generar la orden de compra ni finalizar.
+- Además, una autorización y una finalización en paralelo podían finalizar una Adjudicación directa sin orden de compra.
+
+### Qué cambia
+
+- **`POST /api/v1/purchase-requests/resources/:id/send-to-sufficiency`** (Adjudicación directa): responde `409 AwardedQuoteIncompleteError` cuando:
+  - el proveedor adjudicado no tiene costo en todos los artículos del folio. El mensaje dice cuántos faltan.
+  - o su total es `<= $0.00` (por ejemplo, si quedó sin artículos al segmentar).
+  - Regla `CC-15a`. Guardar el cuadro sigue permitiendo que el ganador deje artículos sin cotizar (`CC-15`).
+- **`POST /api/v1/purchase-requests/review/:id/finalize`:** la existencia de la orden de compra se revisa dentro del bloqueo de la solicitud. Si no existe, sigue respondiendo `409 PurchaseOrderRequiredError`.
+
+**Qué hacer en el front (`sigmas`):** nada obligatorio; el diálogo de envío ya muestra el mensaje del error. Opcional: avisar en el cuadro comparativo cuando el ganador tenga artículos sin cotizar.

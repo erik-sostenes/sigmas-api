@@ -14,6 +14,7 @@ import {
   type InboxSummary,
   type InboxVisibility,
   type LeaderDecisionInput,
+  type LockedRequestContext,
   type PaginatedPurchaseRequests,
   type DocumentInbox,
   type PurchaseRequestView,
@@ -40,7 +41,6 @@ import {
   type RequestReverseForm,
 } from './request-reverse-form';
 import {
-  PurchaseOrderRequiredError,
   PurchaseRequestNotFoundError,
   RequestDocumentNotAvailableError,
 } from './purchase-request.errors';
@@ -389,23 +389,13 @@ export class PurchaseRequestLogic implements PurchaseRequestLogicI {
     );
   }
 
-  // Solo se finaliza cuando Recursos Materiales ya generó la orden de compra.
+  // Solo se finaliza cuando Recursos Materiales ya generó la orden de compra;
+  // se revisa dentro del bloqueo para que no se cuele una autorización en paralelo.
   async finalizeAsReview(
     input: FinalizeReviewInput,
   ): Promise<PurchaseRequestView> {
-    const current = await this.getInboxItem(
-      'review',
-      input.userId,
-      input.purchaseRequestId,
-    );
-    if (
-      current.status === 'AUTORIZA_ORDEN_COMPRA' &&
-      !current.hasPurchaseOrder
-    ) {
-      throw new PurchaseOrderRequiredError();
-    }
-    return await this.decideAsReview(input, (request) =>
-      request.finalizeByReview(),
+    return await this.decideAsReview(input, (request, locked) =>
+      request.finalizeByReview(locked.hasPurchaseOrder),
     );
   }
 
@@ -518,17 +508,17 @@ export class PurchaseRequestLogic implements PurchaseRequestLogicI {
   // el historial como APROBADO.
   private async decideAsReview(
     input: FinalizeReviewInput,
-    decide: (request: PurchaseRequest) => void,
+    decide: (request: PurchaseRequest, locked: LockedRequestContext) => void,
   ): Promise<PurchaseRequestView> {
     const found = await this.purchaseRequestRepository.updateWithLock(
       input.purchaseRequestId,
-      (request) => {
+      (request, locked) => {
         if (!REVIEW_VISIBLE_STATUSES.includes(request.status)) {
           throw new PurchaseRequestNotFoundError(input.purchaseRequestId);
         }
 
         const statusBefore = request.status;
-        decide(request);
+        decide(request, locked);
         return {
           statusBefore,
           statusAfter: request.status,

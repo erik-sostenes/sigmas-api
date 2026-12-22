@@ -207,6 +207,18 @@ export class ComparativeChartRequiredError extends PurchaseRequestDomainError {
   }
 }
 
+// El ganador del cuadro debe cotizar todo lo que queda en el folio y con total mayor a 0;
+// si no, la orden de compra no se podría generar (CC-15, decisión 22-dic).
+export class AwardedQuoteIncompleteError extends PurchaseRequestDomainError {
+  constructor(missingItems: number) {
+    super(
+      missingItems > 0
+        ? `El proveedor adjudicado no cotizó ${missingItems} artículo(s) de esta solicitud. Captura su costo en el cuadro comparativo o segmenta esos artículos a otro folio antes de enviarla a Suficiencia.`
+        : 'El total del proveedor adjudicado debe ser mayor a $0.00 para enviar la solicitud a Suficiencia.',
+    );
+  }
+}
+
 export class PurchaseOrderRequiredError extends PurchaseRequestDomainError {
   constructor() {
     super(
