@@ -821,7 +821,7 @@ export class PurchaseRequestRepository
             total_amount_estimated, final_subtotal, final_iva,
             final_retention_iva, final_retention_isr, total_amount_final)
          VALUES (?, ?, ?, ?, ?, ?, 'AUTORIZA_SUFICIENCIA', NULL, NULL, ?, ?, 0.00, 0.00, 0.00, 0.00, 0.00)
-         RETURNING id`,
+         RETURNING id, folio`,
         [
           rootParentId,
           row.request_year,
@@ -834,7 +834,8 @@ export class PurchaseRequestRepository
         ],
       );
       const derivedId = insertedDerived[0]?.id as string | undefined;
-      if (!derivedId) {
+      const derivedFolio = insertedDerived[0]?.folio as string | undefined;
+      if (!derivedId || !derivedFolio) {
         throw new PurchaseRequestNotCreatedError();
       }
 
@@ -868,6 +869,8 @@ export class PurchaseRequestRepository
          FROM technical_annex_items tai
          INNER JOIN technical_annexes ta ON ta.id = tai.technical_annex_id
          WHERE ta.purchase_request_id = ?
+           AND tai.source_folio IS NULL
+           AND tai.request_component_id IS NOT NULL
          FOR UPDATE`,
         [input.purchaseRequestId],
       );
@@ -991,6 +994,17 @@ export class PurchaseRequestRepository
            SET purchase_request_id = ?, position = ?, final_amount = 0.00
            WHERE id = ?`,
           [derivedId, pos, item.id],
+        );
+      }
+
+      if (movedItems.length > 0) {
+        const movedIds = movedItems.map((item) => item.id);
+        await this.executeOn(
+          tx,
+          `UPDATE technical_annex_items
+           SET source_folio = ?
+           WHERE product_item_id IN (${this.placeholders(movedIds)})`,
+          [derivedFolio, ...movedIds],
         );
       }
 
@@ -1574,9 +1588,8 @@ export class PurchaseRequestRepository
          ta.total AS technical_annex_total,
          EXISTS (SELECT 1
                  FROM technical_annex_items tai
-                 INNER JOIN product_items tapi ON tapi.id = tai.product_item_id
                  WHERE tai.technical_annex_id = ta.id
-                   AND tapi.purchase_request_id <> pr.id) AS technical_annex_has_segmented_items,
+                   AND tai.source_folio IS NOT NULL) AS technical_annex_has_segmented_items,
          ta.updated_at AS technical_annex_updated_at,
          EXISTS (SELECT 1 FROM purchase_orders po
                  WHERE po.purchase_request_id = pr.id) AS has_purchase_order,

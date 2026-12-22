@@ -52,6 +52,7 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 | `GET /api/v1/purchase-requests/resources` | ✅ | Cambio (21-dic). Nuevos query params opcionales `excludeFinalized=true` y `prioritizeUnclassified=true` para el Panel principal de RMyS |
 | `POST`/`PUT /api/v1/technical-annexes` | ✅ | Cambio (21-dic). `itemAssignments[]` acepta `amount?` y permite dividir una partida en varias distribuciones (cuadrando exacto contra `estimatedAmount`); ya no bloquea cuando hay más distribuciones que partidas |
 | `PurchaseRequestView.technicalAnnex` y `POST`/`PUT /api/v1/technical-annexes` | ✅ | Cambio (22-dic). Se descarta el Anexo Técnico en `COMPRA_ADJ_DIRECTA` (solo Invitación y Licitación). `technicalAnnex` ahora incluye `subtotal`, `iva`, `total` y `hasSegmentedItems` |
+| `technical_annex_items`, `GET /api/v1/technical-annexes/:id`, `PUT .../technical-annexes/:id` y `POST .../segment` | ✅ | Cambio (22-dic). Snapshot en `technical_annex_items` con `ON DELETE SET NULL` y `source_folio` para conservar partidas segmentadas al editar el anexo o al rechazar/reenviar un subfolio. Requiere recrear BD local |
 | `GET .../mine/:id/form`, `/mine/:id/xlsx` y `GET .../review/:id/form` | ✅ | Cambio (22-dic). La página 1 incluye `isos` (nombres de las normas ISO) y el Excel las imprime en un recuadro arriba de la justificación |
 
 ---
@@ -1757,6 +1758,32 @@ La orden solo existe en Adjudicación directa, que siempre tiene Cuadro Comparat
 - Quitar `COMPRA_ADJ_DIRECTA` de `TECHNICAL_ANNEX_PURCHASE_TYPES` en `technicalAnnexUtils.js`, ocultar el botón de Anexo Técnico en Adjudicación Directa dentro de `ResourcesWorkflowSection.jsx` y limpiar la lógica de Cuadro Comparativo en `TechnicalAnnexPage.jsx`.
 - En la bandeja **Licitaciones e invitaciones** (`PurchaseRequests.jsx` / `purchaseRequestViews.js`), mostrar las 3 columnas: `Importe estimado`, `Anexo técnico` e `Importe final`.
 - En `SendToSufficiencyDialog.jsx`, mantener los campos vacíos (sin precargar) y mostrar los montos del Anexo Técnico únicamente como texto de referencia junto a `Total estimado`, advirtiendo si `hasSegmentedItems` es `true`.
+
+---
+
+## ✅ Snapshot de partidas en Anexo Técnico segmentado (22-dic)
+
+**Por qué:** al editar un Anexo Técnico cuya solicitud ya había sido segmentada se perdían las partidas movidas al subfolio (porque `updateWithLock` borra y reinserta solo `product_items` del folio original), y al rechazar y reenviar un subfolio se borraban en cascada sus filas del anexo original por `ON DELETE CASCADE`. Ver `BUSINESS_RULES.md`, sección 5.3 y regla `AT-08`.
+
+### Qué cambia
+
+- **Base de datos (`technical_annex_items`):** **requiere recrear la base de datos local y volver a cargar `db/inserts.sql`.**
+  - `product_item_id` y `request_component_id` pasan a `NULL` con **`ON DELETE SET NULL`** (en lugar de `ON DELETE CASCADE`).
+  - Nuevas columnas de snapshot: `position`, `budget_item_code`, `quantity`, `measurement_unit_name`, `component_code`, `activity_code`, `administrative_unit_code`, `funding_source_code`, `funding_source_name` y `source_folio` (`NULL` si sigue en el folio original; subfolio ej. `'001-1'` si fue segmentada).
+- **`GET /api/v1/technical-annexes/:id`:**
+  - Lee directamente del snapshot de `technical_annex_items` (sin `INNER JOIN` obligatorios a `product_items` ni `request_components`).
+  - En `items[]`, `productItemId` y `requestComponentId` ahora son `string | null`, y se agregan `componentCode`, `activityCode`, `fundingSourceName` y `sourceFolio` (`string | null`).
+- **`PUT /api/v1/technical-annexes/:id`:**
+  - Solo reemplaza las filas con `source_folio IS NULL`, conservando intactas las partidas que ya fueron movidas a subfolios.
+- **`POST /api/v1/purchase-requests/resources/:id/segment`:**
+  - Al mover partidas al subfolio, guarda el subfolio generado en `technical_annex_items.source_folio`.
+  - La validación de distribuciones del anexo solo aplica a filas con `source_folio IS NULL AND request_component_id IS NOT NULL`.
+- **`PurchaseRequestView.technicalAnnex.hasSegmentedItems`:**
+  - Ahora se calcula con `EXISTS (SELECT 1 FROM technical_annex_items tai WHERE tai.technical_annex_id = ta.id AND tai.source_folio IS NOT NULL)`, por lo que sigue siendo `true` aunque el subfolio se rechace y reenvíe.
+
+**Qué hacer en el front (`sigmas`):**
+- Actualizar el esquema de `items[]` en `technicalAnnexesService.js` (`productItemId` y `requestComponentId` nullable; agregar `componentCode`, `activityCode`, `fundingSourceName`, `sourceFolio`).
+- En `TechnicalAnnexPage.jsx` y `TechnicalAnnexItemsTable.jsx`, mostrar las filas con `sourceFolio !== null` en solo lectura con su etiqueta `(<subfolio>)` tanto al ver como al editar, sin enviarlas en `itemAssignments`.
 
 ---
 

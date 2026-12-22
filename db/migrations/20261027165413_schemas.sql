@@ -396,8 +396,18 @@ CREATE TABLE IF NOT EXISTS technical_annexes (
 CREATE TABLE IF NOT EXISTS technical_annex_items (
     id CHAR(36) PRIMARY KEY DEFAULT (UUID()),
     technical_annex_id CHAR(36) NOT NULL,
-    product_item_id CHAR(36) NOT NULL,
-    request_component_id CHAR(36) NOT NULL,
+    product_item_id CHAR(36) NULL,
+    request_component_id CHAR(36) NULL,
+    position SMALLINT UNSIGNED NOT NULL,
+    budget_item_code VARCHAR(20) NOT NULL,
+    quantity DECIMAL(10,2) NOT NULL,
+    measurement_unit_name VARCHAR(100) NOT NULL,
+    component_code VARCHAR(20) NOT NULL,
+    activity_code VARCHAR(20) NOT NULL,
+    administrative_unit_code VARCHAR(20) NOT NULL,
+    funding_source_code VARCHAR(20) NOT NULL,
+    funding_source_name VARCHAR(150) NOT NULL,
+    source_folio VARCHAR(32) NULL,
     technical_specifications VARCHAR(5000) NOT NULL,
     unit_price DECIMAL(14,4) NOT NULL,
     amount DECIMAL(14,4) NOT NULL,
@@ -405,11 +415,12 @@ CREATE TABLE IF NOT EXISTS technical_annex_items (
     KEY idx_tai_product_item (product_item_id),
     KEY idx_tai_request_component (request_component_id),
     CONSTRAINT chk_tai_specifications CHECK (TRIM(technical_specifications) <> ''),
+    CONSTRAINT chk_tai_quantity CHECK (quantity > 0),
     CONSTRAINT chk_tai_unit_price CHECK (unit_price >= 0),
     CONSTRAINT chk_tai_amount CHECK (amount >= 0),
     CONSTRAINT fk_tai_technical_annex FOREIGN KEY (technical_annex_id) REFERENCES technical_annexes(id) ON DELETE CASCADE,
-    CONSTRAINT fk_tai_product_item FOREIGN KEY (product_item_id) REFERENCES product_items(id) ON DELETE CASCADE,
-    CONSTRAINT fk_tai_request_component FOREIGN KEY (request_component_id) REFERENCES request_components(id) ON DELETE CASCADE
+    CONSTRAINT fk_tai_product_item FOREIGN KEY (product_item_id) REFERENCES product_items(id) ON DELETE SET NULL,
+    CONSTRAINT fk_tai_request_component FOREIGN KEY (request_component_id) REFERENCES request_components(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Orden de compra: una por solicitud aprobada (APRUEBA_SUFICIENCIA).

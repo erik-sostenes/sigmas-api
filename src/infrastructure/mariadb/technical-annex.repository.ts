@@ -72,8 +72,8 @@ type AnnexRow = {
 
 type AnnexItemRow = {
   id: string;
-  product_item_id: string;
-  request_component_id: string;
+  product_item_id: string | null;
+  request_component_id: string | null;
   position: number;
   budget_item_code: string;
   quantity: string | number;
@@ -86,8 +86,7 @@ type AnnexItemRow = {
   administrative_unit_code: string;
   funding_source_code: string;
   funding_source_name: string;
-  item_purchase_request_id: string;
-  item_folio: string;
+  source_folio: string | null;
 };
 
 @Injectable()
@@ -314,38 +313,32 @@ export class TechnicalAnnexRepository
     if (!request) return null;
 
     const itemRows = (await this.execute(
-      `SELECT tai.id, tai.product_item_id, tai.request_component_id, pi.position,
-              bi.code AS budget_item_code, pi.quantity,
-              mu.name AS measurement_unit_name,
+      `SELECT tai.id, tai.product_item_id, tai.request_component_id, tai.position,
+              tai.budget_item_code, tai.quantity, tai.measurement_unit_name,
               tai.technical_specifications, tai.unit_price, tai.amount,
-              c.code AS component_code, a.code AS activity_code,
-              au.code AS administrative_unit_code,
-              fs.code AS funding_source_code, fs.name AS funding_source_name,
-              pi.purchase_request_id AS item_purchase_request_id,
-              item_pr.folio AS item_folio
+              tai.component_code, tai.activity_code, tai.administrative_unit_code,
+              tai.funding_source_code, tai.funding_source_name,
+              tai.source_folio
        FROM technical_annex_items tai
-       INNER JOIN product_items pi ON pi.id = tai.product_item_id
-       INNER JOIN purchase_requests item_pr ON item_pr.id = pi.purchase_request_id
-       INNER JOIN request_components rc ON rc.id = tai.request_component_id
-       INNER JOIN components c ON c.id = rc.component_id
-       INNER JOIN activities a ON a.id = rc.activity_id
-       INNER JOIN administrative_units au ON au.id = c.administrative_unit_id
-       INNER JOIN funding_sources fs ON fs.id = rc.funding_source_id
-       INNER JOIN budget_items bi ON bi.id = pi.budget_item_id
-       INNER JOIN measurement_units mu ON mu.id = pi.measurement_unit_id
        WHERE tai.technical_annex_id = ?
-       ORDER BY pi.position ASC`,
+       ORDER BY tai.position ASC, tai.id ASC`,
       [id],
     )) as AnnexItemRow[];
 
     const items: TechnicalAnnexItemView[] = itemRows.map((row) => ({
       id: String(row.id),
-      productItemId: String(row.product_item_id),
-      requestComponentId: String(row.request_component_id),
+      productItemId: row.product_item_id ? String(row.product_item_id) : null,
+      requestComponentId: row.request_component_id
+        ? String(row.request_component_id)
+        : null,
       position: Number(row.position),
       budgetItemCode: String(row.budget_item_code),
       quantity: Number(row.quantity),
       measurementUnitName: String(row.measurement_unit_name),
+      componentCode: String(row.component_code),
+      activityCode: String(row.activity_code),
+      fundingSourceName: String(row.funding_source_name),
+      sourceFolio: row.source_folio ? String(row.source_folio) : null,
       technicalSpecifications: String(row.technical_specifications),
       unitPrice: Number(row.unit_price),
       amount: Number(row.amount),
@@ -385,10 +378,7 @@ export class TechnicalAnnexRepository
         return Number(a.position) - Number(b.position);
       })
       .map((row) => {
-        const movedFolio =
-          String(row.item_purchase_request_id) !== annex.purchase_request_id
-            ? String(row.item_folio)
-            : null;
+        const movedFolio = row.source_folio ? String(row.source_folio) : null;
         const specs = movedFolio
           ? `${String(row.technical_specifications)} (${movedFolio})`
           : String(row.technical_specifications);
@@ -549,7 +539,12 @@ export class TechnicalAnnexRepository
       );
 
       const annexId = String(inserted[0].id);
-      await this.insertItems(tx, annexId, computed.items);
+      await this.insertItems(
+        tx,
+        annexId,
+        input.purchaseRequestId,
+        computed.items,
+      );
 
       return annexId;
     });
@@ -590,9 +585,12 @@ export class TechnicalAnnexRepository
         input,
       );
 
+      // Solo reemplaza partidas que siguen en el folio original; las movidas a
+      // subfolios (source_folio IS NOT NULL) conservan intacto su snapshot.
       await this.executeOn(
         tx,
-        `DELETE FROM technical_annex_items WHERE technical_annex_id = ?`,
+        `DELETE FROM technical_annex_items
+         WHERE technical_annex_id = ? AND source_folio IS NULL`,
         [id],
       );
 
@@ -621,7 +619,7 @@ export class TechnicalAnnexRepository
         ],
       );
 
-      await this.insertItems(tx, id, computed.items);
+      await this.insertItems(tx, id, purchaseRequestId, computed.items);
     });
   }
 
@@ -699,19 +697,87 @@ export class TechnicalAnnexRepository
   private async insertItems(
     tx: Tx,
     annexId: string,
+    purchaseRequestId: string,
     items: ComputedTechnicalAnnex['items'],
   ): Promise<void> {
+    const productRows = await this.executeOn(
+      tx,
+      `SELECT pi.id, pi.position, bi.code AS budget_item_code,
+              pi.quantity, mu.name AS measurement_unit_name
+       FROM product_items pi
+       INNER JOIN budget_items bi ON bi.id = pi.budget_item_id
+       INNER JOIN measurement_units mu ON mu.id = pi.measurement_unit_id
+       WHERE pi.purchase_request_id = ?`,
+      [purchaseRequestId],
+    );
+    const productMeta = new Map(
+      productRows.map((p) => [
+        String(p.id),
+        {
+          position: Number(p.position),
+          budgetItemCode: String(p.budget_item_code),
+          quantity: Number(p.quantity),
+          measurementUnitName: String(p.measurement_unit_name),
+        },
+      ]),
+    );
+
+    const componentRows = await this.executeOn(
+      tx,
+      `SELECT rc.id, c.code AS component_code, a.code AS activity_code,
+              au.code AS administrative_unit_code,
+              fs.code AS funding_source_code, fs.name AS funding_source_name
+       FROM request_components rc
+       INNER JOIN components c ON c.id = rc.component_id
+       INNER JOIN activities a ON a.id = rc.activity_id
+       INNER JOIN administrative_units au ON au.id = c.administrative_unit_id
+       INNER JOIN funding_sources fs ON fs.id = rc.funding_source_id
+       WHERE rc.purchase_request_id = ?`,
+      [purchaseRequestId],
+    );
+    const componentMeta = new Map(
+      componentRows.map((c) => [
+        String(c.id),
+        {
+          componentCode: String(c.component_code),
+          activityCode: String(c.activity_code),
+          administrativeUnitCode: String(c.administrative_unit_code),
+          fundingSourceCode: String(c.funding_source_code),
+          fundingSourceName: String(c.funding_source_name),
+        },
+      ]),
+    );
+
     for (const item of items) {
+      const product = productMeta.get(item.productItemId);
+      const component = componentMeta.get(item.requestComponentId);
+      if (!product || !component) {
+        throw new TechnicalAnnexRequestInvalidError(
+          'No se pudieron recuperar los datos de una partida o distribución para guardar el anexo técnico.',
+        );
+      }
       await this.executeOn(
         tx,
         `INSERT INTO technical_annex_items
            (technical_annex_id, product_item_id, request_component_id,
+            position, budget_item_code, quantity, measurement_unit_name,
+            component_code, activity_code, administrative_unit_code,
+            funding_source_code, funding_source_name, source_folio,
             technical_specifications, unit_price, amount)
-         VALUES (?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
         [
           annexId,
           item.productItemId,
           item.requestComponentId,
+          product.position,
+          product.budgetItemCode,
+          product.quantity,
+          product.measurementUnitName,
+          component.componentCode,
+          component.activityCode,
+          component.administrativeUnitCode,
+          component.fundingSourceCode,
+          component.fundingSourceName,
           item.technicalSpecifications,
           item.unitPrice,
           item.amount,

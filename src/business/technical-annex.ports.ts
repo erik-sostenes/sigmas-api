@@ -44,12 +44,16 @@ export interface PaginatedTechnicalAnnexes {
 
 export interface TechnicalAnnexItemView {
   id: string;
-  productItemId: string;
-  requestComponentId: string;
+  productItemId: string | null;
+  requestComponentId: string | null;
   position: number;
   budgetItemCode: string;
   quantity: number;
   measurementUnitName: string;
+  componentCode: string;
+  activityCode: string;
+  fundingSourceName: string;
+  sourceFolio: string | null;
   technicalSpecifications: string;
   unitPrice: number;
   amount: number;
