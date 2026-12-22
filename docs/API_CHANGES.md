@@ -54,6 +54,7 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 | `PurchaseRequestView.technicalAnnex` y `POST`/`PUT /api/v1/technical-annexes` | ✅ | Cambio (22-dic). Se descarta el Anexo Técnico en `COMPRA_ADJ_DIRECTA` (solo Invitación y Licitación). `technicalAnnex` ahora incluye `subtotal`, `iva`, `total` y `hasSegmentedItems` |
 | `technical_annex_items`, `GET /api/v1/technical-annexes/:id`, `PUT .../technical-annexes/:id` y `POST .../segment` | ✅ | Cambio (22-dic). Snapshot en `technical_annex_items` con `ON DELETE SET NULL` y `source_folio` para conservar partidas segmentadas al editar el anexo o al rechazar/reenviar un subfolio. Requiere recrear BD local |
 | `GET .../mine/:id/form`, `/mine/:id/xlsx` y `GET .../review/:id/form` | ✅ | Cambio (22-dic). La página 1 incluye `isos` (nombres de las normas ISO) y el Excel las imprime en un recuadro arriba de la justificación |
+| `GET /api/v1/comparative-charts` | ✅ | Cambio (22-dic). `data[].purchaseType` ahora puede ser `null` cuando el cuadro pertenece a un subfolio segmentado aún sin clasificar |
 
 ---
 
@@ -1799,3 +1800,16 @@ La orden solo existe en Adjudicación directa, que siempre tiene Cuadro Comparat
 - Sin cambios en permisos, estados ni errores.
 
 **Qué hacer en el front (`sigmas`):** en la vista previa de la página 1, mostrar el recuadro `NORMAS ISO:` con `isos` (una por renglón) arriba de `JUSTIFICACIÓN:`, y agregar `isos` al esquema de la respuesta.
+
+---
+
+## ✅ `purchaseType` nullable en la bandeja de Cuadros Comparativos
+
+**Por qué:** cuando Recursos Materiales segmenta una solicitud de `COMPRA_ADJ_DIRECTA` que ya tiene Cuadro Comparativo guardado, el subfolio derivado nace en `AUTORIZA_SUFICIENCIA` con `purchase_type = NULL` y conserva una copia dividida del cuadro. Antes de clasificar ese subfolio, `GET /api/v1/comparative-charts` devolvía `purchaseType: null` aunque el tipo TypeScript no lo declaraba, lo que rompía la validación Zod del frontend en toda la bandeja.
+
+### Qué cambia
+
+- **`GET /api/v1/comparative-charts`:** `data[].purchaseType` ahora se tipa y mapea explícitamente como `PurchaseType | null` (es `null` cuando el cuadro corresponde a un subfolio segmentado aún sin clasificar).
+- Sin cambios en la base de datos ni en otros endpoints.
+
+**Qué hacer en el front (`sigmas`):** permitir `null` en `summaryItemSchema.purchaseType` (`.nullable()`) y mostrar `"Sin asignar"` en `ComparativeChartsInbox.jsx` cuando sea `null`.
