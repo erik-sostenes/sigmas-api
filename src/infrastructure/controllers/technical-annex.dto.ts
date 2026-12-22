@@ -21,7 +21,12 @@ import {
   PROJECT_NAME_MAX_LENGTH,
   RESOURCE_SCHEDULE_MONTH_REGEX,
 } from '../../business/technical-annex.model';
-import { MIN_POSITIVE_AMOUNT, MONEY_DECIMALS } from '../../business/money';
+import {
+  formatMoney,
+  MAX_MONEY_AMOUNT,
+  MIN_POSITIVE_AMOUNT,
+  MONEY_DECIMALS,
+} from '../../business/money';
 import { ISO_DATE_PATTERN } from '../../business/report-period';
 import {
   REQUEST_STATUSES,
@@ -92,6 +97,9 @@ export class TechnicalAnnexItemAssignmentDto {
   @Min(MIN_POSITIVE_AMOUNT, {
     message: 'amount debe ser mayor a 0.',
   })
+  @Max(MAX_MONEY_AMOUNT, {
+    message: `amount no puede ser mayor a ${formatMoney(MAX_MONEY_AMOUNT)}.`,
+  })
   amount?: number;
 }
 
@@ -150,6 +158,9 @@ export class UpdateTechnicalAnnexDto {
     { message: `subtotal debe tener máximo ${MONEY_DECIMALS} decimales.` },
   )
   @Min(MIN_POSITIVE_AMOUNT, { message: 'subtotal debe ser mayor a 0.' })
+  @Max(MAX_MONEY_AMOUNT, {
+    message: `subtotal no puede ser mayor a ${formatMoney(MAX_MONEY_AMOUNT)}.`,
+  })
   subtotal: number;
 
   @IsOptional()
@@ -159,6 +170,9 @@ export class UpdateTechnicalAnnexDto {
     { message: `iva debe tener máximo ${MONEY_DECIMALS} decimales.` },
   )
   @Min(0, { message: 'iva debe ser mayor o igual a 0.' })
+  @Max(MAX_MONEY_AMOUNT, {
+    message: `iva no puede ser mayor a ${formatMoney(MAX_MONEY_AMOUNT)}.`,
+  })
   iva?: number;
 
   @IsOptional()

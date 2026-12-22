@@ -3,6 +3,7 @@ import type { Pool } from 'mariadb';
 import { MARIADB_POOL } from './mariadb.connection';
 import { MariaDBRepository, type Row, type Tx } from './mariadb.repository';
 import { toInstitutionDateOnly } from '../../business/dates';
+import { isCalendarDate } from '../../business/report-period';
 import {
   INBOX_STAGES,
   REVIEW_VISIBLE_STATUSES,
@@ -28,6 +29,7 @@ import {
   ComparativeChartProviderInvalidError,
   ComparativeChartReadOnlyError,
   ComparativeChartRequestInvalidError,
+  ComparativeChartValidationError,
 } from '../../business/comparative-chart.errors';
 import {
   ComparativeChartRepositoryI,
@@ -455,8 +457,18 @@ export class ComparativeChartRepository
       );
 
       const chartDate = input.chartDate ?? toInstitutionDateOnly(new Date());
+      if (!isCalendarDate(chartDate)) {
+        throw new ComparativeChartValidationError(
+          'La fecha del cuadro comparativo no es una fecha válida (YYYY-MM-DD).',
+        );
+      }
       const justification = input.awardedJustification?.trim() || null;
       const deliveryDate = input.deliveryDate ?? null;
+      if (deliveryDate !== null && !isCalendarDate(deliveryDate)) {
+        throw new ComparativeChartValidationError(
+          'La fecha de entrega no es una fecha válida (YYYY-MM-DD).',
+        );
+      }
 
       const insertedChart = await this.executeOn(
         tx,
@@ -534,8 +546,18 @@ export class ComparativeChartRepository
         input.chartDate ??
         formatDateOnly(current.chart_date as Date | string) ??
         toInstitutionDateOnly(new Date());
+      if (!isCalendarDate(chartDate)) {
+        throw new ComparativeChartValidationError(
+          'La fecha del cuadro comparativo no es una fecha válida (YYYY-MM-DD).',
+        );
+      }
       const justification = input.awardedJustification?.trim() || null;
       const deliveryDate = input.deliveryDate ?? null;
+      if (deliveryDate !== null && !isCalendarDate(deliveryDate)) {
+        throw new ComparativeChartValidationError(
+          'La fecha de entrega no es una fecha válida (YYYY-MM-DD).',
+        );
+      }
 
       await this.executeOn(
         tx,

@@ -5,6 +5,7 @@ import {
   FinalAmountNotAllowedOnCreateError,
   LeaderRowAlreadyDecidedError,
 } from './purchase-request.errors';
+import { formatMoney, MAX_MONEY_AMOUNT } from './money';
 
 export type RequestComponentID = string;
 
@@ -78,6 +79,12 @@ export class RequestComponent {
     assertPositiveInt(props.activityId, 'activityId');
     assertPositiveInt(props.fundingSourceId, 'fundingSourceId');
     assertNonNegative(props.estimatedAmount, 'estimatedAmount');
+    if (props.estimatedAmount > MAX_MONEY_AMOUNT) {
+      throw new InvalidAmountError(
+        'estimatedAmount',
+        `no puede ser mayor a ${formatMoney(MAX_MONEY_AMOUNT)}`,
+      );
+    }
 
     if ((props.finalAmount ?? 0) !== 0) {
       throw new FinalAmountNotAllowedOnCreateError('request component');
@@ -112,6 +119,12 @@ export class RequestComponent {
 
   updateFinalAmount(newAmount: number): void {
     assertNonNegative(newAmount, 'finalAmount');
+    if (newAmount > MAX_MONEY_AMOUNT) {
+      throw new InvalidAmountError(
+        'finalAmount',
+        `no puede ser mayor a ${formatMoney(MAX_MONEY_AMOUNT)}`,
+      );
+    }
     this._finalAmount = newAmount;
   }
 

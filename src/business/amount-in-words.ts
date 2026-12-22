@@ -1,4 +1,4 @@
-import { roundMoney } from './money';
+import { MONEY_UNITS_PER_PESO, roundMoney } from './money';
 
 // Cantidad con letra para documentos oficiales (campo 21 de la Orden de compra):
 // 11718.2 → "ONCE MIL SETECIENTOS DIECIOCHO PESOS 20/100 M.N."
@@ -82,7 +82,7 @@ function integerInWords(n: number): string {
   const parts: string[] = [];
   if (millions) {
     parts.push(
-      millions === 1 ? 'UN MILLÓN' : `${belowThousand(millions)} MILLONES`,
+      millions === 1 ? 'UN MILLÓN' : `${integerInWords(millions)} MILLONES`,
     );
   }
   if (thousands) {
@@ -93,7 +93,8 @@ function integerInWords(n: number): string {
 }
 
 export function amountInWords(amount: number): string {
-  const cents = Math.round(roundMoney(amount) * 100);
+  const units = Math.round(roundMoney(amount) * MONEY_UNITS_PER_PESO);
+  const cents = Math.round(units / 100);
   const pesos = Math.floor(cents / 100);
   const fraction = String(cents % 100).padStart(2, '0');
   // "UN MILLÓN DE PESOS", pero "UN MILLÓN CIEN PESOS".
