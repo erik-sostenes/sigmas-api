@@ -2375,7 +2375,7 @@ export class PurchaseRequestRepository
         const rawAmount = provided[0].estimatedAmount;
         if (rawAmount !== undefined && roundMoney(rawAmount) !== targetTotal) {
           throw new InvalidSegmentationError(
-            `el importe estimado de ${label} debe coincidir con sus productos ($${formatMoney(targetTotal)}).`,
+            `el importe estimado de ${label} debe coincidir con sus productos (${formatMoney(targetTotal)}).`,
           );
         }
       }
@@ -2413,7 +2413,7 @@ export class PurchaseRequestRepository
       const [{ row, rawAmount }] = rows;
       if (rawAmount !== undefined && roundMoney(rawAmount) !== targetTotal) {
         throw new InvalidSegmentationError(
-          `el importe estimado de ${label} debe coincidir con sus productos ($${formatMoney(targetTotal)}).`,
+          `el importe estimado de ${label} debe coincidir con sus productos (${formatMoney(targetTotal)}).`,
         );
       }
       return [{ row, estimatedAmount: targetTotal }];
@@ -2441,7 +2441,7 @@ export class PurchaseRequestRepository
 
     if (sum !== targetTotal) {
       throw new InvalidSegmentationError(
-        `la suma de los importes estimados de ${label} ($${formatMoney(sum)}) no coincide con el total de sus productos ($${formatMoney(targetTotal)}).`,
+        `la suma de los importes estimados de ${label} (${formatMoney(sum)}) no coincide con el total de sus productos (${formatMoney(targetTotal)}).`,
       );
     }
 

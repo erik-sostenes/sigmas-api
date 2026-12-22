@@ -1,6 +1,11 @@
 import type { PurchaseType } from './purchase-request.model';
 import { TechnicalAnnexValidationError } from './technical-annex.errors';
-import { formatMoney, MONEY_DECIMALS, roundMoney } from './money';
+import {
+  formatMoney,
+  MAX_MONEY_AMOUNT,
+  MONEY_DECIMALS,
+  roundMoney,
+} from './money';
 
 export const TECHNICAL_ANNEX_PURCHASE_TYPES: readonly PurchaseType[] = [
   'COMPRA_INVITACION',
@@ -106,6 +111,11 @@ function normalizeMoneyInput(
   if (roundMoney(parsed) !== parsed) {
     throw new TechnicalAnnexValidationError(
       `${fieldLabel} no puede tener más de ${MONEY_DECIMALS} decimales.`,
+    );
+  }
+  if (parsed > MAX_MONEY_AMOUNT) {
+    throw new TechnicalAnnexValidationError(
+      `${fieldLabel} no puede ser mayor a ${formatMoney(MAX_MONEY_AMOUNT)}.`,
     );
   }
   return roundMoney(parsed);
@@ -287,6 +297,11 @@ export function validateAndComputeTechnicalAnnex(
   const subtotal = normalizeRequiredSubtotal(headerInput.subtotal);
   const iva = normalizeMoneyInput(headerInput.iva, 'El IVA');
   const total = roundMoney(subtotal + iva);
+  if (total > MAX_MONEY_AMOUNT) {
+    throw new TechnicalAnnexValidationError(
+      `El total no puede ser mayor a ${formatMoney(MAX_MONEY_AMOUNT)}.`,
+    );
+  }
 
   return {
     educationalProgram,
@@ -312,7 +327,7 @@ function computeItemsFromProduct(
 
   if (entries.length === 1) {
     const [entry] = entries;
-    let amount = roundMoney(product.quantity * unitPrice);
+    let amount = expectedTotal;
     if (entry.amount !== undefined) {
       const provided = normalizeMoneyInput(entry.amount, 'El importe asignado');
       if (provided <= 0) {
@@ -322,7 +337,7 @@ function computeItemsFromProduct(
       }
       if (provided !== expectedTotal) {
         throw new TechnicalAnnexValidationError(
-          `El importe asignado a la partida ($${formatMoney(provided)}) debe coincidir con su importe estimado ($${formatMoney(expectedTotal)}).`,
+          `El importe asignado a la partida (${formatMoney(provided)}) debe coincidir con su importe estimado (${formatMoney(expectedTotal)}).`,
         );
       }
       amount = provided;
@@ -364,7 +379,7 @@ function computeItemsFromProduct(
 
   if (sum !== expectedTotal) {
     throw new TechnicalAnnexValidationError(
-      `La suma de los importes asignados a la partida ($${formatMoney(sum)}) no coincide con su importe estimado ($${formatMoney(expectedTotal)}).`,
+      `La suma de los importes asignados a la partida (${formatMoney(sum)}) no coincide con su importe estimado (${formatMoney(expectedTotal)}).`,
     );
   }
 

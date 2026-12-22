@@ -6,6 +6,7 @@ import {
 import {
   InvalidFieldError,
   InvalidAmountError,
+  InvalidPurchaseRequestError,
   InvalidPurchaseTypeForActionError,
   InvalidStatusTransitionError,
   ProductItemNotFoundError,
@@ -19,7 +20,7 @@ import {
   FinalSufficiencyDataIncompleteError,
   PurchaseOrderRequiredError,
 } from './purchase-request.errors';
-import { roundMoney } from './money';
+import { formatMoney, MAX_MONEY_AMOUNT, roundMoney } from './money';
 
 export type PurchaseRequestID = string;
 
@@ -470,12 +471,31 @@ export class PurchaseRequest {
     }
     const subtotal = roundMoney(finalSubtotal);
     const iva = roundMoney(finalIva);
+    const total = roundMoney(subtotal + iva);
+    if (subtotal > MAX_MONEY_AMOUNT) {
+      throw new InvalidAmountError(
+        'finalSubtotal',
+        `no puede ser mayor a ${formatMoney(MAX_MONEY_AMOUNT)}`,
+      );
+    }
+    if (iva > MAX_MONEY_AMOUNT) {
+      throw new InvalidAmountError(
+        'finalIva',
+        `no puede ser mayor a ${formatMoney(MAX_MONEY_AMOUNT)}`,
+      );
+    }
+    if (total > MAX_MONEY_AMOUNT) {
+      throw new InvalidAmountError(
+        'totalAmountFinal',
+        `no puede ser mayor a ${formatMoney(MAX_MONEY_AMOUNT)}`,
+      );
+    }
     this._awardedProviderId = providerId;
     this._finalSubtotal = subtotal;
     this._finalIva = iva;
     this._finalRetentionIva = 0;
     this._finalRetentionIsr = 0;
-    this._totalAmountFinal = roundMoney(subtotal + iva);
+    this._totalAmountFinal = total;
   }
   startMarketStudy(): void {
     this.changeStatus('EN_REVISION_RECURSOS');
@@ -605,6 +625,11 @@ export class PurchaseRequest {
 
     // Los montos ya vienen redondeados a 4 decimales: deben cuadrar exacto.
     const total = roundMoney(this._totalAmountEstimated);
+    if (total > MAX_MONEY_AMOUNT) {
+      throw new InvalidPurchaseRequestError(
+        `El importe total estimado no puede ser mayor a ${formatMoney(MAX_MONEY_AMOUNT)}.`,
+      );
+    }
 
     // Productos vs Solicitud Total
     if (sumProducts !== total) {

@@ -1,4 +1,4 @@
-import { formatMoney, MONEY_DECIMALS } from './money';
+import { formatMoney, MAX_MONEY_AMOUNT, MONEY_DECIMALS } from './money';
 import { InvalidPurchaseRequestError } from './purchase-request.errors';
 import { isCalendarDate } from './report-period';
 
@@ -10,8 +10,6 @@ type RaasPaymentMethod = (typeof RAAS_PAYMENT_METHODS)[number];
 
 const RAAS_ENTRY_TEXT_MAX_LENGTH = 255;
 const RAAS_PENALTY_PERCENTAGE_MAX = 100;
-// Importe más alto que cabe en DECIMAL(14,4).
-const RAAS_ENTRY_MAX_AMOUNT = 9999999999.9999;
 // El porcentaje de penalización conserva 2 decimales.
 const PERCENTAGE_DECIMALS = 2;
 
@@ -257,7 +255,7 @@ function parsePaymentMethod(
 }
 
 // Mensaje de cada tipo numérico cuando el valor no es válido.
-const MONEY_RULE = `debe ser un importe entre ${formatMoney(0)} y ${formatMoney(RAAS_ENTRY_MAX_AMOUNT)} con máximo ${MONEY_DECIMALS} decimales.`;
+const MONEY_RULE = `debe ser un importe entre ${formatMoney(0)} y ${formatMoney(MAX_MONEY_AMOUNT)} con máximo ${MONEY_DECIMALS} decimales.`;
 const PERCENTAGE_RULE = `debe ser un porcentaje entre 0 y ${RAAS_PENALTY_PERCENTAGE_MAX} con máximo ${PERCENTAGE_DECIMALS} decimales.`;
 
 function parseAmount(
@@ -316,7 +314,7 @@ function parseFieldValue(
       return parseAmount(
         field,
         value,
-        RAAS_ENTRY_MAX_AMOUNT,
+        MAX_MONEY_AMOUNT,
         MONEY_DECIMALS,
         MONEY_RULE,
       );

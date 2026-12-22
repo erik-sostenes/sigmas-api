@@ -18,7 +18,12 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
-import { MIN_POSITIVE_AMOUNT, MONEY_DECIMALS } from '../../business/money';
+import {
+  formatMoney,
+  MAX_MONEY_AMOUNT,
+  MIN_POSITIVE_AMOUNT,
+  MONEY_DECIMALS,
+} from '../../business/money';
 import {
   MAX_PRODUCT_QUANTITY,
   PRODUCT_DESCRIPTION_MAX_LENGTH,
@@ -69,6 +74,9 @@ export class CreateRequestComponentDto {
   @Min(0, {
     message: 'requestComponents.estimatedAmount debe ser mayor o igual a 0.',
   })
+  @Max(MAX_MONEY_AMOUNT, {
+    message: `requestComponents.estimatedAmount no puede ser mayor a ${formatMoney(MAX_MONEY_AMOUNT)}.`,
+  })
   estimatedAmount: number;
 }
 
@@ -108,6 +116,9 @@ export class CreateProductItemDto {
   )
   @Min(MIN_POSITIVE_AMOUNT, {
     message: 'productItems.estimatedAmount debe ser mayor a 0.',
+  })
+  @Max(MAX_MONEY_AMOUNT, {
+    message: `productItems.estimatedAmount no puede ser mayor a ${formatMoney(MAX_MONEY_AMOUNT)}.`,
   })
   estimatedAmount: number;
 }
@@ -310,6 +321,9 @@ export class SegmentComponentAllocationDto {
   @Min(MIN_POSITIVE_AMOUNT, {
     message: 'estimatedAmount debe ser mayor a 0.',
   })
+  @Max(MAX_MONEY_AMOUNT, {
+    message: `estimatedAmount no puede ser mayor a ${formatMoney(MAX_MONEY_AMOUNT)}.`,
+  })
   estimatedAmount?: number;
 }
 
@@ -353,6 +367,9 @@ export class ComponentFinalAmountDto {
     { message: `finalAmount debe tener máximo ${MONEY_DECIMALS} decimales.` },
   )
   @Min(0, { message: 'finalAmount debe ser mayor o igual a 0.' })
+  @Max(MAX_MONEY_AMOUNT, {
+    message: `finalAmount no puede ser mayor a ${formatMoney(MAX_MONEY_AMOUNT)}.`,
+  })
   finalAmount: number;
 }
 
@@ -375,6 +392,9 @@ export class RegisterFinalAwardDto extends SendToSufficiencyDto {
     { message: `finalSubtotal debe tener máximo ${MONEY_DECIMALS} decimales.` },
   )
   @Min(MIN_POSITIVE_AMOUNT, { message: 'finalSubtotal debe ser mayor a 0.' })
+  @Max(MAX_MONEY_AMOUNT, {
+    message: `finalSubtotal no puede ser mayor a ${formatMoney(MAX_MONEY_AMOUNT)}.`,
+  })
   finalSubtotal: number;
 
   @IsNumber(
@@ -382,6 +402,9 @@ export class RegisterFinalAwardDto extends SendToSufficiencyDto {
     { message: `finalIva debe tener máximo ${MONEY_DECIMALS} decimales.` },
   )
   @Min(0, { message: 'finalIva debe ser mayor o igual a 0.' })
+  @Max(MAX_MONEY_AMOUNT, {
+    message: `finalIva no puede ser mayor a ${formatMoney(MAX_MONEY_AMOUNT)}.`,
+  })
   finalIva: number;
 }
 

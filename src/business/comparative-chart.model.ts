@@ -1,6 +1,11 @@
 import type { PurchaseType } from './purchase-request.model';
 import { ComparativeChartValidationError } from './comparative-chart.errors';
-import { formatMoney, MAX_UNIT_PRICE, roundMoney } from './money';
+import {
+  formatMoney,
+  MAX_MONEY_AMOUNT,
+  MAX_UNIT_PRICE,
+  roundMoney,
+} from './money';
 
 export const EVALUATION_CRITERIA = [
   'PRECIO',
@@ -163,7 +168,17 @@ export function validateAndComputeComparativeChart(
         );
       }
       const totalCost = roundMoney(prod.quantity * roundedUnit);
+      if (totalCost > MAX_MONEY_AMOUNT) {
+        throw new ComparativeChartValidationError(
+          `El proveedor ${position} tiene un costo total de línea mayor a ${formatMoney(MAX_MONEY_AMOUNT)}.`,
+        );
+      }
       subtotal = roundMoney(subtotal + totalCost);
+      if (subtotal > MAX_MONEY_AMOUNT) {
+        throw new ComparativeChartValidationError(
+          `El proveedor ${position} tiene un importe mayor a ${formatMoney(MAX_MONEY_AMOUNT)}.`,
+        );
+      }
       computedItems.push({
         productItemId: prod.id,
         unitCost: roundedUnit,
@@ -190,10 +205,24 @@ export function validateAndComputeComparativeChart(
     const rIva = roundMoney(iva);
     const rRetIva = roundMoney(retentionIva);
     const rRetIsr = roundMoney(retentionIsr);
+    if (
+      rIva > MAX_MONEY_AMOUNT ||
+      rRetIva > MAX_MONEY_AMOUNT ||
+      rRetIsr > MAX_MONEY_AMOUNT
+    ) {
+      throw new ComparativeChartValidationError(
+        `El proveedor ${position} tiene impuestos o retenciones mayores a ${formatMoney(MAX_MONEY_AMOUNT)}.`,
+      );
+    }
     const total = roundMoney(subtotal + rIva - rRetIva - rRetIsr);
     if (total < 0) {
       throw new ComparativeChartValidationError(
         `El proveedor ${position} tiene un total final menor a $0.00.`,
+      );
+    }
+    if (total > MAX_MONEY_AMOUNT) {
+      throw new ComparativeChartValidationError(
+        `El proveedor ${position} tiene un total final mayor a ${formatMoney(MAX_MONEY_AMOUNT)}.`,
       );
     }
 

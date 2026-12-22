@@ -18,7 +18,13 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { MONEY_DECIMALS } from '../../business/money';
+import {
+  formatMoney,
+  MAX_MONEY_AMOUNT,
+  MAX_UNIT_PRICE,
+  MONEY_DECIMALS,
+} from '../../business/money';
+import { ISO_DATE_PATTERN } from '../../business/report-period';
 import {
   CHART_MAX_PROVIDERS,
   CHART_MIN_PROVIDERS,
@@ -75,6 +81,9 @@ export class ChartItemDto {
     { message: `unitCost debe tener máximo ${MONEY_DECIMALS} decimales.` },
   )
   @Min(0, { message: 'unitCost debe ser mayor o igual a 0.' })
+  @Max(MAX_UNIT_PRICE, {
+    message: `unitCost no puede ser mayor a ${formatMoney(MAX_UNIT_PRICE)}.`,
+  })
   unitCost: number | null;
 }
 
@@ -105,6 +114,9 @@ export class ChartColumnDto {
     { message: `iva debe tener máximo ${MONEY_DECIMALS} decimales.` },
   )
   @Min(0, { message: 'iva debe ser mayor o igual a 0.' })
+  @Max(MAX_MONEY_AMOUNT, {
+    message: `iva no puede ser mayor a ${formatMoney(MAX_MONEY_AMOUNT)}.`,
+  })
   iva: number;
 
   @IsOptional()
@@ -113,6 +125,9 @@ export class ChartColumnDto {
     { message: `retentionIva debe tener máximo ${MONEY_DECIMALS} decimales.` },
   )
   @Min(0, { message: 'retentionIva debe ser mayor o igual a 0.' })
+  @Max(MAX_MONEY_AMOUNT, {
+    message: `retentionIva no puede ser mayor a ${formatMoney(MAX_MONEY_AMOUNT)}.`,
+  })
   retentionIva?: number = 0;
 
   @IsOptional()
@@ -121,6 +136,9 @@ export class ChartColumnDto {
     { message: `retentionIsr debe tener máximo ${MONEY_DECIMALS} decimales.` },
   )
   @Min(0, { message: 'retentionIsr debe ser mayor o igual a 0.' })
+  @Max(MAX_MONEY_AMOUNT, {
+    message: `retentionIsr no puede ser mayor a ${formatMoney(MAX_MONEY_AMOUNT)}.`,
+  })
   retentionIsr?: number = 0;
 
   @IsArray({ message: 'items debe ser un arreglo.' })
@@ -139,9 +157,13 @@ export class ChartColumnDto {
 
 export class UpdateComparativeChartDto {
   @IsOptional()
-  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+  @Matches(ISO_DATE_PATTERN, {
     message: 'chartDate debe tener formato YYYY-MM-DD.',
   })
+  @IsDateString(
+    { strict: true },
+    { message: 'chartDate debe ser una fecha válida.' },
+  )
   chartDate?: string;
 
   @IsOptional()
@@ -154,9 +176,12 @@ export class UpdateComparativeChartDto {
 
   @IsOptional()
   @ValidateIf((o: UpdateComparativeChartDto) => o.deliveryDate !== null)
+  @Matches(ISO_DATE_PATTERN, {
+    message: 'deliveryDate debe tener formato YYYY-MM-DD.',
+  })
   @IsDateString(
-    {},
-    { message: 'deliveryDate debe ser una fecha válida YYYY-MM-DD.' },
+    { strict: true },
+    { message: 'deliveryDate debe ser una fecha válida.' },
   )
   deliveryDate?: string | null;
 

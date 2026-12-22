@@ -5,7 +5,12 @@ import {
   InvalidPurchaseRequestError,
   FinalAmountNotAllowedOnCreateError,
 } from './purchase-request.errors';
-import { formatMoney, MAX_UNIT_PRICE, roundMoney } from './money';
+import {
+  formatMoney,
+  MAX_MONEY_AMOUNT,
+  MAX_UNIT_PRICE,
+  roundMoney,
+} from './money';
 
 export type ProductItemID = string;
 
@@ -92,6 +97,12 @@ export class ProductItem {
         'el importe del producto no puede ser 0',
       );
     }
+    if (props.estimatedAmount > MAX_MONEY_AMOUNT) {
+      throw new InvalidAmountError(
+        'estimatedAmount',
+        `no puede ser mayor a ${formatMoney(MAX_MONEY_AMOUNT)}`,
+      );
+    }
 
     // La solicitud no guarda el precio unitario: se valida con cantidad × precio máximo.
     if (props.estimatedAmount > roundMoney(props.quantity * MAX_UNIT_PRICE)) {
@@ -120,6 +131,12 @@ export class ProductItem {
 
   updateFinalAmount(newAmount: number): void {
     assertNonNegative(newAmount, 'finalAmount');
+    if (newAmount > MAX_MONEY_AMOUNT) {
+      throw new InvalidAmountError(
+        'finalAmount',
+        `no puede ser mayor a ${formatMoney(MAX_MONEY_AMOUNT)}`,
+      );
+    }
     this._finalAmount = newAmount;
   }
 }

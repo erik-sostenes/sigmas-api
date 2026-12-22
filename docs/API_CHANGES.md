@@ -57,6 +57,7 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 | `POST .../resources/:id/send-to-sufficiency` y `POST .../review/:id/finalize` | ✅ | Validación nueva (22-dic). No se envía a Suficiencia si el ganador del cuadro no cotizó todos los artículos o su total es $0.00 (`409`); finalizar revisa la orden de compra dentro del bloqueo |
 | `GET /api/v1/comparative-charts` | ✅ | Cambio (22-dic). `data[].purchaseType` ahora puede ser `null` cuando el cuadro pertenece a un subfolio segmentado aún sin clasificar |
 | `POST .../resources/:id/segment` | ✅ | La segmentación protege las distribuciones de las partidas que permanecen en el folio original y conserva las aprobaciones vigentes del subfolio. |
+| Todos los importes y `POST`/`PUT /api/v1/comparative-charts` | ✅ | Validación nueva (22-dic). Tope general `MAX_MONEY_AMOUNT` (`$9,999,999,999.9999`), fechas estrictas `YYYY-MM-DD` en Cuadro Comparativo e `IMPORTE` exacto en Anexo Técnico (`AT-15`) |
 
 ---
 
@@ -1843,3 +1844,20 @@ La interfaz debe mostrar el mensaje del servidor y permitir corregir `originalCo
 - **`POST /api/v1/purchase-requests/review/:id/finalize`:** la existencia de la orden de compra se revisa dentro del bloqueo de la solicitud. Si no existe, sigue respondiendo `409 PurchaseOrderRequiredError`.
 
 **Qué hacer en el front (`sigmas`):** nada obligatorio; el diálogo de envío ya muestra el mensaje del error. Opcional: avisar en el cuadro comparativo cuando el ganador tenga artículos sin cotizar.
+
+---
+
+## ✅ Topes monetarios `DECIMAL(14,4)`, fechas de Cuadro Comparativo y precisión de Anexo Técnico
+
+**Por qué:** auditoría del 22-dic (hallazgos 1.6, 2.10, 2.11, 3.1 y 3.6). Ningún DTO ni input (fuera del RAAS) topaba importes al máximo de `DECIMAL(14,4)`, `chartDate`/`deliveryDate` del Cuadro Comparativo aceptaban fechas imposibles que provocaban `500` en MariaDB, el Anexo Técnico perdía `$0.0001` en divisiones inexactas de una sola fila y `amountInWords` fallaba con medios centavos o montos `>= 1,000,000,000`.
+
+### Qué cambia
+
+- **Tope monetario (`MAX_MONEY_AMOUNT = 9999999999.9999`):** los DTOs y modelos de Solicitudes, Segmentación, Registro Final, Cuadro Comparativo, Anexo Técnico y RAAS rechazan con `400` cualquier importe o total mayor a `$9,999,999,999.9999` (`unitCost` del Cuadro mantiene su tope `MAX_UNIT_PRICE = $999,999.9999`).
+- **Cuadro Comparativo (`POST`/`PUT /api/v1/comparative-charts`):** `chartDate` y `deliveryDate` ahora exigen formato exacto `YYYY-MM-DD` y fecha de calendario real (`400` si no cumplen).
+- **Anexo Técnico (`AT-15`):** cuando una partida va en una sola fila, `IMPORTE` conserva `product_items.estimated_amount` exacto (ya no `roundMoney(cantidad × P.U.)`).
+- **`amountInWords`:** calcula centavos desde unidades enteras (`MONEY_UNITS_PER_PESO`) y soporta montos en miles de millones.
+- **Mensajes de error:** se elimina el doble `$$` en los mensajes de Anexo Técnico y Segmentación.
+- Sin cambios en la base de datos.
+
+**Qué hacer en el front (`sigmas`):** limitar a 10 enteros (`MONEY_MAX_INTEGER_DIGITS = 10`) los `DecimalInput` monetarios, validar `MAX_MONEY_AMOUNT` en el Anexo Técnico, usar `item.estimatedAmount` en `TechnicalAnnexItemsTable`, agregar `maxLength={2000}` a la justificación en `AwardSummaryCard` y redondear centavos desde `toMoneyUnits` en `amountInWords.js`.
