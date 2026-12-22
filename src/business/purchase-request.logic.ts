@@ -138,6 +138,7 @@ export class PurchaseRequestLogic implements PurchaseRequestLogicI {
         inbox === 'resources' ? filters.excludeFinalized : undefined,
       prioritizeUnclassified:
         inbox === 'resources' ? filters.prioritizeUnclassified : undefined,
+      prioritizePending: inbox === 'leader' || inbox === 'sufficiency',
       statusGroup: filters.statusGroup
         ? INBOX_STAGES[inbox][filters.statusGroup]
         : undefined,

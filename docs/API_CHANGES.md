@@ -51,6 +51,7 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 | `GET .../review`, `POST .../resources/:id/register-final`, `POST .../review/:id/{authorize-purchase-order,finalize}` y `GET .../review/:id/reverse` | ✅ | Cambio (21-dic). Servicios Administrativos ve las 4 modalidades; Mostrador, Invitación y Licitación pasan a `APRUEBA_SUFICIENCIA` y se finalizan directo sin orden de compra |
 | `GET /api/v1/purchase-requests/resources` | ✅ | Cambio (21-dic). Nuevos query params opcionales `excludeFinalized=true` y `prioritizeUnclassified=true` para el Panel principal de RMyS |
 | `POST`/`PUT /api/v1/technical-annexes` | ✅ | Cambio (21-dic). `itemAssignments[]` acepta `amount?` y permite dividir una partida en varias distribuciones (cuadrando exacto contra `estimatedAmount`); ya no bloquea cuando hay más distribuciones que partidas |
+| `PurchaseRequestView.technicalAnnex` y `POST`/`PUT /api/v1/technical-annexes` | ✅ | Cambio (22-dic). Se descarta el Anexo Técnico en `COMPRA_ADJ_DIRECTA` (solo Invitación y Licitación). `technicalAnnex` ahora incluye `subtotal`, `iva`, `total` y `hasSegmentedItems` |
 
 ---
 
@@ -1726,3 +1727,32 @@ La orden solo existe en Adjudicación directa, que siempre tiene Cuadro Comparat
 **Qué hacer en el front (`sigmas`):**
 - Quitar el bloqueo de menos partidas que distribuciones en `ResourcesWorkflowSection.jsx` y `TechnicalAnnexPage.jsx`.
 - Permitir dividir una partida entre varias distribuciones en `TechnicalAnnexItemsTable.jsx` y `TechnicalAnnexPage.jsx` capturando el importe por distribución y enviando `amount` en `itemAssignments[]`.
+
+---
+
+## ✅ Anexo Técnico solo en Invitación/Licitación y totales en `PurchaseRequestView` (22-dic)
+
+**Por qué:** el cliente confirmó que el Anexo Técnico no aplica en Adjudicación Directa y que sus montos son independientes de la solicitud y del registro final de proveedor (solo se muestran como referencia visual). Ver `BUSINESS_RULES.md`, secciones 5 y 11 (`AT-01`, `AT-05`).
+
+### Qué cambia
+
+- **`TECHNICAL_ANNEX_PURCHASE_TYPES` (`POST /api/v1/technical-annexes`):** se elimina `COMPRA_ADJ_DIRECTA`. El Anexo Técnico solo se permite en `COMPRA_INVITACION` y `COMPRA_LICITACION` (en cualquier otra modalidad responde `409 TechnicalAnnexRequestInvalidError`).
+- **`PurchaseRequestView.technicalAnnex` (todas las bandejas y detalles):** además de `id` y `updatedAt`, ahora incluye:
+  ```json
+  {
+    "id": "uuid",
+    "subtotal": 491.3793,
+    "iva": 78.6207,
+    "total": 570,
+    "hasSegmentedItems": false,
+    "updatedAt": "2026-12-21T22:37:00.000Z"
+  }
+  ```
+  - `hasSegmentedItems`: `true` si el anexo contiene alguna partida que posteriormente se movió a un subfolio por segmentación.
+- **Sin cambios en la base de datos.**
+
+**Qué hacer en el front (`sigmas`):**
+- Agregar `subtotal`, `iva`, `total` y `hasSegmentedItems` al esquema `technicalAnnex` en `src/features/solicitudes/schemas/purchaseRequest.js`.
+- Quitar `COMPRA_ADJ_DIRECTA` de `TECHNICAL_ANNEX_PURCHASE_TYPES` en `technicalAnnexUtils.js`, ocultar el botón de Anexo Técnico en Adjudicación Directa dentro de `ResourcesWorkflowSection.jsx` y limpiar la lógica de Cuadro Comparativo en `TechnicalAnnexPage.jsx`.
+- En la bandeja **Licitaciones e invitaciones** (`PurchaseRequests.jsx` / `purchaseRequestViews.js`), mostrar las 3 columnas: `Importe estimado`, `Anexo técnico` e `Importe final`.
+- En `SendToSufficiencyDialog.jsx`, mantener los campos vacíos (sin precargar) y mostrar los montos del Anexo Técnico únicamente como texto de referencia junto a `Total estimado`, advirtiendo si `hasSegmentedItems` es `true`.

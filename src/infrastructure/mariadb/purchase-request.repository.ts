@@ -244,6 +244,10 @@ type DatabaseInboxRow = {
   comparative_chart_updated_at: Date | null;
   has_purchase_order: number | boolean;
   technical_annex_id: string | null;
+  technical_annex_subtotal: string | number | null;
+  technical_annex_iva: string | number | null;
+  technical_annex_total: string | number | null;
+  technical_annex_has_segmented_items: number | boolean;
   technical_annex_updated_at: Date | null;
   created_at: Date;
   updated_at: Date;
@@ -507,15 +511,23 @@ export class PurchaseRequestRepository
       query.stages,
       query.viewerId,
     );
-    const orderBy = query.prioritizeUnclassified
-      ? "(pr.status = 'AUTORIZA_SUFICIENCIA' AND pr.purchase_type IS NULL) DESC, pr.request_year DESC, pr.request_number DESC, pr.segment_number ASC"
-      : 'pr.request_year DESC, pr.request_number DESC, pr.segment_number ASC';
+    const defaultOrder =
+      'pr.request_year DESC, pr.request_number DESC, pr.segment_number ASC';
+    let orderBy = defaultOrder;
+    let orderParams: unknown[] = [];
+    if (query.prioritizeUnclassified) {
+      orderBy = `(pr.status = 'AUTORIZA_SUFICIENCIA' AND pr.purchase_type IS NULL) DESC, ${defaultOrder}`;
+    } else if (query.prioritizePending) {
+      const pending = this.buildStatusGroupSql(query.stages.por_validar);
+      orderBy = `(${pending.sql}) DESC, ${defaultOrder}`;
+      orderParams = pending.params;
+    }
     const rows = (await this.execute(
       `${select.sql}
        WHERE ${whereSql}
        ORDER BY ${orderBy}
        LIMIT ? OFFSET ?`,
-      [...select.params, ...params, query.limit, offset],
+      [...select.params, ...params, ...orderParams, query.limit, offset],
     )) as DatabaseInboxRow[];
 
     return {
@@ -1557,6 +1569,14 @@ export class PurchaseRequestRepository
          ccp_prov.name AS comparative_chart_awarded_provider_name,
          cc.updated_at AS comparative_chart_updated_at,
          ta.id AS technical_annex_id,
+         ta.subtotal AS technical_annex_subtotal,
+         ta.iva AS technical_annex_iva,
+         ta.total AS technical_annex_total,
+         EXISTS (SELECT 1
+                 FROM technical_annex_items tai
+                 INNER JOIN product_items tapi ON tapi.id = tai.product_item_id
+                 WHERE tai.technical_annex_id = ta.id
+                   AND tapi.purchase_request_id <> pr.id) AS technical_annex_has_segmented_items,
          ta.updated_at AS technical_annex_updated_at,
          EXISTS (SELECT 1 FROM purchase_orders po
                  WHERE po.purchase_request_id = pr.id) AS has_purchase_order,
@@ -1685,6 +1705,12 @@ export class PurchaseRequestRepository
         row.technical_annex_id && row.technical_annex_updated_at
           ? {
               id: row.technical_annex_id,
+              subtotal: Number(row.technical_annex_subtotal ?? 0),
+              iva: Number(row.technical_annex_iva ?? 0),
+              total: Number(row.technical_annex_total ?? 0),
+              hasSegmentedItems: Boolean(
+                Number(row.technical_annex_has_segmented_items),
+              ),
               updatedAt: row.technical_annex_updated_at,
             }
           : null,

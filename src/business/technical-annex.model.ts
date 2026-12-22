@@ -3,7 +3,6 @@ import { TechnicalAnnexValidationError } from './technical-annex.errors';
 import { formatMoney, MONEY_DECIMALS, roundMoney } from './money';
 
 export const TECHNICAL_ANNEX_PURCHASE_TYPES: readonly PurchaseType[] = [
-  'COMPRA_ADJ_DIRECTA',
   'COMPRA_INVITACION',
   'COMPRA_LICITACION',
 ];

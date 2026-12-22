@@ -115,6 +115,10 @@ export interface ComparativeChartSummaryView {
 
 export interface TechnicalAnnexSummaryView {
   id: string;
+  subtotal: number;
+  iva: number;
+  total: number;
+  hasSegmentedItems: boolean;
   updatedAt: Date;
 }
 
@@ -211,6 +215,7 @@ export interface ListInboxRepoQuery extends Omit<InboxFilters, 'statusGroup'> {
   // Etapas de la bandeja: para calcular statusGroup de cada solicitud.
   stages: Record<StatusGroup, StatusGroupCondition>;
   statusGroup?: StatusGroupCondition;
+  prioritizePending?: boolean;
 }
 
 // Cuántas solicitudes hay en la bandeja y en cada etapa (para las pestañas).
