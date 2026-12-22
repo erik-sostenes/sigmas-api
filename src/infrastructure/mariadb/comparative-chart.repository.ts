@@ -226,7 +226,7 @@ export class ComparativeChartRepository
       requestNumber: Number(row.request_number),
       segmentNumber: Number(row.segment_number ?? 0),
       folio: String(row.folio),
-      purchaseType: row.purchase_type as PurchaseType,
+      purchaseType: (row.purchase_type as PurchaseType | null) ?? null,
       requestStatus: row.request_status as RequestStatus,
       statusGroup: row.status_group as StatusGroup,
       highestScore: Number(row.highest_score),

@@ -18,7 +18,7 @@ export interface ComparativeChartSummaryItem {
   requestNumber: number;
   segmentNumber: number;
   folio: string;
-  purchaseType: PurchaseType;
+  purchaseType: PurchaseType | null;
   requestStatus: RequestStatus;
   statusGroup: StatusGroup;
   highestScore: number;
