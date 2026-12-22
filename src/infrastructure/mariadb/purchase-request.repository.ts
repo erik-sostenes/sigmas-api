@@ -60,8 +60,10 @@ import {
 import {
   foreignKeyColumn,
   foreignKeyConstraint,
+  isDeadlock,
   isDuplicateEntry,
   isForeignKeyViolation,
+  LockTimeoutError,
 } from './mariadb.errors';
 import {
   REVIEW_PENDING_STATUSES,
@@ -278,6 +280,10 @@ const RESOURCES_VISIBLE_STATUSES: readonly RequestStatus[] = [
   'FINALIZADA',
 ];
 
+const FOLIO_LOCK = { name: 'purchase_request_folio', timeoutSeconds: 5 };
+const MAX_FOLIO_ATTEMPTS = 3;
+class FolioConflictError extends Error {}
+
 const ANNEX_DISTRIBUTION_REQUIRED =
   'una distribución con partidas en el anexo técnico debe conservarse en al menos uno de los folios.';
 const ORIGINAL_DISTRIBUTION_REQUIRED =
@@ -311,22 +317,42 @@ export class PurchaseRequestRepository
       throw new PurchaseRequestAlreadyPersistedError();
     }
 
-    return this.withTransaction(async (tx) => {
-      const id = await this.insertPurchaseRequest(tx, request);
-
-      await this.insertPurchaseRequestIsos(tx, id, request.isoIds);
-
-      for (const component of request.requestComponents) {
-        await this.insertRequestComponent(tx, id, component);
+    for (let attempt = 1; attempt <= MAX_FOLIO_ATTEMPTS; attempt++) {
+      try {
+        return await this.withTransaction(
+          (tx) => this.saveNewRequest(tx, request),
+          FOLIO_LOCK,
+        );
+      } catch (error) {
+        if (
+          !(error instanceof FolioConflictError) &&
+          !(error instanceof LockTimeoutError) &&
+          !isDeadlock(error)
+        ) {
+          throw error;
+        }
       }
+    }
+    throw new PurchaseRequestNotCreatedError();
+  }
 
-      // position conserva el orden en que el solicitante capturó los productos
-      for (const [position, item] of request.productItems.entries()) {
-        await this.insertProductItem(tx, id, item, position);
-      }
+  private async saveNewRequest(
+    tx: Tx,
+    request: PurchaseRequest,
+  ): Promise<PurchaseRequestID> {
+    const id = await this.insertPurchaseRequest(tx, request);
+    await this.insertPurchaseRequestIsos(tx, id, request.isoIds);
 
-      return id;
-    });
+    for (const component of request.requestComponents) {
+      await this.insertRequestComponent(tx, id, component);
+    }
+
+    // position conserva el orden en que el solicitante capturó los productos
+    for (const [position, item] of request.productItems.entries()) {
+      await this.insertProductItem(tx, id, item, position);
+    }
+
+    return id;
   }
 
   async resubmitWithLock(
@@ -1707,22 +1733,25 @@ export class PurchaseRequestRepository
   // Validations & Inserts
   // ==========================================
 
-  // Siguiente número de solicitud del año en curso; se reinicia cada año. El
-  // bloqueo evita que dos solicitudes simultáneas tomen el mismo número.
-  private async nextRequestNumber(
-    tx: Tx,
-  ): Promise<{ requestYear: number; requestNumber: number }> {
+  // La sesión ya tiene el bloqueo, incluso si aún no hay filas en el año.
+  // Usar el mismo instante para el año y el alta evita cruzar la medianoche.
+  private async nextRequestNumber(tx: Tx): Promise<{
+    requestYear: number;
+    requestNumber: number;
+    createdAt: string;
+  }> {
     const rows = await this.executeOn(
       tx,
-      `SELECT YEAR(CURRENT_DATE) AS request_year,
+      `SELECT CAST(CURRENT_TIMESTAMP AS CHAR) AS created_at,
+              YEAR(CURRENT_DATE) AS request_year,
               COALESCE(MAX(request_number), 0) + 1 AS request_number
        FROM purchase_requests
-       WHERE request_year = YEAR(CURRENT_DATE)
-       FOR UPDATE`,
+       WHERE request_year = YEAR(CURRENT_DATE)`,
     );
     return {
       requestYear: Number(rows[0].request_year),
       requestNumber: Number(rows[0].request_number),
+      createdAt: String(rows[0].created_at),
     };
   }
 
@@ -1730,22 +1759,24 @@ export class PurchaseRequestRepository
     tx: Tx,
     request: PurchaseRequest,
   ): Promise<PurchaseRequestID> {
-    const { requestYear, requestNumber } = await this.nextRequestNumber(tx);
+    const { requestYear, requestNumber, createdAt } =
+      await this.nextRequestNumber(tx);
     let rows: Row[];
 
     try {
       rows = await this.executeOn(
         tx,
         `INSERT INTO purchase_requests
-   (request_year, request_number, requested_by, department_id, status,
+   (request_year, request_number, created_at, requested_by, department_id, status,
     purchase_type, justification, total_amount_estimated, total_amount_final)
-      SELECT ?, ?, u.id, u.department_id, ?, ?, ?, ?, ?
+      SELECT ?, ?, ?, u.id, u.department_id, ?, ?, ?, ?, ?
        FROM users u
          WHERE u.id = ?
            RETURNING id`,
         [
           requestYear,
           requestNumber,
+          createdAt,
           request.status,
           request.purchaseType,
           request.justification,
@@ -1755,6 +1786,8 @@ export class PurchaseRequestRepository
         ],
       );
     } catch (error) {
+      if (isDuplicateEntry(error)) throw new FolioConflictError();
+      if (isDeadlock(error)) throw error;
       if (isForeignKeyViolation(error)) {
         const col = foreignKeyColumn(error);
         if (col === 'requested_by') {
