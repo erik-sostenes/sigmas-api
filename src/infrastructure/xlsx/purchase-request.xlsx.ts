@@ -74,12 +74,15 @@ export class PurchaseRequestXlsx {
       COLUMN_WIDTHS,
       'portrait',
     );
+    // La página 1 se imprime y se firma en una sola hoja; el reverso va atrás.
+    sheet.pageSetup.fitToHeight = 1;
 
     let row = addPlaceholder(sheet, 1, HEADER_PLACEHOLDER_TEXT) + 1;
     row = this.writeFolio(sheet, row, form) + 1;
     row = this.writeHeaderData(sheet, row, form) + 1;
     row = this.writeLines(sheet, row, form);
     row = this.writeTotals(sheet, row, form) + 1;
+    row = this.writeIsos(sheet, row, form) + 1;
     row = this.writeJustification(sheet, row, form) + 1;
     this.writeSignatures(sheet, row, form);
 
@@ -245,6 +248,29 @@ export class PurchaseRequestXlsx {
       });
     });
     return row + TOTAL_LINES.length;
+  }
+
+  // Normas ISO, una por renglón, arriba de la justificación (decisión 22-dic).
+  private writeIsos(sheet: Worksheet, row: number, form: RequestForm): number {
+    setCell(sheet, {
+      row,
+      col: 1,
+      toCol: LAST_COL,
+      value: 'NORMAS ISO:',
+      bold: true,
+    });
+    form.isos.forEach((iso, index) => {
+      setCell(sheet, {
+        row: row + 1 + index,
+        col: 1,
+        toCol: LAST_COL,
+        value: iso,
+        horizontal: 'left',
+      });
+    });
+    const lastRow = row + form.isos.length;
+    outlineRange(sheet, { row, col: 1, toRow: lastRow, toCol: LAST_COL });
+    return lastRow + 1;
   }
 
   // Campo 21.

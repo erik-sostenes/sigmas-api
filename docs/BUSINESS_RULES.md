@@ -663,6 +663,7 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 - Servicios Administrativos consulta la página 1, la orden y el reverso con sus propias rutas (`review/:id/form`, `review/:id/purchase-order` y `review/:id/reverse`). La orden y el reverso aparecen cuando Recursos Materiales genera la orden.
 - Ningún archivo incluye logos ni encabezado institucional: dejan un bloque marcado para pegarlos.
 - El solicitante ve la página 1 en una vista previa antes de descargarla. La vista previa y el Excel salen de los mismos datos (`buildRequestForm`), con la cabecera en mayúsculas como el formato impreso.
+- La página 1 imprime las normas ISO de la solicitud en un recuadro `NORMAS ISO:` (una por renglón) arriba de la justificación, aunque el formato oficial no tenga un campo numerado para ellas (decisión 22-dic).
 - La Solicitud (página 1) lleva los 6 recuadros de firma del formato con su cargo; el sistema precarga el nombre del solicitante y del líder de la actividad (con varias filas, el de la primera), y los demás se escriben en el Excel. El Cuadro Comparativo, el Anexo, la Orden de compra y el Reporte de Evaluación a Proveedores conservan el bloque para pegar firmas.
 
 ## 15. Orden de compra

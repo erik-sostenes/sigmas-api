@@ -21,6 +21,8 @@ export interface RequestForm {
   items: RequestFormItem[];
   // Campos 16 a 20.
   totals: PurchaseOrderTotals;
+  // Normas ISO de la solicitud, en su recuadro arriba de la justificación (decisión 22-dic).
+  isos: string[];
   // Campo 21.
   justification: string;
   // Campos 22 a 27, en dos filas de tres recuadros.
@@ -101,6 +103,7 @@ export function buildRequestForm(request: PurchaseRequestView): RequestForm {
       retentionIsr: request.finalRetentionIsr,
       total: request.totalAmountFinal,
     },
+    isos: request.isos.map((iso) => iso.name),
     justification: request.justification,
     signatures: SIGNATURE_ROWS.map((row) =>
       row.map(({ title, position, signer }) => ({

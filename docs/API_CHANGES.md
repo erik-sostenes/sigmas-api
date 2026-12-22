@@ -52,6 +52,7 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 | `GET /api/v1/purchase-requests/resources` | ✅ | Cambio (21-dic). Nuevos query params opcionales `excludeFinalized=true` y `prioritizeUnclassified=true` para el Panel principal de RMyS |
 | `POST`/`PUT /api/v1/technical-annexes` | ✅ | Cambio (21-dic). `itemAssignments[]` acepta `amount?` y permite dividir una partida en varias distribuciones (cuadrando exacto contra `estimatedAmount`); ya no bloquea cuando hay más distribuciones que partidas |
 | `PurchaseRequestView.technicalAnnex` y `POST`/`PUT /api/v1/technical-annexes` | ✅ | Cambio (22-dic). Se descarta el Anexo Técnico en `COMPRA_ADJ_DIRECTA` (solo Invitación y Licitación). `technicalAnnex` ahora incluye `subtotal`, `iva`, `total` y `hasSegmentedItems` |
+| `GET .../mine/:id/form`, `/mine/:id/xlsx` y `GET .../review/:id/form` | ✅ | Cambio (22-dic). La página 1 incluye `isos` (nombres de las normas ISO) y el Excel las imprime en un recuadro arriba de la justificación |
 
 ---
 
@@ -1756,3 +1757,18 @@ La orden solo existe en Adjudicación directa, que siempre tiene Cuadro Comparat
 - Quitar `COMPRA_ADJ_DIRECTA` de `TECHNICAL_ANNEX_PURCHASE_TYPES` en `technicalAnnexUtils.js`, ocultar el botón de Anexo Técnico en Adjudicación Directa dentro de `ResourcesWorkflowSection.jsx` y limpiar la lógica de Cuadro Comparativo en `TechnicalAnnexPage.jsx`.
 - En la bandeja **Licitaciones e invitaciones** (`PurchaseRequests.jsx` / `purchaseRequestViews.js`), mostrar las 3 columnas: `Importe estimado`, `Anexo técnico` e `Importe final`.
 - En `SendToSufficiencyDialog.jsx`, mantener los campos vacíos (sin precargar) y mostrar los montos del Anexo Técnico únicamente como texto de referencia junto a `Total estimado`, advirtiendo si `hasSegmentedItems` es `true`.
+
+---
+
+## ✅ Normas ISO en la Solicitud (página 1)
+
+**Por qué:** las normas ISO son parte de la solicitud, pero la página 1 no las imprimía porque el formato oficial no tiene un campo numerado para ellas. Decisión 22-dic: van en un recuadro propio arriba de la justificación.
+
+### Qué cambia
+
+- **`GET /api/v1/purchase-requests/mine/:id/form` y `GET /api/v1/purchase-requests/review/:id/form`:** la respuesta agrega `isos`, un arreglo con los nombres de las normas ISO de la solicitud (por ejemplo, `["ISO 9001:2015 Gestión de la Calidad"]`).
+- **`GET /api/v1/purchase-requests/mine/:id/xlsx`:** entre los totales y la justificación se imprime el recuadro `NORMAS ISO:` con una norma por renglón.
+- El Excel de la página 1 se ajusta a una sola hoja al imprimir (`fitToHeight = 1`), porque se firma en una hoja y el reverso va atrás.
+- Sin cambios en permisos, estados ni errores.
+
+**Qué hacer en el front (`sigmas`):** en la vista previa de la página 1, mostrar el recuadro `NORMAS ISO:` con `isos` (una por renglón) arriba de `JUSTIFICACIÓN:`, y agregar `isos` al esquema de la respuesta.
