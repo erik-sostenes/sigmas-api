@@ -21,11 +21,13 @@ import { Transform, Type } from 'class-transformer';
 import {
   formatMoney,
   MAX_MONEY_AMOUNT,
+  MAX_UNIT_PRICE,
   MIN_POSITIVE_AMOUNT,
   MONEY_DECIMALS,
 } from '../../business/money';
 import {
   MAX_PRODUCT_QUANTITY,
+  QUANTITY_DECIMALS,
   PRODUCT_DESCRIPTION_MAX_LENGTH,
 } from '../../business/product-item.model';
 import {
@@ -92,8 +94,10 @@ export class CreateProductItemDto {
   measurementUnitId: number;
 
   @IsNumber(
-    { maxDecimalPlaces: 2 },
-    { message: 'productItems.quantity debe tener máximo 2 decimales.' },
+    { maxDecimalPlaces: QUANTITY_DECIMALS },
+    {
+      message: `productItems.quantity debe tener máximo ${QUANTITY_DECIMALS} decimales.`,
+    },
   )
   @Min(0.01, { message: 'productItems.quantity debe ser mayor a 0.' })
   @Max(MAX_PRODUCT_QUANTITY, {
@@ -111,11 +115,25 @@ export class CreateProductItemDto {
   @IsNumber(
     { maxDecimalPlaces: MONEY_DECIMALS },
     {
+      message: `productItems.estimatedUnitPrice es obligatorio y admite hasta ${MONEY_DECIMALS} decimales.`,
+    },
+  )
+  @Min(MIN_POSITIVE_AMOUNT, {
+    message: 'productItems.estimatedUnitPrice debe ser mayor a 0.',
+  })
+  @Max(MAX_UNIT_PRICE, {
+    message: `productItems.estimatedUnitPrice no puede ser mayor a ${formatMoney(MAX_UNIT_PRICE)}.`,
+  })
+  estimatedUnitPrice: number;
+
+  @IsNumber(
+    { maxDecimalPlaces: MONEY_DECIMALS },
+    {
       message: `productItems.estimatedAmount debe tener máximo ${MONEY_DECIMALS} decimales.`,
     },
   )
   @Min(MIN_POSITIVE_AMOUNT, {
-    message: 'productItems.estimatedAmount debe ser mayor a 0.',
+    message: `productItems.estimatedAmount debe ser mayor a 0 al redondear a ${MONEY_DECIMALS} decimales.`,
   })
   @Max(MAX_MONEY_AMOUNT, {
     message: `productItems.estimatedAmount no puede ser mayor a ${formatMoney(MAX_MONEY_AMOUNT)}.`,
@@ -316,7 +334,9 @@ export class SegmentComponentAllocationDto {
   @IsOptional()
   @IsNumber(
     { maxDecimalPlaces: MONEY_DECIMALS },
-    { message: `estimatedAmount debe tener máximo ${MONEY_DECIMALS} decimales.` },
+    {
+      message: `estimatedAmount debe tener máximo ${MONEY_DECIMALS} decimales.`,
+    },
   )
   @Min(MIN_POSITIVE_AMOUNT, {
     message: 'estimatedAmount debe ser mayor a 0.',
@@ -340,7 +360,8 @@ export class SegmentPurchaseRequestDto {
   @IsOptional()
   @IsArray({ message: 'originalComponents debe ser un arreglo.' })
   @ArrayMinSize(1, {
-    message: 'Debes seleccionar al menos una distribución para la solicitud original.',
+    message:
+      'Debes seleccionar al menos una distribución para la solicitud original.',
   })
   @ValidateNested({ each: true })
   @Type(() => SegmentComponentAllocationDto)

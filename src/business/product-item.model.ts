@@ -9,13 +9,26 @@ import {
   formatMoney,
   MAX_MONEY_AMOUNT,
   MAX_UNIT_PRICE,
-  roundMoney,
+  MONEY_DECIMALS,
+  MONEY_UNITS_PER_PESO,
 } from './money';
 
 export type ProductItemID = string;
 
 export const PRODUCT_DESCRIPTION_MAX_LENGTH = 5000;
 export const MAX_PRODUCT_QUANTITY = 99999.99;
+export const QUANTITY_DECIMALS = 2;
+
+// Multiplicar en enteros mantiene exactos los medios pasos, incluso en el
+// límite de DECIMAL(14,4). Los dos factores son positivos.
+function calculateEstimatedAmount(quantity: number, unitPrice: number): number {
+  const scale = 10 ** QUANTITY_DECIMALS;
+  const units =
+    BigInt(Math.round(quantity * scale)) *
+    BigInt(Math.round(unitPrice * MONEY_UNITS_PER_PESO));
+  const rounded = (units + BigInt(scale / 2)) / BigInt(scale);
+  return Number(rounded) / MONEY_UNITS_PER_PESO;
+}
 
 export type ProductItemProps = {
   id?: ProductItemID;
@@ -24,6 +37,7 @@ export type ProductItemProps = {
   measurementUnitId: number;
   quantity: number;
   description: string;
+  estimatedUnitPrice: number;
   estimatedAmount: number;
   finalAmount?: number;
 };
@@ -66,6 +80,7 @@ export class ProductItem {
   readonly measurementUnitId: number;
   readonly quantity: number;
   readonly description: string;
+  readonly estimatedUnitPrice: number;
   readonly estimatedAmount: number;
   private _finalAmount: number;
 
@@ -76,6 +91,7 @@ export class ProductItem {
     this.measurementUnitId = props.measurementUnitId;
     this.quantity = props.quantity;
     this.description = props.description;
+    this.estimatedUnitPrice = props.estimatedUnitPrice;
     this.estimatedAmount = props.estimatedAmount;
     this._finalAmount = props.finalAmount ?? 0;
   }
@@ -91,23 +107,43 @@ export class ProductItem {
       );
     }
     assertNonEmpty(props.description, 'description');
-    if (props.estimatedAmount <= 0) {
+    assertPositiveNumber(props.estimatedUnitPrice, 'estimatedUnitPrice');
+    if (props.estimatedUnitPrice > MAX_UNIT_PRICE) {
       throw new InvalidAmountError(
-        'estimatedAmount',
-        'el importe del producto no puede ser 0',
+        'estimatedUnitPrice',
+        `no puede ser mayor a ${formatMoney(MAX_UNIT_PRICE)}`,
       );
     }
-    if (props.estimatedAmount > MAX_MONEY_AMOUNT) {
+    if (
+      Number(props.quantity.toFixed(QUANTITY_DECIMALS)) !== props.quantity ||
+      Number(props.estimatedUnitPrice.toFixed(MONEY_DECIMALS)) !==
+        props.estimatedUnitPrice
+    ) {
+      throw new InvalidPurchaseRequestError(
+        `La cantidad admite hasta ${QUANTITY_DECIMALS} decimales y el precio unitario hasta ${MONEY_DECIMALS}.`,
+      );
+    }
+    const amount = calculateEstimatedAmount(
+      props.quantity,
+      props.estimatedUnitPrice,
+    );
+    if (amount <= 0) {
+      throw new InvalidAmountError(
+        'estimatedAmount',
+        `el importe del producto debe ser mayor a 0 al redondear a ${MONEY_DECIMALS} decimales`,
+      );
+    }
+    if (amount > MAX_MONEY_AMOUNT) {
       throw new InvalidAmountError(
         'estimatedAmount',
         `no puede ser mayor a ${formatMoney(MAX_MONEY_AMOUNT)}`,
       );
     }
 
-    // La solicitud no guarda el precio unitario: se valida con cantidad × precio máximo.
-    if (props.estimatedAmount > roundMoney(props.quantity * MAX_UNIT_PRICE)) {
-      throw new InvalidPurchaseRequestError(
-        `El precio unitario de un producto no puede ser mayor a ${formatMoney(MAX_UNIT_PRICE)}.`,
+    if (props.estimatedAmount !== amount) {
+      throw new InvalidAmountError(
+        'estimatedAmount',
+        `el importe debe coincidir con la cantidad por el precio unitario estimado (${formatMoney(amount)})`,
       );
     }
 

@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { ProductItem } from '../../business/product-item.model';
 import {
   EDITABLE_REJECTION_STATUSES,
   PurchaseRequest,
@@ -1613,6 +1614,7 @@ export class PurchaseRequestRepository
                    'measurementUnitId', mu.id, 'measurementUnitName', mu.name,
                    'quantity', pi.quantity,
                    'description', pi.description,
+                   'estimatedUnitPrice', pi.estimated_unit_price,
                    'estimatedAmount', pi.estimated_amount,
                    'finalAmount', pi.final_amount)
                  ORDER BY pi.position)
@@ -1901,14 +1903,7 @@ export class PurchaseRequestRepository
   private async insertProductItem(
     tx: Tx,
     purchaseRequestId: PurchaseRequestID,
-    item: {
-      budgetItemId: number;
-      measurementUnitId: number;
-      quantity: number;
-      description: string;
-      estimatedAmount: number;
-      finalAmount: number;
-    },
+    item: ProductItem,
     position: number,
   ): Promise<void> {
     try {
@@ -1916,14 +1911,15 @@ export class PurchaseRequestRepository
         tx,
         `INSERT INTO product_items
            (purchase_request_id, budget_item_id, measurement_unit_id,
-            quantity, description, estimated_amount, final_amount, position)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            quantity, description, estimated_unit_price, estimated_amount, final_amount, position)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           purchaseRequestId,
           item.budgetItemId,
           item.measurementUnitId,
           item.quantity,
           item.description,
+          item.estimatedUnitPrice,
           item.estimatedAmount,
           item.finalAmount,
           position,
@@ -2106,6 +2102,7 @@ export class PurchaseRequestRepository
         },
         quantity: Number(p.quantity),
         description: String(p.description),
+        estimatedUnitPrice: Number(p.estimatedUnitPrice),
         estimatedAmount: Number(p.estimatedAmount),
         finalAmount: Number(p.finalAmount),
       };

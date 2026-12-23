@@ -35,7 +35,7 @@ const SPANISH_MONTH_ABBR = [
 // Artículo de la solicitud del que sale cada renglón del anexo (AT-14, AT-15).
 export interface TechnicalAnnexProductReference {
   id: string;
-  quantity: number;
+  estimatedUnitPrice: number;
   description: string;
   estimatedAmount: number;
 }
@@ -321,7 +321,7 @@ function computeItemsFromProduct(
   product: TechnicalAnnexProductReference,
   entries: ResolvedAssignment[],
 ): ComputedTechnicalAnnexItem[] {
-  const unitPrice = roundMoney(product.estimatedAmount / product.quantity);
+  const unitPrice = product.estimatedUnitPrice;
   const technicalSpecifications = product.description.trim();
   const expectedTotal = roundMoney(product.estimatedAmount);
 

@@ -139,7 +139,9 @@ export class TechnicalAnnexRepository
     }
 
     const summaryWhereSql =
-      periodConditions.length > 0 ? `WHERE ${periodConditions.join(' AND ')}` : '';
+      periodConditions.length > 0
+        ? `WHERE ${periodConditions.join(' AND ')}`
+        : '';
 
     const summaryRows = await this.execute(
       `SELECT COUNT(*) AS total, ${summarySelects.join(', ')}
@@ -680,7 +682,7 @@ export class TechnicalAnnexRepository
   ): Promise<ComputedTechnicalAnnex> {
     const productRows = await this.executeOn(
       tx,
-      `SELECT id, quantity, description, estimated_amount
+      `SELECT id, estimated_unit_price, description, estimated_amount
        FROM product_items
        WHERE purchase_request_id = ?
        ORDER BY position ASC`,
@@ -691,7 +693,7 @@ export class TechnicalAnnexRepository
       headerInput,
       productRows.map((p) => ({
         id: String(p.id),
-        quantity: Number(p.quantity),
+        estimatedUnitPrice: Number(p.estimated_unit_price),
         description: String(p.description),
         estimatedAmount: Number(p.estimated_amount),
       })),

@@ -242,12 +242,16 @@ CREATE TABLE IF NOT EXISTS product_items (
     measurement_unit_id INT UNSIGNED NOT NULL,
     quantity DECIMAL(10,2) NOT NULL,
     description VARCHAR(5000) NOT NULL,
+    estimated_unit_price DECIMAL(10,4) NOT NULL,
     estimated_amount DECIMAL(14,4) NOT NULL,
     final_amount DECIMAL(14,4) NOT NULL DEFAULT 0,
     position SMALLINT UNSIGNED NOT NULL, -- orden en que lo capturó el solicitante (0, 1, 2…)
     UNIQUE KEY uq_product_item_position (purchase_request_id, position),
     CONSTRAINT chk_pi_quantity CHECK (quantity > 0 AND quantity <= 99999.99),
-    CONSTRAINT chk_pi_estimated CHECK (estimated_amount > 0),
+    CONSTRAINT chk_pi_unit_price CHECK (estimated_unit_price BETWEEN 0.0001 AND 999999.9999),
+    CONSTRAINT chk_pi_estimated CHECK (
+      estimated_amount > 0 AND estimated_amount = ROUND(quantity * estimated_unit_price, 4)
+    ),
     CONSTRAINT chk_pi_final     CHECK (final_amount     >= 0),
     FOREIGN KEY (purchase_request_id) REFERENCES purchase_requests(id) ON DELETE CASCADE,
     FOREIGN KEY (budget_item_id) REFERENCES budget_items(id),

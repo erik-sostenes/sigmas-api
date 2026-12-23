@@ -699,6 +699,7 @@ export class PurchaseRequestController {
         measurementUnitId: i.measurementUnitId,
         quantity: i.quantity,
         description: i.description,
+        estimatedUnitPrice: i.estimatedUnitPrice,
         estimatedAmount: i.estimatedAmount,
       }),
     );
