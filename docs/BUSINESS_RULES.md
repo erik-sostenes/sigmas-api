@@ -26,7 +26,7 @@ Reglas:
 
 - Un usuario puede tener varios roles. Por ejemplo, la misma persona puede ser líder de actividad y "revisa".
 - **La fuente de verdad de los roles es la base de datos** (`user_roles`). La metadata de roles en el JWT de Clerk solo la usa el front para mostrar secciones.
-  - Deuda técnica: cuando el admin cambie roles, hay que sincronizar la metadata en Clerk.
+  - Cada vez que el admin cambia roles, hace un relevo o reasigna actividades o componente, el backend copia al `publicMetadata` de Clerk los `roleIds`, `activityIds` y `componentId` de cada cuenta afectada, junto con su ficha. Si Clerk falla, el cambio se queda en la base y la cuenta queda con sincronización pendiente para reintentarla.
 - En el backend, los `code` de los roles se definen como constantes **en un solo archivo**. No se reparten `Set` de roles por el código.
 - Que solo haya 1 usuario de suficiencia y 1 de "revisa" lo controla el backend al dar de alta usuarios. No se usa una columna `max_users`.
   - Al invitar, el puesto cuenta como ocupado si una cuenta activa lo tiene **o si otra invitación pendiente lo trae**. Para invitar a otra persona hay que cancelar primero esa invitación (auditoría 22-dic, hallazgo 2.8).

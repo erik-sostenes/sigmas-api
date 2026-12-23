@@ -109,7 +109,7 @@ No hay un endpoint único de catálogos. El formulario usa los catálogos genera
 }
 ```
 
-*(Los IDs de los ejemplos son ilustrativos. El backend guarda en el `publicMetadata` de Clerk solo datos básicos e IDs numéricos: `firstName`, `lastName`, `departmentId`, `title`, `roleIds`, `activityIds` y, si existe, `componentId`).*
+*(Los IDs de los ejemplos son ilustrativos. El backend guarda en el `publicMetadata` de Clerk solo datos básicos e IDs numéricos: `firstName`, `lastName`, `departmentId`, `title`, `roleIds`, `activityIds` y, si existe, `componentId`. Después del alta, el backend vuelve a escribir estos datos cuando el admin edita la ficha, cambia roles o hace un relevo; ver `API_CHANGES.md`, "Roles y asignaciones en la metadata de Clerk").*
 
 #### Qué hace el backend
 1. Valida todas las reglas de la sección 1.

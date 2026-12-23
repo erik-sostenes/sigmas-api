@@ -3,7 +3,7 @@ import { createClerkClient } from '@clerk/backend';
 import { ClerkUserError } from '../../business/user.errors';
 import {
   ClerkUserRepositoryI,
-  type UserProfileUpdate,
+  type UserClerkMetadata,
 } from '../../business/user.ports';
 
 @Injectable()
@@ -23,14 +23,19 @@ export class ClerkUserRepository implements ClerkUserRepositoryI {
   }
   async updateProfileMetadata(
     clerkId: string,
-    profile: UserProfileUpdate,
+    metadata: UserClerkMetadata,
   ): Promise<void> {
+    // Clerk combina el publicMetadata con el que ya tiene; componentId en null
+    // borra la clave cuando la persona ya no lidera un componente.
     await this.clerkClient.users.updateUserMetadata(clerkId, {
       publicMetadata: {
-        firstName: profile.firstName,
-        lastName: profile.lastName,
-        title: profile.title,
-        departmentId: profile.departmentId,
+        firstName: metadata.firstName,
+        lastName: metadata.lastName,
+        title: metadata.title,
+        departmentId: metadata.departmentId,
+        roleIds: metadata.roleIds,
+        activityIds: metadata.activityIds,
+        componentId: metadata.componentId,
       },
     });
   }

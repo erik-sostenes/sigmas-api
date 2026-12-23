@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { MariaDBRepository, Tx } from './mariadb.repository';
 import {
   UserRepositoryI,
+  type UserClerkMetadata,
   type UserProfileUpdate,
 } from '../../business/user.ports';
 import { User, UserId } from '../../business/user.model';
@@ -313,6 +314,19 @@ export class UserMariaDBRepository
       [userId, userId],
     );
   }
+  // Las cuentas cuyos roles o asignaciones cambiaron quedan por copiar a Clerk.
+  private async markProfileSyncPending(
+    tx: Tx,
+    userIds: UserId[],
+  ): Promise<void> {
+    await this.executeOn(
+      tx,
+      `UPDATE users
+          SET profile_sync_pending = TRUE, updated_at = CURRENT_TIMESTAMP
+        WHERE id IN (${this.placeholders(userIds)})`,
+      userIds,
+    );
+  }
   private async hasOtherActiveRoleHolder(
     tx: Tx,
     roleId: number,
@@ -564,11 +578,7 @@ export class UserMariaDBRepository
         );
       }
 
-      await this.executeOn(
-        tx,
-        'UPDATE users SET updated_at = CURRENT_TIMESTAMP WHERE id = ?',
-        [id],
-      );
+      await this.markProfileSyncPending(tx, [id]);
 
       return true;
     });
@@ -699,12 +709,7 @@ export class UserMariaDBRepository
         );
       }
 
-      await this.executeOn(
-        tx,
-        `UPDATE users SET updated_at = CURRENT_TIMESTAMP
-         WHERE id IN (${userPlaceholders})`,
-        userIds,
-      );
+      await this.markProfileSyncPending(tx, userIds);
     });
   }
   async setComponentLeader(
@@ -805,6 +810,8 @@ export class UserMariaDBRepository
           [nextLeaderId, role.id],
         );
       }
+
+      await this.markProfileSyncPending(tx, userIds);
     });
   }
   async transferRole(
@@ -937,6 +944,7 @@ export class UserMariaDBRepository
         );
       }
       await this.deactivateIfWithoutRoles(tx, currentHolderId);
+      await this.markProfileSyncPending(tx, [currentHolderId, nextHolderId]);
     });
   }
   async hasActiveRole(clerkId: string, roleCode: string): Promise<boolean> {
@@ -1001,15 +1009,17 @@ export class UserMariaDBRepository
   }
   async syncPendingProfile(
     id: UserId,
-    sync: (clerkId: string, profile: UserProfileUpdate) => Promise<boolean>,
+    sync: (clerkId: string, metadata: UserClerkMetadata) => Promise<boolean>,
   ): Promise<boolean | null> {
     return this.withTransaction(async (tx) => {
       const [user] = await this.executeOn(
         tx,
-        `SELECT clerk_id, first_name, last_name, title, department_id,
-                profile_sync_pending
-         FROM users
-         WHERE id = ?
+        `SELECT u.clerk_id, u.first_name, u.last_name, u.title, u.department_id,
+                u.component_id, u.profile_sync_pending,
+                (SELECT JSON_ARRAYAGG(ur.role_id) FROM user_roles ur WHERE ur.user_id = u.id) AS role_ids,
+                (SELECT JSON_ARRAYAGG(ua.activity_id) FROM user_activities ua WHERE ua.user_id = u.id) AS activity_ids
+         FROM users u
+         WHERE u.id = ?
          FOR UPDATE`,
         [id],
       );
@@ -1022,6 +1032,9 @@ export class UserMariaDBRepository
         lastName: user.last_name,
         title: user.title,
         departmentId: user.department_id,
+        roleIds: this.parseIds(user.role_ids),
+        activityIds: this.parseIds(user.activity_ids),
+        componentId: user.component_id ? Number(user.component_id) : null,
       });
 
       if (!synced) return true;
