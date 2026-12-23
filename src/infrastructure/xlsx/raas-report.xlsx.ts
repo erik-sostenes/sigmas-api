@@ -415,11 +415,12 @@ export interface RaasSheetPreview {
 
 // 'A' → 1, 'AA' → 27.
 function columnNumber(letters: string): number {
-  return [...letters].reduce(
-    (total, letter) =>
-      total * ALPHABET_SIZE + letter.charCodeAt(0) - FIRST_LETTER_CODE + 1,
-    0,
-  );
+  let total = 0;
+  for (let index = 0; index < letters.length; index++) {
+    total =
+      total * ALPHABET_SIZE + letters.charCodeAt(index) - FIRST_LETTER_CODE + 1;
+  }
+  return total;
 }
 
 // 1 → 'A', 27 → 'AA'.

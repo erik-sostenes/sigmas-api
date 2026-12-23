@@ -184,6 +184,19 @@ function raasEntrySelectList(alias: string): string {
   }).join(', ');
 }
 
+function raasTextValue(value: unknown, fieldKey: string): string {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'bigint') {
+    return String(value);
+  }
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return toInstitutionDateOnly(value);
+  }
+  throw new Error(
+    `Valor inesperado de MariaDB en campo RAAS '${fieldKey}': ${typeof value}`,
+  );
+}
+
 function raasEntryFromRow(row: Row): RaasEntry {
   const entry = emptyRaasEntry();
   for (const field of RAAS_ENTRY_FIELDS) {
@@ -197,7 +210,7 @@ function raasEntryFromRow(row: Row): RaasEntry {
     }
     entry[field.key] = RAAS_ENTRY_NUMERIC_TYPES.has(field.type)
       ? Number(value)
-      : String(value);
+      : raasTextValue(value, field.key);
   }
   return entry;
 }

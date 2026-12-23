@@ -75,4 +75,26 @@ export class Invitation {
   static rehydrate(props: InvitationProps): Invitation {
     return new Invitation(props);
   }
+
+  // Conserva los campos actuales al asignar id de BD o clerkInvitationId.
+  withIds(
+    patch: Partial<Pick<InvitationProps, 'id' | 'clerkInvitationId'>>,
+  ): Invitation {
+    return Invitation.rehydrate({
+      id: patch.id !== undefined ? patch.id : this.id,
+      clerkInvitationId:
+        patch.clerkInvitationId !== undefined
+          ? patch.clerkInvitationId
+          : this.clerkInvitationId,
+      email: this.email,
+      firstName: this.firstName,
+      lastName: this.lastName,
+      departmentId: this.departmentId,
+      componentId: this.componentId,
+      title: this.title,
+      roleIds: this.roleIds,
+      activityIds: this.activityIds,
+      createdAt: this.createdAt,
+    });
+  }
 }
