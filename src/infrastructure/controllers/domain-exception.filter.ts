@@ -29,6 +29,7 @@ import {
   PurchaseRequestNotFoundError,
   RequestComponentNotFoundError,
   RequestNotAwaitingLeadersError,
+  SegmentationRequiresPurchaseTypeError,
   TechnicalAnnexLocksRequestError,
   TechnicalAnnexRequiredError,
 } from '../../business/purchase-request.errors';
@@ -59,6 +60,7 @@ export class PurchaseRequestExceptionFilter implements ExceptionFilter {
       error instanceof LeaderRowAlreadyDecidedError ||
       error instanceof RequestNotAwaitingLeadersError ||
       error instanceof InvalidStatusTransitionError ||
+      error instanceof SegmentationRequiresPurchaseTypeError ||
       error instanceof ComparativeChartLocksRequestError ||
       error instanceof TechnicalAnnexLocksRequestError ||
       error instanceof ComparativeChartRequiredError ||

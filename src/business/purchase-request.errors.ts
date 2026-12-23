@@ -250,6 +250,15 @@ export class InvalidPurchaseTypeForActionError extends PurchaseRequestDomainErro
   }
 }
 
+// Sin modalidad la solicitud sigue en AUTORIZA_SUFICIENCIA; se segmenta ya clasificada (sección 5.3).
+export class SegmentationRequiresPurchaseTypeError extends PurchaseRequestDomainError {
+  constructor() {
+    super(
+      'Asigna primero el tipo de compra para poder segmentar la solicitud.',
+    );
+  }
+}
+
 export class InvalidSegmentationError extends InvalidPurchaseRequestError {
   constructor(reason: string) {
     super(`No se puede segmentar la solicitud: ${reason}`);

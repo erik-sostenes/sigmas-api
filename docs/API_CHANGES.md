@@ -63,6 +63,7 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 | `PATCH /api/v1/users/:id/deactivate`, `roles/transfer`, `activities/:activityId/leader` y `components/:componentId/leader` | ✅ | Cambio (22-dic). No se desactiva a quien aún lidera; un relevo que deja a la persona sin roles desactiva su cuenta |
 | `POST /api/v1/invitations` | ✅ | Validación nueva (22-dic). Un puesto de titular único con invitación pendiente cuenta como ocupado (`409`) |
 | `POST /api/v1/purchase-requests`, `PUT .../mine/:id` y vistas de solicitud | ✅ | Cada producto requiere y devuelve `estimatedUnitPrice`. El Anexo Técnico usa el precio guardado. Requiere actualizar la base y el frontend. |
+| `POST /api/v1/user/webhook/clerk` y `POST .../resources/:id/segment` | ✅ | Corrección (23-dic). Firma inválida del webhook responde `400` (antes `500`) y usa el correo principal; segmentar sin tipo de compra responde `409 SegmentationRequiresPurchaseTypeError` |
 
 ---
 
@@ -1895,6 +1896,25 @@ La interfaz debe mostrar el mensaje del servidor y permitir corregir `originalCo
 - Sin cambios en la base de datos.
 
 **Qué hacer en el front (`sigmas`):** nada obligatorio; los diálogos de usuarios ya muestran el mensaje del error. Opcional: en el relevo, avisar que la cuenta que sale se desactivará si se queda sin roles, y refrescar la lista de usuarios después del relevo.
+
+---
+
+## ✅ Webhook de Clerk, alta desde invitación y segmentación sin tipo de compra (23-dic)
+
+**Por qué:** revisión completa del 23-dic (hallazgos M3, M6 y el mensaje de segmentación).
+- Una firma inválida o sin encabezados de Svix respondía `500` con la traza en el log, como si fallara el servidor.
+- El webhook tomaba el primer correo de la lista, que no siempre es el principal de la cuenta.
+- El alta desde invitación guardaba al usuario y después borraba la invitación en un paso aparte. Si el segundo paso fallaba, la invitación quedaba pendiente y apartaba el puesto de titular único de quien ya se había registrado.
+- Segmentar una solicitud que aún no tiene tipo de compra respondía "Transición de estatus no permitida", que no explica qué hacer.
+
+### Qué cambia
+
+- **`POST /api/v1/user/webhook/clerk`:** si la firma no es válida o faltan `svix-id`, `svix-timestamp` o `svix-signature`, responde `400` con el mensaje "Firma del webhook inválida". El correo se toma de `primary_email_address_id`.
+- **Alta desde invitación** (webhook y `POST /api/v1/users/me/sync`): el usuario, sus roles, sus actividades y el borrado de la invitación van en la misma transacción. Las respuestas no cambian.
+- **`POST /api/v1/purchase-requests/resources/:id/segment`:** si la solicitud no tiene tipo de compra, responde `409 SegmentationRequiresPurchaseTypeError` con el mensaje "Asigna primero el tipo de compra para poder segmentar la solicitud.". Los demás estados siguen respondiendo `409 InvalidStatusTransitionError`.
+- Sin cambios en la base de datos.
+
+**Qué hacer en el front (`sigmas`):** nada; el mensaje del error ya se muestra tal cual.
 
 ---
 

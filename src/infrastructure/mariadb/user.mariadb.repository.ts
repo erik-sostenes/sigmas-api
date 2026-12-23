@@ -45,7 +45,7 @@ export class UserMariaDBRepository
   extends MariaDBRepository<User>
   implements UserRepositoryI
 {
-  async save(user: User): Promise<UserId> {
+  async save(user: User, consumedInvitationId?: string): Promise<UserId> {
     const singleHolderRoles =
       user.isActive && user.roleIds.length > 0
         ? await this.execute(
@@ -261,6 +261,14 @@ export class UserMariaDBRepository
           `INSERT INTO user_activities (user_id, activity_id) VALUES (?, ?)`,
           [userId, act.id],
         );
+      }
+
+      // Si se borrara aparte y fallara, la invitación seguiría pendiente y
+      // apartaría el puesto de titular único de quien ya se registró.
+      if (consumedInvitationId) {
+        await this.executeOn(tx, `DELETE FROM invitations WHERE id = ?`, [
+          consumedInvitationId,
+        ]);
       }
 
       return userId;

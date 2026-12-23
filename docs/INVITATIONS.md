@@ -263,10 +263,12 @@ El usuario se crea en MariaDB **a partir de la invitación guardada en la tabla 
 
 - **Evento procesado**: `user.created`. Otros eventos responden `200 OK` con `{ "success": true, "ignored": true }`.
 - **Cabeceras requeridas**: `svix-id`, `svix-timestamp`, `svix-signature`. La firma se verifica con `CLERK_WEBHOOK_SIGNING_SECRET`.
+- **Correo**: se usa el correo principal de la cuenta (`primary_email_address_id`), no el primero de la lista.
 - **Respuestas**:
   | Caso | Respuesta |
   |---|---|
   | Usuario creado | `200` `{ "success": true, "userId": "..." }` |
+  | Firma inválida o faltan las cabeceras de Svix | `400` "Firma del webhook inválida" |
   | El evento no trae correo | `200` `{ "success": true, "ignored": true, "reason": "Sin email" }` |
   | No hay invitación para ese correo (p. ej. el super admin creado en Clerk) | `200` `{ "success": true, "ignored": true, "reason": "No hay invitación pendiente" }` |
   | El usuario ya existía | `200` `{ "success": true, "message": "El usuario ya existe. Evento procesado idempotentemente." }` |
@@ -274,7 +276,7 @@ El usuario se crea en MariaDB **a partir de la invitación guardada en la tabla 
   | El componente ya tiene otro líder | `409 Conflict` (`ComponentAlreadyHasLeaderError`) y `rollback` completo |
   | El rol y el componente no coinciden | `422` (`InvalidUserComponentRoleError`) |
   | Algún campo del usuario no es válido | `400` (`InvalidUserFieldError`) |
-- **Transacción**: el usuario, sus roles y sus actividades se guardan en una transacción con bloqueo de filas (`FOR UPDATE`). Al terminar, **se borra la invitación**. Por eso un reintento del mismo evento ya no encuentra invitación y se ignora.
+- **Transacción**: el usuario, sus roles, sus actividades y el **borrado de la invitación** se hacen en una sola transacción con bloqueo de filas (`FOR UPDATE`). Si algo falla, no se guarda nada y la invitación sigue pendiente. Un reintento del mismo evento ya no encuentra invitación y se ignora.
 
 ### 3.2 Sincronización al iniciar sesión (`POST /api/v1/users/me/sync`)
 
