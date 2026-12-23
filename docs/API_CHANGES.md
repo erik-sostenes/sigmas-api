@@ -64,6 +64,7 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 | `POST /api/v1/invitations` | ✅ | Validación nueva (22-dic). Un puesto de titular único con invitación pendiente cuenta como ocupado (`409`) |
 | `POST /api/v1/purchase-requests`, `PUT .../mine/:id` y vistas de solicitud | ✅ | Cada producto requiere y devuelve `estimatedUnitPrice`. El Anexo Técnico usa el precio guardado. Requiere actualizar la base y el frontend. |
 | `POST /api/v1/user/webhook/clerk` y `POST .../resources/:id/segment` | ✅ | Corrección (23-dic). Firma inválida del webhook responde `400` (antes `500`) y usa el correo principal; segmentar sin tipo de compra responde `409 SegmentationRequiresPurchaseTypeError` |
+| `PUT .../resources/:id/raas-entry` y `db/inserts.sql` | ✅ | Validación nueva (23-dic). `validityEndDate` anterior a `validityStartDate` responde `400` (`RA-14a`). `db/inserts.sql` ya se puede volver a correr sin errores |
 
 ---
 
@@ -1915,6 +1916,20 @@ La interfaz debe mostrar el mensaje del servidor y permitir corregir `originalCo
 - Sin cambios en la base de datos.
 
 **Qué hacer en el front (`sigmas`):** nada; el mensaje del error ya se muestra tal cual.
+
+---
+
+## ✅ Vigencia del RAAS y seed que se puede volver a cargar (23-dic)
+
+**Por qué:** revisión completa del 23-dic. La captura del RAAS aceptaba un término de vigencia anterior al inicio, y volver a correr `db/inserts.sql` sobre una base ya cargada tronaba con `Duplicate entry '1000'`.
+
+### Qué cambia
+
+- **`PUT /api/v1/purchase-requests/resources/:id/raas-entry`:** si vienen `validityStartDate` y `validityEndDate` y el término es anterior al inicio, responde `400` con "Término de vigencia no puede ser anterior a Inicio de vigencia." (`RA-14a`). Con una sola fecha no se compara.
+- **`db/inserts.sql`:** las unidades administrativas, las fuentes de financiamiento y las partidas usan `ON DUPLICATE KEY UPDATE`, igual que los demás catálogos. Correrlo dos veces deja los mismos conteos. Los proveedores no cambian.
+- Sin cambios en el esquema: no hace falta recrear la base.
+
+**Qué hacer en el front (`sigmas`):** nada obligatorio; el mensaje del error ya se muestra. Opcional: validar las dos fechas en el formulario antes de guardar.
 
 ---
 

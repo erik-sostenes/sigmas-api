@@ -39,7 +39,8 @@ INSERT INTO administrative_units (code, name) VALUES
     ('2000', 'Dirección de Planeación y Vinculación'),
     ('3000', 'Subdirección de Posgrado e Investigación'),
     ('4000', 'Subdirección de Planeación'),
-    ('5000', 'Subdirección de Servicios Administrativos');
+    ('5000', 'Subdirección de Servicios Administrativos')
+ON DUPLICATE KEY UPDATE name = VALUES(name);
 
 -- ------------------------------------------------------------
 -- funding_sources
@@ -48,7 +49,8 @@ INSERT INTO funding_sources (code, name) VALUES
     ('11', 'Recurso Fiscal'),
     ('14', 'Ingresos propios'),
     ('25', 'Recurso Federal'),
-    ('25/11', 'Recurso Federal/Fiscal');
+    ('25/11', 'Recurso Federal/Fiscal')
+ON DUPLICATE KEY UPDATE name = VALUES(name);
 
 -- ------------------------------------------------------------
 -- components
@@ -71,7 +73,7 @@ ON DUPLICATE KEY UPDATE
 -- ------------------------------------------------------------
 
 -- activities
--- NOTE: 23 actividades mapeadas (8 de C1, 4 de C2, 2 de C3, 3 de C4, 5 de C5).
+-- NOTE: 22 actividades mapeadas (8 de C1, 4 de C2, 2 de C3, 3 de C4, 5 de C5).
 -- ------------------------------------------------------------
 INSERT INTO activities (component_id, code, name) VALUES
     -- C1
@@ -597,7 +599,8 @@ INSERT INTO budget_items (code, name) VALUES
     ('598000', 'Licencias industriales, comerciales y otras'),
     ('598001', 'Licencias industriales, comerciales y otras'),
     ('599000', 'Otros activos intangibles'),
-    ('599001', 'Otros activos intangibles');
+    ('599001', 'Otros activos intangibles')
+ON DUPLICATE KEY UPDATE name = VALUES(name);
 
 -- ------------------------------------------------------------
 -- roles
