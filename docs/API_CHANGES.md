@@ -62,6 +62,7 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 | `GET /api/v1/comparative-charts` y `GET /api/v1/technical-annexes` | ✅ | Corrección (22-dic). `requester.department` es el de la solicitud, no el actual del solicitante; `search` toma `%` y `_` como texto. Anexo consolidado con el orden de las bandejas |
 | `PATCH /api/v1/users/:id/deactivate`, `roles/transfer`, `activities/:activityId/leader` y `components/:componentId/leader` | ✅ | Cambio (22-dic). No se desactiva a quien aún lidera; un relevo que deja a la persona sin roles desactiva su cuenta |
 | `POST /api/v1/invitations` | ✅ | Validación nueva (22-dic). Un puesto de titular único con invitación pendiente cuenta como ocupado (`409`) |
+| `POST /api/v1/purchase-requests`, `PUT .../mine/:id` y vistas de solicitud | ✅ | Cada producto requiere y devuelve `estimatedUnitPrice`. El Anexo Técnico usa el precio guardado. Requiere actualizar la base y el frontend. |
 
 ---
 
@@ -186,13 +187,14 @@ Hay otros dos formatos que no vienen de los errores de negocio:
       "measurementUnitId": 1,
       "quantity": 5,
       "description": "…",
+      "estimatedUnitPrice": 140,
       "estimatedAmount": 700
     }
   ]
 }
 ```
 
-- `estimatedAmount` de un producto es el **importe total de la línea, sin IVA** (`cantidad × precio unitario`, confirmado 22-dic).
+- `estimatedUnitPrice` es el precio unitario estimado original sin IVA. `estimatedAmount` es el **importe total de la línea, sin IVA** y debe coincidir con `quantity × estimatedUnitPrice` redondeado a cuatro decimales.
 - La suma de `requestComponents[].estimatedAmount` tiene que ser igual a la suma de `productItems[].estimatedAmount`, exacta a 4 decimales (sin tolerancia desde el 20-dic).
 
 **Respuesta:** `201 { "id": "<uuid>" }`
@@ -317,6 +319,7 @@ Para la bandeja de **"pendientes por decidir"** del líder, usa `GET /leader?sta
       "measurementUnit": { "id": 1, "name": "Bulto" },
       "quantity": 2,
       "description": "…",
+      "estimatedUnitPrice": 50,
       "estimatedAmount": 100,
       "finalAmount": 0
     }
@@ -1240,8 +1243,8 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
 - Si se manda `items`, responde `400` (campo no permitido).
 - La API arma cada renglón con la partida de la solicitud:
   - `technicalSpecifications` = descripción del producto.
-  - `unitPrice` = `redondear(estimatedAmount ÷ quantity, 2)`.
-  - `amount` = `redondear(quantity × unitPrice, 2)`.
+  - `unitPrice` = `estimatedUnitPrice` de la solicitud.
+  - `amount` = `estimatedAmount` en una sola distribución o el importe asignado a cada fila si se divide.
 - La respuesta (`TechnicalAnnexDetailView`) no cambia.
 
 **Qué hacer en el front (`sigmas`):**
@@ -1287,7 +1290,7 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
 ### Qué cambia
 
 - La constante es `MAX_UNIT_PRICE` en `src/business/money.ts`.
-- **Solicitud** (`POST /api/v1/purchase-requests` y `PUT /api/v1/purchase-requests/mine/:id`): la solicitud no guarda el precio unitario, así que se valida que el `estimatedAmount` de cada producto no pase de `quantity × 999999.99`. Si pasa, responde `400` con `El precio unitario de un producto no puede ser mayor a $999,999.99.`
+- **Solicitud**. La validación vigente de `estimatedUnitPrice` se describe en la sección «Precio unitario estimado original».
 - **Cuadro Comparativo** (`POST` y `PUT /api/v1/comparative-charts`): un `unitCost` mayor responde `400` con `El proveedor N tiene un costo unitario mayor a $999,999.99.`
 - **Orden de compra** (`POST /api/v1/purchase-orders`): un `unitPrice` mayor responde `400` con `El precio unitario del renglón N no puede ser mayor a $999,999.99.`
 - El body y la respuesta no cambian. No hay cambios en la base de datos.
@@ -1892,4 +1895,18 @@ La interfaz debe mostrar el mensaje del servidor y permitir corregir `originalCo
 - Sin cambios en la base de datos.
 
 **Qué hacer en el front (`sigmas`):** nada obligatorio; los diálogos de usuarios ya muestran el mensaje del error. Opcional: en el relevo, avisar que la cuenta que sale se desactivará si se queda sin roles, y refrescar la lista de usuarios después del relevo.
+
+---
+
+## Precio unitario estimado original
+
+Al redondear el importe con cantidades fraccionarias se puede perder parte del precio capturado. Por eso cada producto guarda su propio precio en `product_items.estimated_unit_price`.
+
+- `POST /api/v1/purchase-requests` y `PUT /api/v1/purchase-requests/mine/:id` requieren `productItems[].estimatedUnitPrice` numérico entre `0.0001` y `999999.9999`, con hasta cuatro decimales. La cantidad conserva hasta dos decimales.
+- Se responde `400` si falta el precio, está fuera de los límites o el importe enviado no coincide con el producto redondeado a cuatro decimales. Los empates se redondean hacia arriba. Se rechaza también un resultado de cero, como `0.01 × 0.0001`.
+- La creación sigue devolviendo el identificador. Las bandejas, el detalle y el reenvío que devuelven `PurchaseRequestView` incluyen `productItems[].estimatedUnitPrice`. La segmentación conserva el precio original.
+- El frontend debe enviar el precio capturado al crear y reenviar. Para editar y precargar el Anexo Técnico debe leer el precio recibido. Con `0.25 × 999999.9999`, se guarda el importe `250000` y se mantiene el precio `999999.9999`.
+- El Anexo Técnico obtiene el precio desde la solicitud. El Cuadro Comparativo y la Orden de Compra siguen usando cotizaciones.
+
+**Despliegue coordinado.** La migración inicial cambia y el campo es obligatorio. Actualizar base, API y frontend juntos. Reconstruir la base y recargar `db/inserts.sql` elimina los datos existentes y requiere autorización por ambiente.
 

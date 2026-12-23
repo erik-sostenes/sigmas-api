@@ -82,6 +82,7 @@ export interface PurchaseRequestProductItemView {
   measurementUnit: { id: number; name: string };
   quantity: number;
   description: string;
+  estimatedUnitPrice: number;
   estimatedAmount: number;
   finalAmount: number;
 }
