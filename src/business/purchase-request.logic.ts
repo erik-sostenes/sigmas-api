@@ -447,9 +447,7 @@ export class PurchaseRequestLogic implements PurchaseRequestLogicI {
       return buildRequestReverseForm(request, order);
     }
     if (inbox === 'review') {
-      if (
-        !['APRUEBA_SUFICIENCIA', 'FINALIZADA'].includes(request.status)
-      ) {
+      if (!['APRUEBA_SUFICIENCIA', 'FINALIZADA'].includes(request.status)) {
         throw new RequestDocumentNotAvailableError(
           `El reverso ${FINAL_REGISTRATION_PENDING}`,
         );

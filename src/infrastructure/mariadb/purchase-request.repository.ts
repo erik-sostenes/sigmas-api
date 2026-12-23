@@ -55,6 +55,7 @@ import {
   PurchaseRequestIsosNotFoundError,
   PurchaseRequestNotCreatedError,
   PurchaseRequesterNotFoundError,
+  SegmentationRequiresPurchaseTypeError,
   TechnicalAnnexLocksRequestError,
   TechnicalAnnexRequiredError,
 } from '../../business/purchase-request.errors';
@@ -789,7 +790,10 @@ export class PurchaseRequestRepository
         return null;
       }
 
-      if (row.status !== 'EN_REVISION_RECURSOS' || !row.purchase_type) {
+      if (!row.purchase_type) {
+        throw new SegmentationRequiresPurchaseTypeError();
+      }
+      if (row.status !== 'EN_REVISION_RECURSOS') {
         throw new InvalidStatusTransitionError(
           row.status,
           'EN_REVISION_RECURSOS',

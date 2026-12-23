@@ -50,15 +50,9 @@ export class UserLogic implements UserLogicI {
       activityIds: invitation.activityIds,
     });
 
-    // 3. Guardar en BD (UserMariaDBRepository ya hace las validaciones pesadas)
-    const userId = await this.userRepository.save(user);
-
-    // 4. Borrar la invitación (ya se usó)
-    if (invitation.id) {
-      await this.invitationRepository.delete(invitation.id);
-    }
-
-    return userId;
+    // 3. Guardar en BD y borrar la invitación ya usada, en una sola transacción
+    // (UserMariaDBRepository ya hace las validaciones pesadas)
+    return this.userRepository.save(user, invitation.id);
   }
 
   async deactivate(id: UserId): Promise<void> {

@@ -276,7 +276,7 @@ const HEADER_BLOCKS: HeaderBlock[] = [
     grid: true,
     horizontal: 'left',
   },
-  { range: 'AL2:AL3', text: 'METODO DE pago', at: 'AL3', fill: PEACH },
+  { range: 'AL2:AL3', text: 'MÉTODO DE PAGO', at: 'AL3', fill: PEACH },
   { range: 'AM2:AM3', text: 'Fecha de entrega', fill: PEACH },
   { range: 'AN2:AN3', text: 'CORREO ELECTRÓNICO', at: 'AN3', fill: PEACH },
   { range: 'AO2:AO3', text: 'FECHA FACTURA', fill: PEACH },

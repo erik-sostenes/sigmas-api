@@ -46,7 +46,8 @@ export abstract class UserLogicI {
 
 // Right port
 export abstract class UserRepositoryI {
-  abstract save(user: User): Promise<UserId>;
+  // Con consumedInvitationId, la invitación se borra en la misma transacción.
+  abstract save(user: User, consumedInvitationId?: string): Promise<UserId>;
   abstract reactivate(id: UserId): Promise<boolean>;
   abstract deactivate(id: UserId): Promise<boolean>;
   abstract transferRole(

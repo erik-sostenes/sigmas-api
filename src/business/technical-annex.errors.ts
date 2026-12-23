@@ -36,7 +36,6 @@ export class TechnicalAnnexRequestInvalidError extends TechnicalAnnexDomainError
   }
 }
 
-
 /** Error lanzado cuando los datos capturados del anexo técnico incumplen las reglas de validación. */
 export class TechnicalAnnexValidationError extends TechnicalAnnexDomainError {
   constructor(message: string) {

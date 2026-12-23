@@ -9,7 +9,7 @@ import {
   UseFilters,
 } from '@nestjs/common';
 import { Request } from 'express';
-import { Webhook } from 'svix';
+import { Webhook, WebhookVerificationError } from 'svix';
 import { UserLogicI } from '../../business/user.ports';
 import { UserExceptionFilter } from './user-exception.filter';
 
@@ -36,11 +36,18 @@ export class UserWebhookClerkController {
     const svixSignature = headers['svix-signature'];
     const wh = new Webhook(signingSecret);
 
-    wh.verify(payload, {
-      'svix-id': svixId,
-      'svix-timestamp': svixTimestamp,
-      'svix-signature': svixSignature,
-    });
+    // Una firma inválida o sin encabezados es un error de quien llama, no del servidor.
+    try {
+      wh.verify(payload, {
+        'svix-id': svixId,
+        'svix-timestamp': svixTimestamp,
+        'svix-signature': svixSignature,
+      });
+    } catch (error) {
+      if (error instanceof WebhookVerificationError)
+        throw new BadRequestException('Firma del webhook inválida');
+      throw error;
+    }
 
     const evt = JSON.parse(payload.toString('utf8'));
 
@@ -50,7 +57,12 @@ export class UserWebhookClerkController {
 
     const data = evt.data;
     const clerkId = data.id;
-    const email = data.email_addresses?.[0]?.email_address || '';
+    // El correo principal no siempre es el primero de la lista.
+    const email =
+      data.email_addresses?.find(
+        (address: { id: string }) =>
+          address.id === data.primary_email_address_id,
+      )?.email_address || '';
 
     if (!email) {
       return { success: true, ignored: true, reason: 'Sin email' };

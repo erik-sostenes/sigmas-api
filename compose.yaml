@@ -3,11 +3,12 @@ services:
     image: mariadb:11
     container_name: sigmas-mariadb
     restart: unless-stopped
+    # docker compose lee las contraseñas del .env de esta carpeta (ver .env.example).
     environment:
-      MARIADB_ROOT_PASSWORD: rootpassword
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:?Define MARIADB_ROOT_PASSWORD en .env}
       MARIADB_DATABASE: sigmas
       MARIADB_USER: sigmas_user
-      MARIADB_PASSWORD: sigmas_pass
+      MARIADB_PASSWORD: ${MARIADB_PASSWORD:?Define MARIADB_PASSWORD en .env}
     ports:
       - "3308:3306"
     volumes:
