@@ -6,29 +6,18 @@ import {
   FinalAmountNotAllowedOnCreateError,
 } from './purchase-request.errors';
 import {
+  calculateLineAmount,
   formatMoney,
   MAX_MONEY_AMOUNT,
   MAX_UNIT_PRICE,
   MONEY_DECIMALS,
-  MONEY_UNITS_PER_PESO,
+  QUANTITY_DECIMALS,
 } from './money';
 
 export type ProductItemID = string;
 
 export const PRODUCT_DESCRIPTION_MAX_LENGTH = 5000;
 export const MAX_PRODUCT_QUANTITY = 99999.99;
-export const QUANTITY_DECIMALS = 2;
-
-// Multiplicar en enteros mantiene exactos los medios pasos, incluso en el
-// límite de DECIMAL(14,4). Los dos factores son positivos.
-function calculateEstimatedAmount(quantity: number, unitPrice: number): number {
-  const scale = 10 ** QUANTITY_DECIMALS;
-  const units =
-    BigInt(Math.round(quantity * scale)) *
-    BigInt(Math.round(unitPrice * MONEY_UNITS_PER_PESO));
-  const rounded = (units + BigInt(scale / 2)) / BigInt(scale);
-  return Number(rounded) / MONEY_UNITS_PER_PESO;
-}
 
 export type ProductItemProps = {
   id?: ProductItemID;
@@ -123,7 +112,7 @@ export class ProductItem {
         `La cantidad admite hasta ${QUANTITY_DECIMALS} decimales y el precio unitario hasta ${MONEY_DECIMALS}.`,
       );
     }
-    const amount = calculateEstimatedAmount(
+    const amount = calculateLineAmount(
       props.quantity,
       props.estimatedUnitPrice,
     );

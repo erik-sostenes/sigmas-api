@@ -24,10 +24,10 @@ import {
   MAX_UNIT_PRICE,
   MIN_POSITIVE_AMOUNT,
   MONEY_DECIMALS,
+  QUANTITY_DECIMALS,
 } from '../../business/money';
 import {
   MAX_PRODUCT_QUANTITY,
-  QUANTITY_DECIMALS,
   PRODUCT_DESCRIPTION_MAX_LENGTH,
 } from '../../business/product-item.model';
 import {

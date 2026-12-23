@@ -1,5 +1,6 @@
 // Todo el dinero del sistema lleva hasta 4 decimales (decisión 20-dic).
 export const MONEY_DECIMALS = 4;
+export const QUANTITY_DECIMALS = 2;
 // Unidades mínimas de dinero en un peso: 0.0001.
 export const MONEY_UNITS_PER_PESO = 10 ** MONEY_DECIMALS;
 // Importe más chico mayor a 0 que se puede capturar.
@@ -17,6 +18,29 @@ export function roundMoney(value: number): number {
     Math.round((value + Number.EPSILON) * MONEY_UNITS_PER_PESO) /
     MONEY_UNITS_PER_PESO
   );
+}
+
+// Cantidades y precios no negativos. Redondear una sola vez, después de
+// multiplicar en enteros, conserva los empates incluso para importes grandes.
+export function calculateLineAmount(
+  quantity: number,
+  unitPrice: number,
+): number {
+  const scale = 10 ** QUANTITY_DECIMALS;
+  const units =
+    BigInt(Math.round(quantity * scale)) *
+    BigInt(Math.round(unitPrice * MONEY_UNITS_PER_PESO));
+  const rounded = (units + BigInt(scale / 2)) / BigInt(scale);
+  return Number(rounded) / MONEY_UNITS_PER_PESO;
+}
+
+// Sumar importes ya redondeados en diezmilésimas de peso.
+export function sumMoney(amounts: readonly number[]): number {
+  const units = amounts.reduce(
+    (sum, amount) => sum + Math.round(amount * MONEY_UNITS_PER_PESO),
+    0,
+  );
+  return units / MONEY_UNITS_PER_PESO;
 }
 
 const MXN = new Intl.NumberFormat('es-MX', {
