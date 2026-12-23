@@ -43,6 +43,10 @@ function width(col: number): number {
   return COLUMN_WIDTHS[col - 1];
 }
 
+function spanWidth(fromCol: number, toCol: number): number {
+  return sumWidths(COLUMN_WIDTHS.slice(fromCol - 1, toCol));
+}
+
 // Lugar de proveedor en el formato; null si el cuadro tiene menos de 3.
 type ChartSlot = ComparativeChartColumnView | null;
 
@@ -86,44 +90,62 @@ export class ComparativeChartXlsx {
     chart: ComparativeChartDetailView,
   ): number {
     const header = buildRequestHeader(chart.request.components);
+    const folioText = labeled('NO. SOLICITUD:', chart.request.folio);
+    const componentText = labeled('COMPONENTE:', describe(header.component));
+    const fundingSourceText = labeled(
+      'FUENTE DE FINANCIAMIENTO:',
+      describe(header.fundingSource),
+    );
+    const dateText = labeled('FECHA:', formatDate(chart.chartDate));
     setCell(sheet, {
       row,
       col: 1,
       toCol: 3,
-      value: labeled('NO. SOLICITUD:', chart.request.folio),
+      value: folioText,
     });
     setCell(sheet, {
       row,
       col: DESCRIPTION_COL,
-      value: labeled('COMPONENTE:', describe(header.component)),
+      value: componentText,
     });
     setCell(sheet, {
       row,
       col: 5,
       toCol: 8,
-      value: labeled(
-        'FUENTE DE FINANCIAMIENTO:',
-        describe(header.fundingSource),
-      ),
+      value: fundingSourceText,
     });
     setCell(sheet, {
       row,
       col: 9,
       toCol: LAST_COL,
-      value: labeled('FECHA:', formatDate(chart.chartDate)),
+      value: dateText,
     });
+    const plainText = (cell: ReturnType<typeof labeled>) =>
+      cell.richText.map((part) => part.text).join('');
+    fitRowHeight(sheet, row, [
+      { text: plainText(folioText), width: spanWidth(1, 3) },
+      { text: plainText(componentText), width: width(DESCRIPTION_COL) },
+      { text: plainText(fundingSourceText), width: spanWidth(5, 8) },
+      { text: plainText(dateText), width: spanWidth(9, LAST_COL) },
+    ]);
 
+    const areaText = labeled('ÁREA:', chart.request.requester.department.name);
+    const activityText = labeled('ACTIVIDAD:', describe(header.activity));
     setCell(sheet, {
       row: row + 1,
       col: 1,
       toCol: 3,
-      value: labeled('ÁREA:', chart.request.requester.department.name),
+      value: areaText,
     });
     setCell(sheet, {
       row: row + 1,
       col: DESCRIPTION_COL,
-      value: labeled('ACTIVIDAD:', describe(header.activity)),
+      value: activityText,
     });
+    fitRowHeight(sheet, row + 1, [
+      { text: plainText(areaText), width: spanWidth(1, 3) },
+      { text: plainText(activityText), width: width(DESCRIPTION_COL) },
+    ]);
     return row + 2;
   }
 

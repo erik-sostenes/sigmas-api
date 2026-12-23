@@ -4,9 +4,11 @@ import type { RequestReverseForm } from '../../business/request-reverse-form';
 import {
   type CellOptions,
   createSheet,
+  fitRowHeight,
   formatDate,
   outlineRange,
   setCell,
+  sumWidths,
   toBuffer,
 } from './xlsx-layout';
 
@@ -22,8 +24,17 @@ const STAMP_BODY_ROWS = 5;
 const WRITING_ROW_HEIGHT = 24;
 // Columna donde empiezan los datos del campo 28.
 const DATA_COL = 4;
+// Renglón BANCO / CLABE: etiqueta BANCO en A-B, dato en C-E, etiqueta CLABE en F-G y dato en H-J.
+const BANK_LABEL_END = 2;
+const BANK_COL = 3;
+const BANK_END = 5;
+const CLABE_LABEL_COL = 6;
 // La CLABE (18 dígitos con espacios) necesita tres columnas para caber en un renglón.
 const CLABE_COL = 8;
+
+function spanWidth(fromCol: number, toCol: number): number {
+  return sumWidths(COLUMN_WIDTHS.slice(fromCol - 1, toCol));
+}
 // Dato escrito sobre su línea, alineado a la izquierda como en el formato.
 const LINE: Partial<CellOptions> = { underlined: true, horizontal: 'left' };
 
@@ -70,6 +81,12 @@ export class PurchaseRequestReverseXlsx {
       },
       { col: DATA_COL, toCol: LAST_COL, value: form.providerName, ...LINE },
     ]);
+    fitRowHeight(sheet, row, [
+      {
+        text: form.providerName,
+        width: spanWidth(DATA_COL, LAST_COL),
+      },
+    ]);
     this.writeRow(sheet, row + 1, [
       { col: 1, toCol: DATA_COL - 1, value: 'IMPORTE NETO $', bold: true },
       {
@@ -89,6 +106,12 @@ export class PurchaseRequestReverseXlsx {
         horizontal: 'center',
       },
     ]);
+    fitRowHeight(sheet, row + 2, [
+      {
+        text: form.amountInWords,
+        width: spanWidth(1, LAST_COL),
+      },
+    ]);
     this.writeRow(sheet, row + 3, [
       {
         col: 1,
@@ -98,10 +121,10 @@ export class PurchaseRequestReverseXlsx {
       },
     ]);
     this.writeRow(sheet, row + 4, [
-      { col: 1, toCol: DATA_COL - 1, value: 'BANCO:' },
-      { col: DATA_COL, value: form.bank, ...LINE },
+      { col: 1, toCol: BANK_LABEL_END, value: 'BANCO:' },
+      { col: BANK_COL, toCol: BANK_END, value: form.bank, ...LINE },
       {
-        col: DATA_COL + 1,
+        col: CLABE_LABEL_COL,
         toCol: CLABE_COL - 1,
         value: 'CLABE INTERBANCARIA:',
         horizontal: 'right',
@@ -113,6 +136,16 @@ export class PurchaseRequestReverseXlsx {
         ...LINE,
       },
     ]);
+    fitRowHeight(sheet, row + 4, [
+      {
+        text: form.bank,
+        width: spanWidth(BANK_COL, BANK_END),
+      },
+      {
+        text: form.clabe,
+        width: spanWidth(CLABE_COL, LAST_COL),
+      },
+    ]);
     this.writeRow(sheet, row + 6, [
       {
         col: 1,
@@ -122,6 +155,9 @@ export class PurchaseRequestReverseXlsx {
     ]);
     this.writeRow(sheet, row + 7, [
       { col: 1, toCol: LAST_COL, value: form.email, ...LINE },
+    ]);
+    fitRowHeight(sheet, row + 7, [
+      { text: form.email, width: spanWidth(1, LAST_COL) },
     ]);
     return row + 8;
   }
