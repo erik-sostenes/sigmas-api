@@ -22,7 +22,7 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 | `POST /api/v1/purchase-requests/resources/:id/reject`                        | ✅      | Nuevo. Recursos Materiales rechaza antes de enviar a 2ª validación (elimina Cuadro/Anexo si existen)           |
 | `POST .../sufficiency/:id/final-decision`                                    | ✅      | Actualización. `RECHAZA_SUFICIENCIA_FINAL` deja de ser terminal, elimina Cuadro/Anexo y regresa al solicitante |
 | `GET /providers/:id`, `POST /providers`, `PATCH /providers/:id`              | ✅      | Nuevo. Alta desde bandeja, detalle, edición completa y desactivación de proveedores (`recursos_materiales`)     |
-| `GET .../review`, `/:id`, `/summary` y `POST .../review/:id/finalize`        | ✅      | Nuevo. Bandeja de Servicios Administrativos (`Por autorizar` / `En proceso` / `Finalizadas`) y acción `Finalizar` → `FINALIZADA` |
+| `GET .../review`, `POST .../resources/:id/register-final`, `POST .../review/:id/{authorize-purchase-order,finalize}` y `GET .../review/:id/reverse` | ✅ | Vigente (21-dic). Servicios Administrativos (`Por finalizar` / `En proceso` / `Finalizadas`) ve las 4 modalidades; Mostrador, Invitación y Licitación pasan a `APRUEBA_SUFICIENCIA` y se finalizan directo sin orden de compra |
 | `POST .../review/:id/authorize-purchase-order`                               | ✅      | Nuevo (11-dic). Autoriza la orden de compra → `AUTORIZA_ORDEN_COMPRA`; `hasPurchaseOrder` en la vista |
 | `productItems` en todas las respuestas                                       | ✅      | Ahora salen **en el orden en que se capturaron**                                                               |
 | Campo `history` en todas las respuestas                                      | ✅      | Quién aprobó, rechazó o reenvió (`REENVIADO`), cuándo y por qué                                                |
@@ -32,12 +32,12 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 | `GET /api/v1/purchase-requests/mine/:id/reverse/xlsx` | ✅ | Nuevo (14-dic). El solicitante descarga el reverso (página 2) en Excel cuando ya existe la orden de compra |
 | `/api/v1/purchase-orders`                                                    | ✅      | Nuevo. Orden de compra: consultar, generar y descargar en Excel                                                |
 | `GET /api/v1/providers/evaluation-report` y `/xlsx`                          | ✅      | Nuevo (14-dic). Vista previa JSON y descarga Excel del Reporte de Evaluación a Proveedores por periodo (`recursos_materiales`) |
-| `POST .../resources/:id/register-final` | ✅ | Nuevo (15-dic). Invitación y Licitación: Recursos Materiales registra proveedor y monto final → `FINALIZADA` |
-| `POST .../resources/:id/send-to-sufficiency` | ✅ | Actualización (15-dic). Solo Mostrador y Adjudicación directa; el body queda con `componentFinalAmounts` |
-| `GET .../mine/:id/form`, `/xlsx`, `/reverse` y `/reverse/xlsx` | ✅ | Actualización (15-dic). Invitación y Licitación: disponibles en `FINALIZADA` sin orden; importe por renglón y fechas en `null` |
+| `POST .../resources/:id/register-final` | ✅ | Reemplazado el 21-dic. Aplica a Mostrador, Invitación y Licitación y pasa a `APRUEBA_SUFICIENCIA` (ver entrada 21-dic) |
+| `POST .../resources/:id/send-to-sufficiency` | ✅ | Vigente (18-dic). Solo `COMPRA_ADJ_DIRECTA`; el body queda con `componentFinalAmounts` |
+| `GET .../mine/:id/form`, `/xlsx`, `/reverse` y `/reverse/xlsx` | ✅ | Vigente (21-dic). Página 1 (`/form` y `/xlsx`) desde `APRUEBA_SUFICIENCIA` en las 4 modalidades; reverso con orden en Adj. directa y en `FINALIZADA` en Mostrador, Invitación y Licitación |
 | `GET .../mine/:id/xlsx` y `POST`/`PUT /api/v1/comparative-charts` | ✅ | Corrección (15-dic). La FECHA del Excel y la fecha por omisión del Cuadro Comparativo salen en la hora de México |
 | Todas las respuestas con fechas y horas (`createdAt`, `history[].createdAt`, etc.) | ✅ | Corrección (15-dic). Ya no llegan recorridas cuando la base y la API corren en zonas horarias distintas |
-| `POST`/`PUT /api/v1/purchase-requests`, `POST`/`PUT /api/v1/comparative-charts` y `POST /api/v1/purchase-orders` | ✅ | Validación nueva (16-dic). El precio unitario no puede pasar de $999,999.99. Responde 400 |
+| `POST`/`PUT /api/v1/purchase-requests` y `POST`/`PUT /api/v1/comparative-charts` | ✅ | Validación (16-dic, actualizada 20-dic). El precio unitario no puede pasar de `$999,999.9999`. Responde `400` |
 | `folio` en todas las respuestas y en los Excel | ✅ | Cambio (20-dic). Folio con al menos 3 dígitos (`001`) que se reinicia cada año; en el RAAS se escribe como texto |
 | Todos los importes (body y respuestas) | ✅ | Cambio (20-dic). El dinero acepta hasta 4 decimales; el precio unitario máximo es $999,999.9999 |
 | `GET /api/v1/purchase-requests/resources/raas` y `/xlsx` | ✅ | Nuevo (16-dic). Bandeja JSON y descarga Excel del RAAS por periodo (`recursos_materiales`) |
@@ -192,7 +192,7 @@ Hay otros dos formatos que no vienen de los errores de negocio:
 }
 ```
 
-- `estimatedAmount` de un producto es el **importe total de la línea, con impuestos incluidos**. No es un precio unitario.
+- `estimatedAmount` de un producto es el **importe total de la línea, sin IVA** (`cantidad × precio unitario`, confirmado 22-dic).
 - La suma de `requestComponents[].estimatedAmount` tiene que ser igual a la suma de `productItems[].estimatedAmount`, exacta a 4 decimales (sin tolerancia desde el 20-dic).
 
 **Respuesta:** `201 { "id": "<uuid>" }`
@@ -643,7 +643,7 @@ La obligatoriedad antes de pasar a `PENDIENTE_APROBACION_SUFICIENCIA` queda por 
 
 ### Nuevos endpoints de Anexo Técnico (`/api/v1/technical-annexes`)
 
-> **Actualizado el 15-dic:** `POST` y `PUT` ya no reciben `items`. Ver "Anexo Técnico: partidas tomadas de la solicitud" al final de este documento.
+> **Nota histórica (actualizado el 15-dic, 21-dic y 22-dic):** `POST` y `PUT` ya no reciben `items`, permiten múltiples distribuciones (`itemAssignments[]`), solo aplican a `COMPRA_INVITACION` y `COMPRA_LICITACION` y usan 4 decimales. Ver las secciones más recientes al final de este documento.
 
 Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualquier otro rol):
 
@@ -864,7 +864,7 @@ La respuesta tiene la forma de siempre: `{ "statusCode", "error", "message" }`.
 
 **Errores posibles:**
 
-- `400 Bad Request` / `422 InvalidPurchaseRequestError`: validaciones de campos o importes descuadrados.
+- `400 Bad Request` / `400 InvalidPurchaseRequestError`: validaciones de campos o importes descuadrados.
 - `403 Forbidden`: usuario sin rol `solicitante`.
 - `404 PurchaseRequestNotFoundError`: la solicitud no existe o pertenece a otro solicitante.
 - `409 InvalidStatusTransitionError`: la solicitud no está en alguno de los 4 estados de rechazo editables.
@@ -889,12 +889,12 @@ Todas las rutas de `/api/v1/providers` exigen usuario activo con rol `recursos_m
 
 #### Bandeja `review` (exclusiva `servicios_administrativos`)
 
-- `GET /api/v1/purchase-requests/review`: lista paginada (`status`, `statusGroup`, `search`, `page`, `limit`). Muestra únicamente solicitudes desde `APRUEBA_SUFICIENCIA` (`por_validar` → `"Por autorizar"`), `AUTORIZA_ORDEN_COMPRA` (`en_proceso`) y `FINALIZADA` (`aprobadas` → `"Finalizadas"`).
+- `GET /api/v1/purchase-requests/review`: lista paginada (`status`, `statusGroup`, `search`, `page`, `limit`). Muestra únicamente solicitudes desde `APRUEBA_SUFICIENCIA` (`por_validar` → `"Por finalizar"`), `AUTORIZA_ORDEN_COMPRA` (`en_proceso`) y `FINALIZADA` (`aprobadas` → `"Finalizadas"`).
 - `GET /api/v1/purchase-requests/review/summary`: conteos por etapa (`por_validar`, `en_proceso`, `aprobadas`, `rechazadas`).
 - `GET /api/v1/purchase-requests/review/:id`: regresa el `PurchaseRequestView` completo (montos estimados y finales, `comparativeChart`, `technicalAnnex`, `awardedProvider` e historial).
-- `POST /api/v1/purchase-requests/review/:id/authorize-purchase-order` (11-dic): acción **"Autorizar orden de compra"**. Body opcional `{ justification }`. Transiciona `APRUEBA_SUFICIENCIA` → `AUTORIZA_ORDEN_COMPRA`, inserta en historial `decision: "APROBADO"` y regresa el `PurchaseRequestView` (`200 OK`).
-  - **Errores posibles:** `403`, `404 PurchaseRequestNotFoundError`, `409 InvalidStatusTransitionError` (no está en `APRUEBA_SUFICIENCIA`).
-- `POST /api/v1/purchase-requests/review/:id/finalize`: acción **"Finalizar"**. Sin body obligatorio (no bloquea por datos opcionales del proveedor). Transiciona `AUTORIZA_ORDEN_COMPRA` → `FINALIZADA`, inserta en historial `decision: "APROBADO"` y regresa el `PurchaseRequestView` actualizado (`200 OK`).
+- `POST /api/v1/purchase-requests/review/:id/authorize-purchase-order` (11-dic): acción **"Autorizar orden de compra"** (solo `COMPRA_ADJ_DIRECTA`). Body opcional `{ justification }`. Transiciona `APRUEBA_SUFICIENCIA` → `AUTORIZA_ORDEN_COMPRA`, inserta en historial `decision: "APROBADO"` y regresa el `PurchaseRequestView` (`200 OK`).
+  - **Errores posibles:** `403`, `404 PurchaseRequestNotFoundError`, `409 InvalidStatusTransitionError` (no está en `APRUEBA_SUFICIENCIA`), `409 InvalidPurchaseTypeForActionError` (modalidad distinta de `COMPRA_ADJ_DIRECTA`).
+- `POST /api/v1/purchase-requests/review/:id/finalize`: acción **"Finalizar"**. Sin body obligatorio. En `COMPRA_ADJ_DIRECTA` transiciona `AUTORIZA_ORDEN_COMPRA` → `FINALIZADA` (exige orden de compra); en Mostrador, Invitación y Licitación transiciona `APRUEBA_SUFICIENCIA` → `FINALIZADA` sin orden de compra (actualizado el 21-dic).
   - **Errores posibles:** `403 Forbidden` (sin rol `servicios_administrativos`), `404 PurchaseRequestNotFoundError` (no existe o aún no es visible), `409 InvalidStatusTransitionError` (no está en `AUTORIZA_ORDEN_COMPRA`), `409 PurchaseOrderRequiredError` (Recursos Materiales aún no genera la orden).
 - `PurchaseRequestView.hasPurchaseOrder` (`boolean`, todas las bandejas): `true` si ya existe la orden de compra. El front lo usa para deshabilitar "Finalizar".
 
@@ -1169,6 +1169,8 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
 
 ## ✅ Registro final en Invitación y Licitación
 
+> **Reemplazado el 18-dic y el 21-dic:** desde el 18-dic aplica también a `COMPRA_MOSTRADOR`, y desde el 21-dic transiciona a `APRUEBA_SUFICIENCIA` (no a `FINALIZADA`) para que Servicios Administrativos finalice. Ver "Servicios Administrativos en todas las modalidades y cierre de registro final (21-dic)".
+
 **Por qué:** en Invitación y Licitación el estudio de mercado, el presupuesto y el contrato se resuelven fuera del sistema. Cuando Recursos Materiales captura el proveedor y el monto, ya son los definitivos, así que la solicitud termina ahí. Reglas `IL-01` a `IL-07` (sección 11.5), `CC-01` y `AT-06` en `BUSINESS_RULES.md`.
 
 ### Nuevo: `POST /api/v1/purchase-requests/resources/:id/register-final`
@@ -1436,6 +1438,8 @@ Exclusivos para usuarios activos con rol `recursos_materiales` (`403` para cualq
 
 ## ✅ Compra de mostrador con registro final
 
+> **Actualizado el 21-dic:** Mostrador, Invitación y Licitación ahora pasan a `APRUEBA_SUFICIENCIA` y aparecen en la bandeja de Servicios Administrativos para finalizarse sin orden de compra. Ver "Servicios Administrativos en todas las modalidades y cierre de registro final (21-dic)".
+
 **Por qué:** en Compra de mostrador no se hace Cuadro Comparativo, Anexo Técnico ni orden de compra (decisión 18-dic). Recursos Materiales elige el proveedor y captura el monto, y con eso la solicitud termina y el solicitante ya puede imprimir el reverso. Funciona igual que Invitación y Licitación, pero sin Anexo. Reglas `IL-01` a `IL-07` (sección 11.5 de `BUSINESS_RULES.md`).
 
 ### Cambio en `POST /api/v1/purchase-requests/resources/:id/register-final`
@@ -1605,7 +1609,7 @@ La orden solo existe en Adjudicación directa, que siempre tiene Cuadro Comparat
   - Aceptan `subtotal` e `iva` opcionales (`>= 0`, máximo 2 decimales). Si se omiten, se guardan como `0`.
   - El backend calcula `total = roundMoney(subtotal + iva)`.
 - **`GET /api/v1/technical-annexes`:**
-  - Nuevos query params opcionales `startDate` y `endDate` (`YYYY-MM-DD`, ambos juntos). Filtran por `COALESCE(parent.created_at, pr.created_at)` (fecha de la solicitud original, igual que el Reporte RAAS). También aplican a `summary`.
+  - Nuevos query params opcionales `startDate` y `endDate` (`YYYY-MM-DD`, ambos juntos). Filtran por `COALESCE(parent.created_at, pr.created_at)` (fecha de la solicitud original, igual que el Reporte RAAS). También aplican a `summary`. Si el periodo es inválido o incompleto, responde `400 TechnicalAnnexValidationError` (a diferencia de RAAS y Evaluación a Proveedores, que responden `InvalidReportPeriodError`).
   - Cada item de `data[]` incluye `subtotal`, `iva` y `total`.
 - **`GET /api/v1/technical-annexes/:id` y `GET /api/v1/technical-annexes/:id/xlsx`:**
   - El detalle incluye `subtotal`, `iva` y `total`.
@@ -1658,7 +1662,7 @@ La orden solo existe en Adjudicación directa, que siempre tiene Cuadro Comparat
   - En `EN_REVISION_RECURSOS` sigue bloqueado mientras exista un Cuadro Comparativo o Anexo Técnico guardado. Los mensajes de error ahora solo mencionan el cambio de modalidad:
     - `409 ComparativeChartLocksRequestError`: `"No puedes cambiar la modalidad mientras exista un cuadro comparativo guardado. Elimínalo primero."`
     - `409 TechnicalAnnexLocksRequestError`: `"No puedes cambiar la modalidad mientras exista un anexo técnico guardado. Elimínalo primero."`
-  - En `AUTORIZA_SUFICIENCIA` (clasificación inicial, incluidos subfolios nacidos con documentos divididos) **no** se bloquea: elimina automáticamente el Cuadro Comparativo si la modalidad no es `COMPRA_ADJ_DIRECTA` y el Anexo Técnico si la modalidad es `COMPRA_MOSTRADOR`.
+  - En `AUTORIZA_SUFICIENCIA` (clasificación inicial, incluidos subfolios nacidos con documentos divididos) **no** se bloquea: elimina automáticamente el Cuadro Comparativo si la modalidad no es `COMPRA_ADJ_DIRECTA` y el Anexo Técnico si la modalidad no es `COMPRA_INVITACION` ni `COMPRA_LICITACION` (incluyendo `COMPRA_ADJ_DIRECTA` desde el 22-dic).
 
 **Qué hacer en el front (`sigmas`):**
 - En `SegmentRequestSheet.jsx`, cuando la solicitud tenga 2+ distribuciones, permitir elegir las distribuciones de la solicitud original y del subfolio (mínimo 1 por folio) y repartir `estimatedAmount` cuando un folio tenga 2+ distribuciones, enviando `originalComponents` y `derivedComponents`.

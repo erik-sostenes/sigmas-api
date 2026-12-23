@@ -514,7 +514,7 @@ export class PurchaseRequestController {
     });
   }
 
-  // Mostrador, Invitación y Licitación: cierra la solicitud en FINALIZADA (IL-01).
+  // Mostrador, Invitación y Licitación: pasa a APRUEBA_SUFICIENCIA para que Servicios Administrativos finalice (IL-01).
   @Post('resources/:id/register-final')
   @RequireRole(ROLE.RECURSOS_MATERIALES)
   @HttpCode(HttpStatus.OK)

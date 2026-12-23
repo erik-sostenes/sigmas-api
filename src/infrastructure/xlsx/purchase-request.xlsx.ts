@@ -260,13 +260,17 @@ export class PurchaseRequestXlsx {
       bold: true,
     });
     form.isos.forEach((iso, index) => {
+      const current = row + 1 + index;
       setCell(sheet, {
-        row: row + 1 + index,
+        row: current,
         col: 1,
         toCol: LAST_COL,
         value: iso,
         horizontal: 'left',
       });
+      fitRowHeight(sheet, current, [
+        { text: iso, width: sumWidths(COLUMN_WIDTHS) },
+      ]);
     });
     const lastRow = row + form.isos.length;
     outlineRange(sheet, { row, col: 1, toRow: lastRow, toCol: LAST_COL });
