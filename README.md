@@ -19,14 +19,16 @@ pnpm install
 Crea un archivo `.env` en la raíz del proyecto (puedes basarte en `.env.example`):
 
 ```env
-DATABASE_URL=mysql://sigmas_user:sigmas_pass@localhost:3308/sigmas
+DATABASE_URL=mysql://sigmas_user:cambia_esta_clave@localhost:3308/sigmas
+MARIADB_ROOT_PASSWORD=cambia_esta_clave_root
+MARIADB_PASSWORD=cambia_esta_clave
 PORT=3000
 ORIGINS=http://localhost:5173
 CLERK_SECRET_KEY=sk_test_reemplaza_con_tu_clave
 CLERK_WEBHOOK_SIGNING_SECRET=whsec_reemplaza_con_tu_secreto
 ```
 
-Estos valores de base de datos coinciden con los de `compose.yaml` (puerto local `3308` mapeado al `3306` del contenedor). Si cambias el usuario, la contraseña, el puerto o la base de datos allí, cámbialos también aquí.
+`docker compose` lee `MARIADB_ROOT_PASSWORD` y `MARIADB_PASSWORD` de este mismo `.env`; las contraseñas ya no se escriben en `compose.yaml`. La contraseña de `DATABASE_URL` debe ser la misma que `MARIADB_PASSWORD`. El usuario, la base de datos y el puerto (`3308` local mapeado al `3306` del contenedor) siguen en `compose.yaml`: si los cambias allí, cámbialos también aquí. Las contraseñas solo se aplican la primera vez que se crea el volumen; si ya tienes la base, usa las contraseñas con las que se creó.
 
 > **Importante:** el esquema de la URL debe ser `mysql://` (no `mariadb://`), porque es el que reconoce `dbmate`. La API usa la misma variable y funciona igual con ese esquema.
 
@@ -44,7 +46,7 @@ Esto inicia un contenedor `sigmas-mariadb` (MariaDB 11) expuesto en el puerto lo
 
 ```bash
 dbmate up
-docker exec -i sigmas-mariadb mariadb -u sigmas_user -psigmas_pass sigmas < db/inserts.sql
+docker exec -i sigmas-mariadb sh -c 'mariadb -u sigmas_user -p"$MARIADB_PASSWORD" sigmas' < db/inserts.sql
 ```
 
 `dbmate up` crea las tablas de `db/migrations/` (y la base de datos, si no existe). Después, `db/inserts.sql` carga los catálogos: departamentos, roles, componentes, actividades, partidas, etc.
@@ -92,7 +94,7 @@ Para borrar todo y recrear la base de datos:
 ```bash
 dbmate drop
 dbmate up
-docker exec -i sigmas-mariadb mariadb -u sigmas_user -psigmas_pass sigmas < db/inserts.sql
+docker exec -i sigmas-mariadb sh -c 'mariadb -u sigmas_user -p"$MARIADB_PASSWORD" sigmas' < db/inserts.sql
 ```
 
 Para borrar también los datos del contenedor (el volumen):
@@ -102,7 +104,7 @@ docker compose down -v
 docker compose up -d
 dbmate wait
 dbmate up
-docker exec -i sigmas-mariadb mariadb -u sigmas_user -psigmas_pass sigmas < db/inserts.sql
+docker exec -i sigmas-mariadb sh -c 'mariadb -u sigmas_user -p"$MARIADB_PASSWORD" sigmas' < db/inserts.sql
 ```
 
 ## Scripts disponibles
