@@ -8,6 +8,13 @@ export type UserProfileUpdate = {
   departmentId: number;
 };
 
+// Lo que se copia al publicMetadata de Clerk: la ficha más sus asignaciones.
+export type UserClerkMetadata = UserProfileUpdate & {
+  roleIds: number[];
+  activityIds: number[];
+  componentId: number | null;
+};
+
 // Left port
 export abstract class UserLogicI {
   abstract createFromInvitation(
@@ -77,7 +84,7 @@ export abstract class UserRepositoryI {
   ): Promise<boolean>;
   abstract syncPendingProfile(
     id: UserId,
-    sync: (clerkId: string, profile: UserProfileUpdate) => Promise<boolean>,
+    sync: (clerkId: string, metadata: UserClerkMetadata) => Promise<boolean>,
   ): Promise<boolean | null>;
   abstract hasActiveRole(clerkId: string, roleCode: string): Promise<boolean>;
   abstract existsByEmail(email: string): Promise<boolean>;
@@ -90,6 +97,6 @@ export abstract class ClerkUserRepositoryI {
   abstract getPrimaryEmail(clerkId: string): Promise<string | null>;
   abstract updateProfileMetadata(
     clerkId: string,
-    profile: UserProfileUpdate,
+    metadata: UserClerkMetadata,
   ): Promise<void>;
 }

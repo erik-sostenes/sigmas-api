@@ -74,42 +74,48 @@ export class UserLogic implements UserLogicI {
     nextHolderId: UserId,
     reactivateNextHolder = false,
   ): Promise<void> {
+    const currentId = currentHolderId.toLowerCase();
+    const nextId = nextHolderId.toLowerCase();
     await this.userRepository.transferRole(
       roleCode,
-      currentHolderId.toLowerCase(),
-      nextHolderId.toLowerCase(),
+      currentId,
+      nextId,
       reactivateNextHolder,
     );
+    await this.syncClerkMetadata([currentId, nextId]);
   }
   async setActivityLeader(
     activityId: number,
     currentLeaderId: UserId | null,
     nextLeaderId: UserId | null,
   ): Promise<void> {
-    await this.userRepository.setActivityLeader(
-      activityId,
-      currentLeaderId?.toLowerCase() ?? null,
-      nextLeaderId?.toLowerCase() ?? null,
-    );
+    const currentId = currentLeaderId?.toLowerCase() ?? null;
+    const nextId = nextLeaderId?.toLowerCase() ?? null;
+    await this.userRepository.setActivityLeader(activityId, currentId, nextId);
+    await this.syncClerkMetadata([currentId, nextId]);
   }
   async setComponentLeader(
     componentId: number,
     currentLeaderId: UserId | null,
     nextLeaderId: UserId | null,
   ): Promise<void> {
+    const currentId = currentLeaderId?.toLowerCase() ?? null;
+    const nextId = nextLeaderId?.toLowerCase() ?? null;
     await this.userRepository.setComponentLeader(
       componentId,
-      currentLeaderId?.toLowerCase() ?? null,
-      nextLeaderId?.toLowerCase() ?? null,
+      currentId,
+      nextId,
     );
+    await this.syncClerkMetadata([currentId, nextId]);
   }
   async setRoleAssignment(
     id: UserId,
     roleCode: EditableRoleCode,
     assigned: boolean,
   ): Promise<void> {
+    const userId = id.toLowerCase();
     const updated = await this.userRepository.setRoleAssignment(
-      id.toLowerCase(),
+      userId,
       roleCode,
       assigned,
     );
@@ -117,6 +123,7 @@ export class UserLogic implements UserLogicI {
     if (!updated) {
       throw new UserNotFoundError();
     }
+    await this.syncClerkMetadata([userId]);
   }
   async getUsers(): Promise<User[]> {
     return await this.userRepository.findAll();
@@ -141,11 +148,11 @@ export class UserLogic implements UserLogicI {
   async retryProfileSync(id: UserId): Promise<boolean> {
     const pending = await this.userRepository.syncPendingProfile(
       id,
-      async (clerkId, savedProfile) => {
+      async (clerkId, metadata) => {
         try {
           await this.clerkUserRepository.updateProfileMetadata(
             clerkId,
-            savedProfile,
+            metadata,
           );
           return true;
         } catch {
@@ -162,6 +169,16 @@ export class UserLogic implements UserLogicI {
     }
 
     return pending;
+  }
+
+  // Después de un cambio de roles o asignaciones, copia a Clerk la ficha de
+  // cada cuenta afectada. Si Clerk falla, la cuenta queda pendiente.
+  private async syncClerkMetadata(ids: (UserId | null)[]): Promise<void> {
+    for (const id of new Set(ids)) {
+      if (id !== null) {
+        await this.retryProfileSync(id);
+      }
+    }
   }
 
   // Se llama al iniciar sesión: si Clerk registró al usuario pero el webhook

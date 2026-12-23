@@ -65,6 +65,7 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 | `POST /api/v1/purchase-requests`, `PUT .../mine/:id` y vistas de solicitud | ✅ | Cada producto requiere y devuelve `estimatedUnitPrice`. El Anexo Técnico usa el precio guardado. Requiere actualizar la base y el frontend. |
 | `POST /api/v1/user/webhook/clerk` y `POST .../resources/:id/segment` | ✅ | Corrección (23-dic). Firma inválida del webhook responde `400` (antes `500`) y usa el correo principal; segmentar sin tipo de compra responde `409 SegmentationRequiresPurchaseTypeError` |
 | `PUT .../resources/:id/raas-entry` y `db/inserts.sql` | ✅ | Validación nueva (23-dic). `validityEndDate` anterior a `validityStartDate` responde `400` (`RA-14a`). `db/inserts.sql` ya se puede volver a correr sin errores |
+| `PUT`/`DELETE /api/v1/users/:id/roles/:roleCode`, `PATCH .../roles/transfer`, `activities/:activityId/leader` y `components/:componentId/leader` | ✅ | Cambio (23-dic). Además de la ficha, el `publicMetadata` de Clerk recibe `roleIds`, `activityIds` y `componentId` de cada cuenta afectada. Sin cambios de contrato |
 
 ---
 
@@ -75,7 +76,7 @@ Bitácora de los cambios de contrato que el frontend tiene que conocer. Cada ent
 - El usuario **siempre** sale del token de Clerk. El front **nunca** manda `userId`, `requestedBy`, `scope` ni banderas que amplíen lo que un usuario puede ver.
 - **Los roles se validan contra la base de datos**, no contra la metadata del token.
   - El front puede seguir usando la metadata para decidir qué secciones mostrar.
-  - Pero si la metadata y la base de datos no coinciden, el backend responde 403. Es deuda técnica conocida: hoy no se sincroniza la metadata cuando el admin cambia roles.
+  - Pero si la metadata y la base de datos no coinciden, el backend responde 403. Desde el 23-dic la metadata se actualiza cuando el admin cambia roles, relevos o asignaciones (ver "Roles y asignaciones en la metadata de Clerk").
 - **Una sección del front = una ruta del backend = un rol.** No se combinan. Si un usuario tiene dos roles, ve dos secciones.
 - Todas las rutas de `/purchase-requests` exigen que el usuario exista en la base de datos y esté activo. Si no, responden 403.
 
@@ -1930,6 +1931,23 @@ La interfaz debe mostrar el mensaje del servidor y permitir corregir `originalCo
 - Sin cambios en el esquema: no hace falta recrear la base.
 
 **Qué hacer en el front (`sigmas`):** nada obligatorio; el mensaje del error ya se muestra. Opcional: validar las dos fechas en el formulario antes de guardar.
+
+---
+
+## ✅ Roles y asignaciones en la metadata de Clerk (23-dic)
+
+**Por qué:** al editar la ficha solo se copiaban a Clerk el nombre, los apellidos, el puesto y el departamento. Los `roleIds`, `activityIds` y `componentId` se quedaban como venían en la invitación, aunque el admin cambiara roles o hiciera un relevo.
+
+### Qué cambia
+
+- **Endpoints que ahora actualizan Clerk:** `PUT` y `DELETE /api/v1/users/:id/roles/:roleCode`, `PATCH /api/v1/users/roles/transfer`, `PATCH /api/v1/users/activities/:activityId/leader` y `PATCH /api/v1/users/components/:componentId/leader`.
+- **Qué se copia:** de cada cuenta afectada (en un relevo, la que sale y la que entra), el backend escribe en su `publicMetadata` la ficha (`firstName`, `lastName`, `title`, `departmentId`) y sus asignaciones (`roleIds`, `activityIds` y `componentId`), leídas de la base de datos. `PATCH /api/v1/users/:id/profile` también las envía.
+- **Clerk combina la metadata** con la que ya tenía, así que `rol` y las demás claves se conservan. Cuando la cuenta ya no lidera un componente se manda `componentId: null`, que en Clerk borra esa clave.
+- **Si Clerk falla**, la operación se queda guardada y la cuenta queda con `profileSyncPending: true`, igual que al editar la ficha. `POST /api/v1/users/:id/profile/sync` la reintenta.
+- Si la operación no cambia nada (por ejemplo, asignar un rol que ya tiene), no se llama a Clerk.
+- Sin cambios en rutas, bodies, respuestas ni en el esquema de la base.
+
+**Qué hacer en el front (`sigmas`):** nada; la tabla de usuarios ya recarga la lista después de cada cambio y muestra el aviso de sincronización pendiente.
 
 ---
 
