@@ -344,5 +344,23 @@ export function parseRaasEntry(raw: Record<string, unknown>): RaasEntry {
   for (const field of RAAS_ENTRY_FIELDS) {
     entry[field.key] = parseFieldValue(field, raw[field.key]);
   }
+  assertValidityPeriod(entry);
   return entry;
+}
+
+function fieldByKey(key: RaasEntryKey): RaasEntryFieldDefinition {
+  return RAAS_ENTRY_FIELDS.find((field) => field.key === key)!;
+}
+
+// RA-14a: con las dos fechas capturadas, la vigencia no puede terminar antes
+// de empezar. Las fechas 'AAAA-MM-DD' se comparan como texto.
+function assertValidityPeriod(entry: RaasEntry): void {
+  const start = entry.validityStartDate;
+  const end = entry.validityEndDate;
+  if (typeof start === 'string' && typeof end === 'string' && end < start) {
+    throw invalidField(
+      fieldByKey('validityEndDate'),
+      `no puede ser anterior a ${fieldByKey('validityStartDate').label}.`,
+    );
+  }
 }
