@@ -72,7 +72,7 @@ import {
 } from '../../business/purchase-request.stages';
 import { ROLE } from '../../business/role-codes';
 import { MariaDBRepository, type Row, type Tx } from './mariadb.repository';
-import { formatMoney, roundMoney } from '../../business/money';
+import { formatMoney, roundMoney, sumMoney } from '../../business/money';
 import { toInstitutionDateOnly } from '../../business/dates';
 import {
   RAAS_ENTRY_FIELDS,
@@ -840,11 +840,11 @@ export class PurchaseRequestRepository
         );
       }
 
-      const originalEstimated = roundMoney(
-        remainingItems.reduce((sum, p) => sum + Number(p.estimated_amount), 0),
+      const originalEstimated = sumMoney(
+        remainingItems.map((p) => Number(p.estimated_amount)),
       );
-      const derivedEstimated = roundMoney(
-        movedItems.reduce((sum, p) => sum + Number(p.estimated_amount), 0),
+      const derivedEstimated = sumMoney(
+        movedItems.map((p) => Number(p.estimated_amount)),
       );
 
       const componentRows = (await this.executeOn(
@@ -1353,7 +1353,7 @@ export class PurchaseRequestRepository
           );
         }
         const amount = roundMoney(item.finalAmount);
-        sumFinal = roundMoney(sumFinal + amount);
+        sumFinal = sumMoney([sumFinal, amount]);
         await this.executeOn(
           tx,
           `UPDATE request_components SET final_amount = ? WHERE id = ?`,
@@ -2446,7 +2446,7 @@ export class PurchaseRequestRepository
         );
       }
       const estimatedAmount = roundMoney(rawAmount);
-      sum = roundMoney(sum + estimatedAmount);
+      sum = sumMoney([sum, estimatedAmount]);
       allocations.push({ row, estimatedAmount });
     }
 

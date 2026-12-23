@@ -1,10 +1,12 @@
 import type { PurchaseType } from './purchase-request.model';
 import { ComparativeChartValidationError } from './comparative-chart.errors';
 import {
+  calculateLineAmount,
   formatMoney,
   MAX_MONEY_AMOUNT,
   MAX_UNIT_PRICE,
   roundMoney,
+  sumMoney,
 } from './money';
 
 export const EVALUATION_CRITERIA = [
@@ -167,13 +169,13 @@ export function validateAndComputeComparativeChart(
           `El proveedor ${position} tiene un costo unitario mayor a ${formatMoney(MAX_UNIT_PRICE)}.`,
         );
       }
-      const totalCost = roundMoney(prod.quantity * roundedUnit);
+      const totalCost = calculateLineAmount(prod.quantity, roundedUnit);
       if (totalCost > MAX_MONEY_AMOUNT) {
         throw new ComparativeChartValidationError(
           `El proveedor ${position} tiene un costo total de línea mayor a ${formatMoney(MAX_MONEY_AMOUNT)}.`,
         );
       }
-      subtotal = roundMoney(subtotal + totalCost);
+      subtotal = sumMoney([subtotal, totalCost]);
       if (subtotal > MAX_MONEY_AMOUNT) {
         throw new ComparativeChartValidationError(
           `El proveedor ${position} tiene un importe mayor a ${formatMoney(MAX_MONEY_AMOUNT)}.`,
@@ -214,7 +216,7 @@ export function validateAndComputeComparativeChart(
         `El proveedor ${position} tiene impuestos o retenciones mayores a ${formatMoney(MAX_MONEY_AMOUNT)}.`,
       );
     }
-    const total = roundMoney(subtotal + rIva - rRetIva - rRetIsr);
+    const total = sumMoney([subtotal, rIva, -rRetIva, -rRetIsr]);
     if (total < 0) {
       throw new ComparativeChartValidationError(
         `El proveedor ${position} tiene un total final menor a $0.00.`,

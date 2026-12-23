@@ -1,5 +1,10 @@
 import type { RequestStatus } from './purchase-request.model';
-import { formatMoney, roundMoney } from './money';
+import {
+  calculateLineAmount,
+  formatMoney,
+  roundMoney,
+  sumMoney,
+} from './money';
 import {
   PurchaseOrderRequestInvalidError,
   PurchaseOrderValidationError,
@@ -34,6 +39,7 @@ export interface PurchaseOrderLine {
 // Cuadro Comparativo; es null si ese proveedor no cotizó el renglón.
 export interface PurchaseOrderSourceLine extends PurchaseOrderLine {
   unitPrice: number | null;
+  approvedAmount: number;
 }
 
 // Datos de la solicitud aprobada con los que se arma la orden.
@@ -62,17 +68,22 @@ export interface ComputedPurchaseOrder {
 }
 
 function priceLines(source: PurchaseOrderSource): PricedPurchaseOrderLine[] {
-  return source.lines.map(({ unitPrice, ...line }) => {
+  return source.lines.map(({ unitPrice, approvedAmount, ...line }) => {
     if (unitPrice === null) {
       throw new PurchaseOrderValidationError(
         `Falta el precio unitario del renglón ${line.position + 1}.`,
       );
     }
-    return {
-      ...line,
-      unitPrice,
-      amount: roundMoney(line.quantity * unitPrice),
-    };
+    // Conservar una cotización anterior solo si reproduce su redondeo exacto.
+    if (
+      approvedAmount !== calculateLineAmount(line.quantity, unitPrice) &&
+      approvedAmount !== roundMoney(line.quantity * unitPrice)
+    ) {
+      throw new PurchaseOrderValidationError(
+        `El importe aprobado del renglón ${line.position + 1} no coincide con la cotización.`,
+      );
+    }
+    return { ...line, unitPrice, amount: approvedAmount };
   });
 }
 
@@ -99,7 +110,7 @@ export function computePurchaseOrder(
   }
 
   const lines = priceLines(source);
-  const subtotal = roundMoney(lines.reduce((sum, l) => sum + l.amount, 0));
+  const subtotal = sumMoney(lines.map((line) => line.amount));
   if (subtotal !== source.totals.subtotal) {
     throw new PurchaseOrderValidationError(
       `Los importes suman ${formatMoney(subtotal)} y el subtotal aprobado es ${formatMoney(source.totals.subtotal)}.`,

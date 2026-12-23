@@ -20,7 +20,7 @@ import {
   FinalSufficiencyDataIncompleteError,
   PurchaseOrderRequiredError,
 } from './purchase-request.errors';
-import { formatMoney, MAX_MONEY_AMOUNT, roundMoney } from './money';
+import { formatMoney, MAX_MONEY_AMOUNT, roundMoney, sumMoney } from './money';
 
 export type PurchaseRequestID = string;
 
@@ -471,7 +471,7 @@ export class PurchaseRequest {
     }
     const subtotal = roundMoney(finalSubtotal);
     const iva = roundMoney(finalIva);
-    const total = roundMoney(subtotal + iva);
+    const total = sumMoney([subtotal, iva]);
     if (subtotal > MAX_MONEY_AMOUNT) {
       throw new InvalidAmountError(
         'finalSubtotal',
@@ -602,25 +602,22 @@ export class PurchaseRequest {
 
   private recalculateTotals(): void {
     // Ahora los productos ya traen su importe final, no se multiplica por quantity
-    this._totalAmountEstimated = roundMoney(
-      this._productItems.reduce((sum, item) => sum + item.estimatedAmount, 0),
+    this._totalAmountEstimated = sumMoney(
+      this._productItems.map((item) => item.estimatedAmount),
     );
 
-    this._totalAmountFinal = roundMoney(
-      this._productItems.reduce((sum, item) => sum + item.finalAmount, 0),
+    this._totalAmountFinal = sumMoney(
+      this._productItems.map((item) => item.finalAmount),
     );
   }
 
   private validateEstimatedAmounts(): void {
-    const sumProducts = roundMoney(
-      this._productItems.reduce((sum, item) => sum + item.estimatedAmount, 0),
+    const sumProducts = sumMoney(
+      this._productItems.map((item) => item.estimatedAmount),
     );
 
-    const sumComponents = roundMoney(
-      this._requestComponents.reduce(
-        (sum, comp) => sum + comp.estimatedAmount,
-        0,
-      ),
+    const sumComponents = sumMoney(
+      this._requestComponents.map((comp) => comp.estimatedAmount),
     );
 
     // Los montos ya vienen redondeados a 4 decimales: deben cuadrar exacto.

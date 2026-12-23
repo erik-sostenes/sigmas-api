@@ -1910,3 +1910,11 @@ Al redondear el importe con cantidades fraccionarias se puede perder parte del p
 
 **Despliegue coordinado.** La migración inicial cambia y el campo es obligatorio. Actualizar base, API y frontend juntos. Reconstruir la base y recargar `db/inserts.sql` elimina los datos existentes y requiere autorización por ambiente.
 
+---
+
+## Importes aprobados en el borrador de la orden
+
+`GET /api/v1/purchase-orders/request/:purchaseRequestId` incluye `draft.lines[].approvedAmount` numérico, tomado de `product_items.final_amount`. El frontend debe usarlo en la vista previa para conservar el redondeo de cotizaciones anteriores. Si falta `unitPrice`, el renglón sigue sin cotización. El cliente no envía importes al generar la orden.
+
+El servidor valida cada renglón con el cálculo actual o el anterior y exige la suma exacta del subtotal aprobado. Una discrepancia devuelve `400`. Sin cambios de esquema ni de órdenes emitidas.
+

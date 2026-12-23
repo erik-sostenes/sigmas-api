@@ -703,6 +703,8 @@ Leyenda de método de verificación: **T** = Prueba automatizada (`Test`), **A**
 
 Los importes de los renglones deben sumar el subtotal aprobado. Si el proveedor adjudicado no cotizó algún renglón, la orden no se genera. El precio unitario ya respeta el tope de $999,999.9999 del Cuadro Comparativo (decisión 16-dic y 20-dic).
 
+Las cotizaciones nuevas usan el mismo redondeo a cuatro decimales que las solicitudes. La orden conserva cada importe aprobado si coincide exactamente con el cálculo actual o con el redondeo anterior de la cotización. La suma en diezmilésimas de peso debe coincidir con el subtotal autorizado, sin tolerancia. Las órdenes emitidas permanecen intactas.
+
 ### 15.3 Excel (`.xlsx`)
 
 - Igual que el Cuadro Comparativo: **sin logos, encabezado ni firmas**. El archivo deja bloques marcados ("Pegar aquí el encabezado institucional" y "Pegar aquí las firmas") para que Recursos Materiales los pegue.

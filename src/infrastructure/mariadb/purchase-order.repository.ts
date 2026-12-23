@@ -242,7 +242,7 @@ export class PurchaseOrderRepository
     if (!request) return null;
 
     const lineRows = await run(
-      `SELECT pi.id, pi.position, pi.quantity, pi.description,
+      `SELECT pi.id, pi.position, pi.quantity, pi.description, pi.final_amount,
               bi.code AS budget_item_code, mu.name AS measurement_unit_name,
               (SELECT cci.unit_cost
                FROM comparative_chart_items cci
@@ -286,6 +286,7 @@ export class PurchaseOrderRepository
           description: String(row.description),
           measurementUnitName: String(row.measurement_unit_name),
           quantity: Number(row.quantity),
+          approvedAmount: Number(row.final_amount),
           unitPrice:
             row.chart_unit_price === null || row.chart_unit_price === undefined
               ? null
