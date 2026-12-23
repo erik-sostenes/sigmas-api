@@ -215,7 +215,13 @@ const NARROW_CHARS = /[ .,:;'|!iljtfrI()[\]-]/;
 const WIDE_CHARS = /[MWmw@%]/;
 const CELL_PADDING = 1;
 
+// Agrupa acentos combinados y emojis compuestos (sin depender de Intl.Segmenter en target ES2021).
+const GRAPHEME_PATTERN =
+  /(?:\p{Regional_Indicator}{2})|(?:\p{Extended_Pictographic}\p{Emoji_Modifier}?\uFE0F?(?:\u200D\p{Extended_Pictographic}\p{Emoji_Modifier}?\uFE0F?)*)|(?:\P{M}\uFE0F?\p{M}*)|\p{M}+/gu;
+const EMOJI_CHAR = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u;
+
 function charWidth(char: string): number {
+  if (EMOJI_CHAR.test(char)) return 1.8;
   if (NARROW_CHARS.test(char)) return 0.5;
   if (WIDE_CHARS.test(char)) return 1.4;
   if (char !== char.toLowerCase()) return 1.1;
@@ -224,7 +230,11 @@ function charWidth(char: string): number {
 }
 
 function textWidth(text: string): number {
-  return [...text].reduce((sum, char) => sum + charWidth(char), 0);
+  let total = 0;
+  for (const [grapheme] of text.matchAll(GRAPHEME_PATTERN)) {
+    total += charWidth(grapheme);
+  }
+  return total;
 }
 
 function countLines(text: string, width: number): number {

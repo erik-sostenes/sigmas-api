@@ -139,12 +139,7 @@ export class InvitationLogic implements InvitationLogicI {
     const dbId = await this.invitationRepository.save(invitation);
 
     // 9. Enviar a Clerk y guardar el clerk_invitation_id
-    await this.sendToClerk(
-      Invitation.rehydrate({
-        ...invitation,
-        id: dbId,
-      }),
-    );
+    await this.sendToClerk(invitation.withIds({ id: dbId }));
   }
 
   async cancel(invitationId: string): Promise<void> {
@@ -180,7 +175,7 @@ export class InvitationLogic implements InvitationLogicI {
       (await this.clerkRepository.sendClerkInvitation(invitation));
 
     await this.invitationRepository.save(
-      Invitation.rehydrate({ ...invitation, clerkInvitationId }),
+      invitation.withIds({ clerkInvitationId }),
     );
   }
 
