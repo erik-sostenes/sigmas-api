@@ -29,7 +29,8 @@ INSERT IGNORE INTO departments (name) VALUES
     ('INGENIERÍA EN GESTIÓN EMPRESARIAL'),
     ('ARQUITECTURA'),
     ('INGENIERÍA EN SISTEMAS COMPUTACIONALES'),
-    ('SOPORTE TÉCNICO');
+    ('SOPORTE TÉCNICO'),
+    ('RECURSOS FINANCIEROS');
 
 -- ------------------------------------------------------------
 -- administrative_units
